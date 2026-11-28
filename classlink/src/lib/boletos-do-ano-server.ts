@@ -4,7 +4,8 @@
 // - a direção ligou a opção (School.familiaEmiteBoletosAno, desligada por padrão);
 // - o Inter está configurado e o aluno está liberado no Inter (lista de piloto, quando existe);
 // - quem pede é o responsável financeiro do aluno, com CPF e endereço completos;
-// - o contrato do ano está assinado e tem valor de parcela (ver boletos-do-ano.ts).
+// - o contrato do ano está completo (renovado) e tem valor de parcela, ou é o contrato da
+//   renovação 2027 assinado em branco, com o valor corrigido (ver condicoesDeCobranca).
 // Nada é criado para dezembro/2026 ou meses fora do contrato; mês que a escola já lançou com
 // outro valor não é tocado.
 import { prisma } from "@/lib/prisma";
@@ -12,10 +13,9 @@ import { escolaEhDemonstracao } from "@/lib/escola-demonstracao";
 import { alunoLiberadoNoInter, isBancoInterConfigured } from "@/lib/banco-inter";
 import { camposFaltandoNoEndereco, emitirBoletoNoInter } from "@/lib/boleto-emissao";
 import { destinosDosAlunos } from "@/lib/contratos-server";
-import { valoresDoContrato, type CondicoesContrato } from "@/lib/contrato-modelo/tipos";
 import { executarComLimite } from "@/lib/concorrencia";
 import { ErroDeUsuario } from "@/lib/erros";
-import { planoDoAno, type MesDoAno } from "@/lib/boletos-do-ano";
+import { STATUS_CONTRATO_COBRAVEL, condicoesDeCobranca, planoDoAno, type MesDoAno } from "@/lib/boletos-do-ano";
 
 /** Emissões simultâneas no Inter: o lote de 12 cabe no tempo da função sem forçar o banco. */
 const EMISSOES_SIMULTANEAS = 3;
@@ -52,7 +52,7 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     prisma.user.findUnique({ where: { id: guardianId }, select: { cpf: true, enderecoCobranca: true, active: true } }),
     prisma.guardianStudent.findMany({
       where: { guardianId, student: { schoolId, deletedAt: null } },
-      select: { student: { select: { id: true, name: true, bolsista: true } } },
+      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true } } },
     }),
   ]);
   const alunos = vinculos.map((v) => v.student);
@@ -69,9 +69,9 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
   const [destinos, contratos, boletos] = await Promise.all([
     destinosDosAlunos(ids),
     prisma.contrato.findMany({
-      where: { studentId: { in: ids }, status: "COMPLETO", anoLetivo: { gte: anoAtual }, modelo: { not: null } },
+      where: { studentId: { in: ids }, status: STATUS_CONTRATO_COBRAVEL, anoLetivo: { gte: anoAtual }, modelo: { not: null } },
       orderBy: [{ anoLetivo: "desc" }, { updatedAt: "desc" }],
-      select: { studentId: true, anoLetivo: true, condicoes: true },
+      select: { studentId: true, anoLetivo: true, modelo: true, condicoes: true },
     }),
     prisma.boleto.findMany({
       where: { studentId: { in: ids }, mesReferencia: { gte: `${anoAtual}-01` } },
@@ -96,13 +96,11 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     else if (!responsavel?.active) bloqueio = "Conta desativada.";
     else if (semDados) bloqueio = semDados;
 
-    const condicoes = contrato.condicoes as Partial<CondicoesContrato> | null;
     const plano = planoDoAno(
-      {
-        anoLetivo: contrato.anoLetivo,
-        valores: valoresDoContrato(contrato.condicoes),
-        primeiroUltimo: condicoes?.config?.parcelas?.primeiroUltimo ?? null,
-      },
+      condicoesDeCobranca(contrato, {
+        mensalidadeValor: aluno.mensalidadeValor === null ? null : Number(aluno.mensalidadeValor),
+        bolsista: aluno.bolsista,
+      }),
       boletos
         .filter((b) => b.studentId === aluno.id)
         .map((b) => ({ ...b, valor: Number(b.valor) })),

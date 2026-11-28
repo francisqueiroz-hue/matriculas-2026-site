@@ -64,6 +64,18 @@ describe("estadoBoletosDoAno", () => {
     expect(e.alunos[0].meses).toHaveLength(12);
   });
 
+  it("só lê contrato completo; contrato da renovação assinado em branco emite com o valor corrigido", async () => {
+    await estadoBoletosDoAno("g1", "s1", hoje);
+    expect(prismaMock.contrato.findMany.mock.calls[0][0].where).toMatchObject({ status: "COMPLETO" });
+    prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Ana", bolsista: false, mensalidadeValor: 2074 } }]);
+    prismaMock.contrato.findMany.mockResolvedValue([
+      { studentId: "a1", anoLetivo: 2027, modelo: "ESPACO_KIDS_2027", condicoes: { parcelaBruta: 0, parcelaLiquida: 0, config: { parcelas: { quantidade: 12, vencimentoDia: 10, primeiroUltimo: "" } } } },
+    ]);
+    const e = await estadoBoletosDoAno("g1", "s1", hoje);
+    expect(e.alunos[0]).toMatchObject({ parcela: 2264.81, bloqueio: null });
+    expect(e.alunos[0].meses.map((m) => m.vencimento)).toEqual(Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, "0")}-05`));
+  });
+
   it("fora da lista de piloto, não é o financeiro, sem CPF/endereço ou sem contrato assinado: bloqueado", async () => {
     inter.liberados = new Set();
     expect((await estadoBoletosDoAno("g1", "s1", hoje)).alunos[0].bloqueio).toMatch(/liberada/);
