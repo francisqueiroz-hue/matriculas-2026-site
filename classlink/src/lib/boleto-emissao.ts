@@ -5,8 +5,7 @@ import { origemPublica } from "@/lib/push";
 import { avisarNovoBoleto } from "@/lib/boleto-aviso";
 import { executarComLimite } from "@/lib/concorrencia";
 import { destinosDosAlunos } from "@/lib/contratos-server";
-import { ANO_VALOR_PELO_CONTRATO, valorDoMesPeloContrato, type ContratoParaValor } from "@/lib/boletos-do-ano";
-import { valoresDoContrato, type CondicoesContrato } from "@/lib/contrato-modelo/tipos";
+import { ANO_VALOR_PELO_CONTRATO, condicoesDeCobranca, valorDoMesPeloContrato, type ContratoParaValor } from "@/lib/boletos-do-ano";
 
 /** Avisos (push + WhatsApp) simultâneos: acelera o lote sem estourar limites dos provedores. */
 const AVISOS_SIMULTANEOS = 5;
@@ -81,18 +80,15 @@ export async function gerarBoletosDoMes(
   if (peloContrato) {
     const contratos = await prisma.contrato.findMany({
       where: { studentId: { in: alunos.filter((a) => !comBoleto.has(a.id)).map((a) => a.id) }, anoLetivo: anoDoMes },
-      select: { studentId: true, anoLetivo: true, status: true, condicoes: true, updatedAt: true },
+      select: { studentId: true, anoLetivo: true, status: true, modelo: true, condicoes: true, updatedAt: true },
     });
+    const alunoPorId = new Map(alunos.map((a) => [a.id, a]));
     for (const c of contratos) {
-      const condicoes = c.condicoes as Partial<CondicoesContrato> | null;
+      const aluno = alunoPorId.get(c.studentId);
+      const mensalidadeValor = aluno?.mensalidadeValor === null || aluno?.mensalidadeValor === undefined ? null : Number(aluno.mensalidadeValor);
+      const doAno = condicoesDeCobranca(c, { mensalidadeValor, bolsista: Boolean(aluno?.bolsista) });
       const lista = contratosPorAluno.get(c.studentId) ?? [];
-      lista.push({
-        anoLetivo: c.anoLetivo,
-        status: c.status,
-        atualizadoEm: c.updatedAt,
-        valores: valoresDoContrato(c.condicoes),
-        primeiroUltimo: condicoes?.config?.parcelas?.primeiroUltimo ?? null,
-      });
+      lista.push({ ...doAno, status: c.status, atualizadoEm: c.updatedAt });
       contratosPorAluno.set(c.studentId, lista);
     }
   }

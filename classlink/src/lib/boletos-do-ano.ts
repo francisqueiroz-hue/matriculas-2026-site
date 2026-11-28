@@ -3,7 +3,8 @@
 // ser emitido agora e o que fica de fora, sempre com o motivo. Nunca inventa valor: sem contrato
 // com valor de parcela (ou com desconto de pontualidade, que o boleto ainda não leva), a família
 // não emite e a escola segue como hoje.
-import { DIA_VENCIMENTO_MENSALIDADE } from "./contrato-modelo/tipos";
+import { DIA_VENCIMENTO_MENSALIDADE, MODELO_CONTRATO_2027, valoresDoContrato, type CondicoesContrato } from "./contrato-modelo/tipos";
+import { conferirValor } from "./contrato-modelo/conferencia";
 
 /** Menor valor que o Banco Inter aceita num boleto. */
 export const VALOR_MINIMO_INTER = 2.5;
@@ -137,6 +138,40 @@ export function planoDoAno(contrato: ContratoDoAno, existentes: BoletoExistente[
 /** A partir deste ano letivo, o valor da mensalidade lançada sai do contrato do ano, não do cadastro. */
 export const ANO_VALOR_PELO_CONTRATO = 2027;
 
+/**
+ * Situação do contrato que permite cobrar (decisão da direção, 28/11/2026: boleto só sai para
+ * contrato renovado ou completo). A renovação confirmada pela escola também fica COMPLETO.
+ * Aguardando assinatura, em conferência, aguardando via original e devolvido não geram boleto.
+ */
+export const STATUS_CONTRATO_COBRAVEL = "COMPLETO";
+
+/**
+ * Condições de cobrança de um contrato do app. Normalmente, as do próprio contrato. Exceção:
+ * contrato da renovação 2027 assinado com os valores em branco (o caso que a tela de Contratos
+ * mostra como "enviado sem os valores de 2027"): vale o mesmo valor corrigido que a tela mostra
+ * (mensalidade do cadastro + reajuste de 2027), em 12 parcelas de janeiro a dezembro com
+ * vencimento no dia 05. A formalização é por aditivo, fora do app.
+ */
+export function condicoesDeCobranca(
+  contrato: { modelo: string | null; anoLetivo: number; condicoes: unknown },
+  aluno: { mensalidadeValor: number | null; bolsista: boolean },
+): ContratoDoAno & { corrigidoPeloCadastro: boolean } {
+  const c = contrato.condicoes as Partial<CondicoesContrato> | null;
+  const primeiroUltimo = c?.config?.parcelas?.primeiroUltimo || null;
+  const valores = valoresDoContrato(contrato.condicoes);
+  const base = { anoLetivo: contrato.anoLetivo, valores, primeiroUltimo, corrigidoPeloCadastro: false };
+  if (valores || contrato.modelo !== MODELO_CONTRATO_2027 || contrato.anoLetivo !== 2027 || aluno.bolsista) return base;
+  const conf = conferirValor(contrato.condicoes, { mensalidade: aluno.mensalidadeValor, bolsista: false });
+  if (conf.situacao !== "SEM_VALOR" || !conf.valorEsperado || !(conf.valorEsperado > 0)) return base;
+  const dd = doisDigitos(DIA_VENCIMENTO_MENSALIDADE);
+  return {
+    anoLetivo: contrato.anoLetivo,
+    valores: { parcelas: 12, vencimentoDia: DIA_VENCIMENTO_MENSALIDADE, parcelaBruta: conf.valorEsperado, parcelaLiquida: conf.valorEsperado, bolsista: false },
+    primeiroUltimo: `${dd}/01/${contrato.anoLetivo} a ${dd}/12/${contrato.anoLetivo}`,
+    corrigidoPeloCadastro: true,
+  };
+}
+
 export interface ContratoParaValor extends ContratoDoAno {
   status: string;
   /** Para desempatar contratos do mesmo ano (o mais recente vale). */
@@ -144,33 +179,32 @@ export interface ContratoParaValor extends ContratoDoAno {
 }
 
 export type ValorDoMes =
-  | { tipo: "VALOR"; valor: number; origem: "CONTRATO_ASSINADO" | "CONTRATO_ENVIADO" }
+  | { tipo: "VALOR"; valor: number; origem: "CONTRATO_ASSINADO" }
   | { tipo: "ISENTO" }
   /** Sem valor confiável: o mês não é lançado automaticamente (a direção resolve). */
   | { tipo: "SEM_VALOR"; motivo: string };
 
 /**
- * Valor de um mês de `ANO_VALOR_PELO_CONTRATO` em diante, pelo contrato daquele ano letivo:
- * vale o contrato assinado (COMPLETO); sem assinado, o contrato enviado mais recente que tenha
- * valor (é o valor que a escola propôs; DEVOLVIDO conta, porque o valor não muda na devolução).
- * Mês fora das parcelas do contrato, contrato sem valor ou ausente: SEM_VALOR, nunca o cadastro
- * (que guarda a mensalidade do ano anterior, sem o reajuste). Com desconto de pontualidade, lança
- * a parcela com desconto: o boleto ainda não leva o desconto e cobrar o cheio de quem paga em
- * dia seria cobrar a mais.
+ * Valor de um mês de `ANO_VALOR_PELO_CONTRATO` em diante, pelo contrato daquele ano letivo.
+ * Só conta contrato renovado/completo (STATUS_CONTRATO_COBRAVEL): sem ele, o mês não é lançado,
+ * mesmo que exista contrato enviado aguardando assinatura. Mês fora das parcelas do contrato ou
+ * contrato sem valor: SEM_VALOR, nunca o cadastro (que guarda a mensalidade do ano anterior, sem
+ * o reajuste). Com desconto de pontualidade, lança a parcela com desconto: o boleto ainda não
+ * leva o desconto e cobrar o cheio de quem paga em dia seria cobrar a mais.
  */
 export function valorDoMesPeloContrato(contratos: ContratoParaValor[], mesReferencia: string): ValorDoMes {
   const ano = Number(mesReferencia.slice(0, 4));
   const mes = Number(mesReferencia.slice(5, 7)) - 1;
   const doAno = contratos.filter((c) => c.anoLetivo === ano).sort((a, b) => b.atualizadoEm.getTime() - a.atualizadoEm.getTime());
   if (doAno.length === 0) return { tipo: "SEM_VALOR", motivo: `sem contrato de ${ano}` };
-  const assinado = doAno.find((c) => c.status === "COMPLETO");
-  const escolhido = assinado ?? doAno.find((c) => c.valores && (c.valores.bolsista || c.valores.parcelaBruta > 0));
-  if (!escolhido?.valores) return { tipo: "SEM_VALOR", motivo: `contrato de ${ano} sem valor de parcela` };
+  const escolhido = doAno.find((c) => c.status === STATUS_CONTRATO_COBRAVEL);
+  if (!escolhido) return { tipo: "SEM_VALOR", motivo: `contrato de ${ano} ainda não assinado` };
+  if (!escolhido.valores) return { tipo: "SEM_VALOR", motivo: `contrato de ${ano} sem valor de parcela` };
   const v = escolhido.valores;
   if (v.bolsista) return { tipo: "ISENTO" };
   if (!(v.parcelaBruta > 0)) return { tipo: "SEM_VALOR", motivo: `contrato de ${ano} sem valor de parcela` };
   const inicio = primeiroMesDasParcelas(escolhido.primeiroUltimo, ano) ?? 0;
   if (mes < inicio || mes >= inicio + v.parcelas) return { tipo: "SEM_VALOR", motivo: `${mesReferencia} fora das parcelas do contrato` };
   const valor = v.parcelaLiquida > 0 && v.parcelaLiquida < v.parcelaBruta ? v.parcelaLiquida : v.parcelaBruta;
-  return { tipo: "VALOR", valor, origem: assinado ? "CONTRATO_ASSINADO" : "CONTRATO_ENVIADO" };
+  return { tipo: "VALOR", valor, origem: "CONTRATO_ASSINADO" };
 }
