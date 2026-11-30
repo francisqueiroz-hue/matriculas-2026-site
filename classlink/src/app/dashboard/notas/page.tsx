@@ -6,6 +6,7 @@ import { apiJson } from "@/lib/api-client";
 import { podeExportarBoletim, podeLancarNotas } from "@/lib/equipe";
 import Link from "next/link";
 import { BaixarBoletimPdf } from "@/components/BaixarBoletimPdf";
+import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 
 interface ClassOption {
   id: string;
@@ -102,8 +103,9 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     valorTexto: string,
   ) {
     const valor = valorTexto.trim() === "" ? null : Number(valorTexto.replace(",", "."));
-    if (valor !== null && (Number.isNaN(valor) || valor < 0 || valor > 10)) {
-      setErro("A nota deve ser um número entre 0 e 10.");
+    const maximo = NOTA_MAXIMA[campo];
+    if (valor !== null && (Number.isNaN(valor) || valor < 0 || valor > maximo)) {
+      setErro(`${CAMPO_LABEL[campo]} vale de 0 a ${maximo.toLocaleString("pt-BR")}.`);
       return;
     }
     setErro(null);
@@ -131,8 +133,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
         </p>
       )}
       <p className="text-sm text-slate-500">
-        Escala de 0 a 10. Média do trimestre pondera trabalho (peso 3), teste (peso 7) e prova (peso 10). Média final é a
-        média dos 3 trimestres; aprovação exige média final ≥ 6.
+        {REGRA_NOTA_TEXTO} Média final é a média dos 3 trimestres; aprovação exige média final ≥ 6.
       </p>
       {podeExportar && (
         <p className="text-sm">
@@ -277,6 +278,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
                     {CAMPOS.map((campo) => (
                       <th key={campo} className="border-b border-l border-slate-200 px-2 py-1 text-center text-xs font-normal">
                         {CAMPO_LABEL[campo]}
+                        <span className="block text-[10px] text-slate-400">até {NOTA_MAXIMA[campo]}</span>
                       </th>
                     ))}
                     <th className="border-b border-slate-200 px-2 py-1 text-center text-xs font-normal">Média</th>
@@ -305,7 +307,8 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
                               defaultValue={v[campo] ?? ""}
                               onBlur={(e) => handleSalvarCelula(linha.disciplinaId, t, campo, e.target.value)}
                               disabled={salvando === `${linha.disciplinaId}-${t}-${campo}`}
-                              className="w-14 rounded border border-slate-200 px-1 py-1 text-center text-sm disabled:opacity-50"
+                              title={v[campo] !== null && v[campo]! > NOTA_MAXIMA[campo] ? `Acima do máximo (${NOTA_MAXIMA[campo]}): confira esta nota.` : undefined}
+                              className={`w-14 rounded border px-1 py-1 text-center text-sm disabled:opacity-50 ${v[campo] !== null && v[campo]! > NOTA_MAXIMA[campo] ? "border-red-500 bg-red-50 text-red-700" : "border-slate-200"}`}
                             />
                             )}
                           </td>

@@ -5,7 +5,7 @@ import { ErroDeUsuario } from "@/lib/erros";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { disciplinasDaEscola } from "@/lib/boletim";
-import { errosDoBoletimAvulso, localDataPadrao, pedidoAvulsoSchema } from "@/lib/boletim-modelo";
+import { avulsoParaEditavel, errosDoBoletimAvulso, localDataPadrao, pedidoAvulsoSchema } from "@/lib/boletim-modelo";
 import { carregarModeloBoletim, respostaPdf } from "@/lib/boletim-pdf-server";
 
 /**
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       const erros = errosDoBoletimAvulso(b);
       if (erros.length) throw new ErroDeUsuario(boletins.length > 1 ? `${b.aluno || "Aluno sem nome"}: ${erros[0]}` : erros[0]);
     }
-    const impressao = boletins.map((b, i) => ({ ...b, studentId: `avulso-${i + 1}` }));
+    const impressao = boletins.map((b, i) => avulsoParaEditavel(b, `avulso-${i + 1}`));
     const nomeBase = impressao.length === 1 ? impressao[0].aluno : `avulsos-${impressao[0].turma || "turma"}`;
     return await respostaPdf(modelo, ano, impressao, nomeBase);
   } catch (error) {

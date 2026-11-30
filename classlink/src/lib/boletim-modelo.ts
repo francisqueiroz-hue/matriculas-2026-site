@@ -1,6 +1,6 @@
 import { z } from "zod";
 import "@/lib/zod-sem-eval";
-import { MEDIA_APROVACAO } from "@/lib/notas";
+import { MEDIA_APROVACAO, NOTA_MAXIMA, PARTES_DA_NOTA, calcMediaTrimestre, type ParteDaNota } from "@/lib/notas";
 
 /**
  * Boletim impresso no modelo da escola (Espaço Kids / Instituto Fokus).
@@ -174,14 +174,25 @@ export function localDataPadrao(cidade: string, agora: Date = new Date()): strin
   return `${cidade ? `${cidade}, ` : ""}${d} de ${MESES[m - 1]} de ${a}.`;
 }
 
+/** Trabalho/teste/prova como texto ("2,5"); vazio = não lançado; fora de 0–max ou inválido → undefined. */
+export function lerParte(v: string, max: number): number | null | undefined {
+  const n = lerNota(v);
+  if (n === undefined || n === null) return n;
+  return n <= max ? n : undefined;
+}
+
+const trimestreAvulso = z.object({ trabalho: valorCelula, teste: valorCelula, prova: valorCelula, faltas: valorCelula });
+export type TrimestreAvulso = z.infer<typeof trimestreAvulso>;
+
 /**
- * Boletim avulso: aluno que não está cadastrado no app (ex.: 5º ano de saída). Nome e notas são
- * digitados na hora e só viram o PDF: nada é gravado no banco nem ligado a um cadastro.
+ * Boletim avulso: aluno que não está cadastrado no app (ex.: 5º ano de saída). Nome e notas
+ * (trabalho, teste e prova de cada trimestre) são digitados na hora e só viram o PDF: nada é
+ * gravado no banco nem ligado a um cadastro. A nota do trimestre segue a regra do app.
  */
-export const boletimAvulsoSchema = boletimEditavelSchema.omit({ studentId: true }).extend({
+export const boletimAvulsoSchema = boletimEditavelSchema.omit({ studentId: true, linhas: true }).extend({
   aluno: texto(120).min(1, "Informe o nome do aluno."),
   linhas: z
-    .array(z.object({ disciplina: texto(80).min(1, "Disciplina sem nome."), trimestres: z.array(trimestreEditavel).length(3) }))
+    .array(z.object({ disciplina: texto(80).min(1, "Disciplina sem nome."), trimestres: z.array(trimestreAvulso).length(3) }))
     .min(1, "Inclua ao menos uma disciplina.")
     .max(LIMITES.disciplinas),
 });
@@ -193,11 +204,52 @@ export const pedidoAvulsoSchema = z.object({
   boletins: z.array(boletimAvulsoSchema).min(1).max(LIMITES.boletinsPorPdf),
 });
 
-/** Problemas do boletim avulso (além das notas: nome do aluno e disciplinas). */
+/** Nota do trimestre a partir das 3 partes (null se alguma faltar ou for inválida). */
+export function notaDoTrimestreAvulso(t: TrimestreAvulso): number | null {
+  const partes = PARTES_DA_NOTA.map((p) => lerParte(t[p], NOTA_MAXIMA[p]));
+  if (partes.some((x) => x === null || x === undefined)) return null;
+  const [trabalho, teste, prova] = partes as number[];
+  return calcMediaTrimestre(trabalho, teste, prova);
+}
+
+/** Converte o avulso no formato do boletim impresso (nota do trimestre já calculada). */
+export function avulsoParaEditavel(b: BoletimAvulso, studentId = "avulso"): BoletimEditavel & { aluno: string } {
+  return {
+    ...b,
+    studentId,
+    linhas: b.linhas.map((l) => ({
+      disciplina: l.disciplina,
+      trimestres: l.trimestres.map((t) => {
+        const nota = notaDoTrimestreAvulso(t);
+        return { nota: nota === null ? "" : formatarNumero(nota), faltas: t.faltas };
+      }),
+    })),
+  };
+}
+
+const NOME_PARTE: Record<ParteDaNota, string> = { trabalho: "trabalho", teste: "teste", prova: "prova" };
+
+/** Problemas do boletim avulso: nome, disciplinas, cada parte da nota e faltas. */
 export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
   const erros: string[] = [];
   if (!b.aluno.trim()) erros.push("Informe o nome do aluno.");
   if (b.linhas.length === 0) erros.push("Inclua ao menos uma disciplina.");
   if (b.linhas.some((l) => !l.disciplina.trim())) erros.push("Há disciplina sem nome.");
-  return [...erros, ...errosDoBoletim({ ...b, studentId: "avulso" })];
+  b.linhas.forEach((l) =>
+    l.trimestres.forEach((t, i) => {
+      const onde = `${l.disciplina}, ${i + 1}º trimestre`;
+      const lidas = PARTES_DA_NOTA.map((p) => {
+        const v = lerParte(t[p], NOTA_MAXIMA[p]);
+        if (v === undefined) erros.push(`${onde}: ${NOME_PARTE[p]} "${t[p]}" inválido (use 0 a ${formatarNumero(NOTA_MAXIMA[p], 1)}).`);
+        return v;
+      });
+      const preenchidas = lidas.filter((v) => v !== null).length;
+      if (preenchidas > 0 && preenchidas < 3 && !lidas.includes(undefined)) erros.push(`${onde}: preencha trabalho, teste e prova (ou deixe os três em branco).`);
+      if (lerInteiro(t.faltas) === undefined) erros.push(`${onde}: faltas "${t.faltas}" inválidas.`);
+    }),
+  );
+  b.aulasDadas.forEach((a, i) => {
+    if (lerInteiro(a) === undefined) erros.push(`Aulas dadas no ${i + 1}º trimestre: "${a}" inválido.`);
+  });
+  return erros;
 }

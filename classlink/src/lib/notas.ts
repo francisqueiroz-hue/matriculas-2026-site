@@ -8,19 +8,25 @@ export const TRIMESTRE_LABEL: Record<Trimestre, string> = {
   TERCEIRO: "3º Trimestre",
 };
 
-// Pesos definidos pela escola: trabalho conta 3, teste conta 7, prova conta 10 (soma 20).
-const PESO_TRABALHO = 3;
-const PESO_TESTE = 7;
-const PESO_PROVA = 10;
-const PESO_TOTAL = PESO_TRABALHO + PESO_TESTE + PESO_PROVA;
+/**
+ * Regra da escola (confirmada pelo Francis em 30/11/2026): a nota do trimestre é a soma de
+ * trabalho, teste e prova dividida por 2. Cada parte tem o seu valor máximo (trabalho 3, teste 7,
+ * prova 10), somando 20, para que a nota do trimestre vá de 0 a 10.
+ */
+export const NOTA_MAXIMA = { trabalho: 3, teste: 7, prova: 10 } as const;
+export type ParteDaNota = keyof typeof NOTA_MAXIMA;
+export const PARTES_DA_NOTA: ParteDaNota[] = ["trabalho", "teste", "prova"];
+const DIVISOR = 2;
+
+/** Texto curto da regra, para a tela e o rodapé do PDF. */
+export const REGRA_NOTA_TEXTO = `Nota do trimestre = (trabalho + teste + prova) ÷ ${DIVISOR}; trabalho vale até ${NOTA_MAXIMA.trabalho}, teste até ${NOTA_MAXIMA.teste} e prova até ${NOTA_MAXIMA.prova}.`;
 
 export const MEDIA_APROVACAO = 6;
 
-/** Média ponderada do trimestre. Retorna null enquanto alguma das 3 notas não foi lançada. */
+/** Nota do trimestre = (trabalho + teste + prova) ÷ 2. Retorna null enquanto alguma das 3 notas não foi lançada. */
 export function calcMediaTrimestre(trabalho: number | null, teste: number | null, prova: number | null): number | null {
   if (trabalho === null || teste === null || prova === null) return null;
-  const media = (trabalho * PESO_TRABALHO + teste * PESO_TESTE + prova * PESO_PROVA) / PESO_TOTAL;
-  return Math.round(media * 100) / 100;
+  return Math.round(((trabalho + teste + prova) / DIVISOR) * 100) / 100;
 }
 
 /** Média final = média simples das 3 médias trimestrais. Retorna null até os 3 trimestres estarem completos. */

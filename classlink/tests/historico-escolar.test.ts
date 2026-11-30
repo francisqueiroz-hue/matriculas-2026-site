@@ -103,7 +103,8 @@ beforeEach(() => {
     { id: "d1", nome: "Matemática" },
     { id: "d2", nome: "Robótica" },
   ]);
-  const n = (disciplinaId: string, trimestre: string, v: number) => ({ studentId: "al1", disciplinaId, trimestre, trabalho: v, teste: v, prova: v });
+  // Partes proporcionais aos máximos (3, 7, 10): (0,3v + 0,7v + v) ÷ 2 = v.
+  const n = (disciplinaId: string, trimestre: string, v: number) => ({ studentId: "al1", disciplinaId, trimestre, trabalho: 0.3 * v, teste: 0.7 * v, prova: v });
   prismaMock.nota.findMany.mockResolvedValue([n("d1", "PRIMEIRO", 8), n("d1", "SEGUNDO", 9), n("d1", "TERCEIRO", 10), n("d2", "PRIMEIRO", 7), n("d2", "SEGUNDO", 7), n("d2", "TERCEIRO", 7)]);
 });
 

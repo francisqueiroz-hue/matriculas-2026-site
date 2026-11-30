@@ -1,5 +1,5 @@
 import { PDFDocument, type PDFFont, type PDFImage, type PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
-import { MEDIA_APROVACAO } from "@/lib/notas";
+import { MEDIA_APROVACAO, NOTA_MAXIMA } from "@/lib/notas";
 import { calcularLinhas, formatarNumero, type BoletimEditavel, type LinhaCalculada, type ModeloBoletim } from "@/lib/boletim-modelo";
 import { LOGO_ESPACO_KIDS_PNG, LOGO_INSTITUTO_FOKUS_PNG } from "@/lib/boletim-logos";
 
@@ -243,7 +243,7 @@ class Desenho {
     });
     this.y -= 4;
     this.texto(
-      `Nota do trimestre: trabalho (peso 3), teste (peso 7) e prova (peso 10). Média final = média dos 3 trimestres; aprovação com ${formatarNumero(MEDIA_APROVACAO, 1)}.`,
+      `Nota do trimestre = (trabalho até ${NOTA_MAXIMA.trabalho} + teste até ${NOTA_MAXIMA.teste} + prova até ${NOTA_MAXIMA.prova}) ÷ 2. Média final = média dos 3 trimestres; aprovação com ${formatarNumero(MEDIA_APROVACAO, 1)}.`,
       MARGEM,
       this.y - 8,
       6.5,

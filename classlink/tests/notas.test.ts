@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { calcMediaTrimestre, calcMediaFinal, calcSituacao } from "@/lib/notas";
+import { NOTA_MAXIMA, calcMediaTrimestre, calcMediaFinal, calcSituacao } from "@/lib/notas";
+import { setNotaSchema } from "@/lib/validators";
 
 describe("calcMediaTrimestre", () => {
-  it("pondera trabalho (3), teste (7) e prova (10)", () => {
-    expect(calcMediaTrimestre(9, 7, 6)).toBe(6.8); // (27+49+60)/20
-    expect(calcMediaTrimestre(10, 10, 10)).toBe(10);
+  it("soma trabalho, teste e prova e divide por 2", () => {
+    expect(calcMediaTrimestre(2, 5, 6.6)).toBe(6.8); // (2 + 5 + 6,6) / 2
+    expect(calcMediaTrimestre(3, 7, 10)).toBe(10); // máximo: 3 + 7 + 10 = 20
+    expect(calcMediaTrimestre(2.5, 6, 8.5)).toBe(8.5);
+    expect(calcMediaTrimestre(1.5, 3.5, 5)).toBe(5); // 10 / 2: abaixo da média
+    expect(calcMediaTrimestre(2.3, 4.6, 5.1)).toBe(6); // 12 / 2
+    expect(calcMediaTrimestre(0, 0, 0)).toBe(0);
+  });
+
+  it("valores máximos: trabalho 3, teste 7, prova 10", () => {
+    expect(NOTA_MAXIMA).toEqual({ trabalho: 3, teste: 7, prova: 10 });
+    expect(setNotaSchema.safeParse({ trimestre: "PRIMEIRO", trabalho: 3, teste: 7, prova: 10 }).success).toBe(true);
+    expect(setNotaSchema.safeParse({ trimestre: "PRIMEIRO", trabalho: 3.5 }).success).toBe(false);
+    expect(setNotaSchema.safeParse({ trimestre: "PRIMEIRO", teste: 7.1 }).success).toBe(false);
+    expect(setNotaSchema.safeParse({ trimestre: "PRIMEIRO", prova: 10.5 }).success).toBe(false);
+    expect(setNotaSchema.safeParse({ trimestre: "PRIMEIRO", prova: -1 }).success).toBe(false);
   });
 
   it("retorna null enquanto alguma nota não foi lançada", () => {

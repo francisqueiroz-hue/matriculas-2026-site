@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
 import { podeExportarBoletim } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
-import { LIMITES, calcularLinhas, errosDoBoletimAvulso, formatarNumero, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
+import { LIMITES, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
+import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 
 /**
  * Boletim avulso (alunos sem cadastro no app, ex.: 5º ano de saída). Tudo é digitado aqui e vai
@@ -14,18 +15,23 @@ import { LIMITES, calcularLinhas, errosDoBoletimAvulso, formatarNumero, type Bol
  * (sessionStorage), para não se perder ao recarregar, e some quando a aba é fechada.
  */
 
-type Celula = { nota: string; faltas: string };
+type Celula = { trabalho: string; teste: string; prova: string; faltas: string };
+const CAMPOS = [
+  { campo: "trabalho", rotulo: "Trab." },
+  { campo: "teste", rotulo: "Teste" },
+  { campo: "prova", rotulo: "Prova" },
+] as const;
 type Aluno = { nome: string; notas: Celula[][]; observacoes: string };
 type Comum = { turma: string; localData: string; professor: string; coordenacao: string; responsavelPedagogico: string; aulasDadas: string[] };
 type Rascunho = { ano: number; disciplinas: string[]; comum: Comum; alunos: Aluno[] };
 
-const CHAVE_RASCUNHO = "classlink:boletim-avulso";
+const CHAVE_RASCUNHO = "classlink:boletim-avulso:v2";
 const TURMA_PADRAO = "5º ano";
 
 const entrada = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800";
-const celula = "w-14 rounded border border-slate-300 px-1 py-1 text-center text-sm dark:border-slate-700 dark:bg-slate-800";
+const celula = "w-12 rounded border border-slate-300 px-1 py-1 text-center text-sm dark:border-slate-700 dark:bg-slate-800";
 
-const linhaVazia = (): Celula[] => [0, 1, 2].map(() => ({ nota: "", faltas: "" }));
+const linhaVazia = (): Celula[] => [0, 1, 2].map(() => ({ trabalho: "", teste: "", prova: "", faltas: "" }));
 const alunoVazio = (qtdDisciplinas: number): Aluno => ({ nome: "", notas: Array.from({ length: qtdDisciplinas }, linhaVazia), observacoes: "" });
 
 function lerRascunho(): Rascunho | null {
@@ -118,7 +124,7 @@ function EditorAvulso() {
   const indice = Math.min(atual, r.alunos.length - 1);
   const a = r.alunos[indice];
   const b = boletins[indice];
-  const calculadas = calcularLinhas({ ...b, studentId: "avulso" });
+  const calculadas = calcularLinhas(avulsoParaEditavel(b));
   const errosAtual = errosDoBoletimAvulso(b);
   const errosTodos = boletins.flatMap((x, i) => errosDoBoletimAvulso(x).map((e) => `${x.aluno || `Aluno ${i + 1}`}: ${e}`));
 
@@ -191,7 +197,7 @@ function EditorAvulso() {
       <div className="space-y-2">
         <h1 className="text-xl font-bold">Boletim avulso (aluno sem cadastro)</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola.
+          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. {REGRA_NOTA_TEXTO} Média final = média dos 3 trimestres; aprovação com 6.
         </p>
         <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
           <strong>Nada é gravado no sistema</strong> e nenhum cadastro é criado. O que você digita fica só nesta aba do navegador
@@ -290,7 +296,7 @@ function EditorAvulso() {
               <tr className="bg-sky-700 text-white">
                 <th rowSpan={2} className="bg-amber-400 px-2 py-1 text-left text-slate-900">Disciplina</th>
                 {[1, 2, 3].map((t) => (
-                  <th key={t} colSpan={2} className="px-2 py-1">{t}º Trimestre</th>
+                  <th key={t} colSpan={5} className="border-l border-sky-500 px-2 py-1">{t}º Trimestre</th>
                 ))}
                 <th rowSpan={2} className="px-2 py-1">Média final</th>
                 <th rowSpan={2} className="px-2 py-1">Situação</th>
@@ -314,21 +320,35 @@ function EditorAvulso() {
                       onChange={(e) => mudar((x) => ({ ...x, disciplinas: x.disciplinas.map((n, i) => (i === d ? e.target.value : n)) }))}
                     />
                   </td>
-                  {(a.notas[d] ?? linhaVazia()).map((c, t) =>
-                    (["nota", "faltas"] as const).map((campo) => (
-                      <td key={`${t}-${campo}`} className="px-1 py-1 text-center">
+                  {(a.notas[d] ?? linhaVazia()).map((c, t) => (
+                    <Fragment key={t}>
+                      {CAMPOS.map(({ campo }) => (
+                        <td key={campo} className={`px-0.5 py-1 text-center ${campo === "trabalho" ? "border-l border-slate-200 dark:border-slate-800" : ""}`}>
+                          <input
+                            inputMode="decimal"
+                            aria-label={`${disciplina}, ${t + 1}º trimestre, ${campo} (até ${NOTA_MAXIMA[campo]})`}
+                            className={celula}
+                            value={c[campo]}
+                            maxLength={5}
+                            placeholder="—"
+                            onChange={(e) => mudarCelula(d, t, campo, e.target.value)}
+                          />
+                        </td>
+                      ))}
+                      <td className="px-1 py-1 text-center font-semibold text-sky-800 dark:text-sky-300">{formatarNumero(notaDoTrimestreAvulso(c))}</td>
+                      <td className="px-0.5 py-1 text-center">
                         <input
-                          inputMode="decimal"
-                          aria-label={`${disciplina}, ${t + 1}º trimestre, ${campo}`}
+                          inputMode="numeric"
+                          aria-label={`${disciplina}, ${t + 1}º trimestre, faltas`}
                           className={celula}
-                          value={c[campo]}
-                          maxLength={6}
+                          value={c.faltas}
+                          maxLength={3}
                           placeholder="—"
-                          onChange={(e) => mudarCelula(d, t, campo, e.target.value)}
+                          onChange={(e) => mudarCelula(d, t, "faltas", e.target.value)}
                         />
                       </td>
-                    )),
-                  )}
+                    </Fragment>
+                  ))}
                   <td className={`px-2 py-1 text-center font-semibold ${(calculadas[d]?.media ?? 10) < 6 ? "text-red-600" : ""}`}>
                     {formatarNumero(calculadas[d]?.media ?? null)}
                   </td>
@@ -413,7 +433,13 @@ function EditorAvulso() {
 function NotaFaltas() {
   return (
     <>
-      <th className="px-1 py-1 font-medium">Nota</th>
+      {CAMPOS.map(({ campo, rotulo }) => (
+        <th key={campo} className={`px-1 py-1 font-medium ${campo === "trabalho" ? "border-l border-sky-500" : ""}`}>
+          {rotulo}
+          <span className="block text-[10px] font-normal opacity-80">até {NOTA_MAXIMA[campo]}</span>
+        </th>
+      ))}
+      <th className="px-1 py-1 font-semibold">Nota</th>
       <th className="px-1 py-1 font-medium">Faltas</th>
     </>
   );
