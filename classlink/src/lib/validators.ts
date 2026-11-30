@@ -1,5 +1,6 @@
 import { z } from "zod";
 import "@/lib/zod-sem-eval";
+import { NOTA_MAXIMA } from "@/lib/notas";
 
 export const createClassSchema = z.object({
   name: z.string().min(1).max(100),
@@ -221,13 +222,14 @@ export const createDisciplinaSchema = z.object({
   nome: z.string().min(1).max(100),
 });
 
-const notaValor = z.number().min(0).max(10).nullable();
+const notaAte = (max: number, nome: string) =>
+  z.number().min(0, `${nome}: a nota não pode ser negativa.`).max(max, `${nome} vale no máximo ${max}.`).nullable();
 
 export const setNotaSchema = z.object({
   trimestre: z.enum(["PRIMEIRO", "SEGUNDO", "TERCEIRO"]),
-  trabalho: notaValor.optional(),
-  teste: notaValor.optional(),
-  prova: notaValor.optional(),
+  trabalho: notaAte(NOTA_MAXIMA.trabalho, "Trabalho").optional(),
+  teste: notaAte(NOTA_MAXIMA.teste, "Teste").optional(),
+  prova: notaAte(NOTA_MAXIMA.prova, "Prova").optional(),
 });
 
 export const markAttendanceSchema = z.object({

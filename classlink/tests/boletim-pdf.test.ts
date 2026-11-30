@@ -70,7 +70,7 @@ beforeEach(() => {
   prismaMock.school.findUnique.mockResolvedValue({ name: "Escola Fokus" });
   prismaMock.disciplina.findMany.mockResolvedValue([{ id: "d1", nome: "Matemática" }, { id: "d2", nome: "Português" }]);
   prismaMock.nota.findMany.mockResolvedValue([
-    { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", trabalho: 8, teste: 7, prova: 9 },
+    { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", trabalho: 2.5, teste: 6, prova: 8 },
   ]);
 });
 
@@ -111,9 +111,9 @@ describe("conteúdo do boletim", () => {
   it("mesmo cálculo da tela: média ponderada do trimestre e situação", () => {
     const [mat, por] = linhasDoBoletim(
       [{ id: "d1", nome: "Matemática" }, { id: "d2", nome: "Português" }],
-      [{ disciplinaId: "d1", trimestre: "PRIMEIRO", trabalho: 8, teste: 7, prova: 9 }],
+      [{ disciplinaId: "d1", trimestre: "PRIMEIRO", trabalho: 2.5, teste: 6, prova: 8 }],
     );
-    expect(mat.trimestres.PRIMEIRO.media).toBe(8.15); // (8*3 + 7*7 + 9*10) / 20
+    expect(mat.trimestres.PRIMEIRO.media).toBe(8.25); // (2,5 + 6 + 8) / 2
     expect(mat.situacao).toBe("EM_ANDAMENTO");
     expect(por.trimestres.PRIMEIRO.media).toBeNull();
   });
@@ -244,7 +244,7 @@ describe("boletim editável antes do PDF", () => {
       expect(d.modelo).toEqual(MODELO_PADRAO);
       expect(d.boletins).toHaveLength(1);
       expect(d.boletins[0]).toMatchObject({ studentId: "al1", aluno: "Maria Ávila", turma: "1º Ano A", professor: "Prof. Helena", aulasDadas: ["", "", ""] });
-      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", trimestres: [{ nota: "8,15", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] });
+      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", trimestres: [{ nota: "8,25", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] });
     }
     expect((await (await editavel(reqEditavel("turma=t1"))).json()).boletins).toHaveLength(2);
   });

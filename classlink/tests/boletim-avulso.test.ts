@@ -34,17 +34,20 @@ vi.mock("@/lib/session", async (orig) => {
 });
 
 import { GET, POST } from "@/app/api/notas/boletim-avulso/route";
-import { MODELO_PADRAO, errosDoBoletimAvulso, type BoletimAvulso } from "@/lib/boletim-modelo";
+import { MODELO_PADRAO, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, notaDoTrimestreAvulso, type BoletimAvulso } from "@/lib/boletim-modelo";
 
 const post = (corpo: unknown) =>
   POST(new NextRequest("http://t/api/notas/boletim-avulso", { method: "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" } }));
+
+const t = (trabalho: string, teste: string, prova: string, faltas: string) => ({ trabalho, teste, prova, faltas });
 
 const boletim = (aluno: string): BoletimAvulso => ({
   aluno,
   turma: "5º ano",
   linhas: [
-    { disciplina: "Matemática", trimestres: [{ nota: "8,5", faltas: "1" }, { nota: "7", faltas: "" }, { nota: "9", faltas: "0" }] },
-    { disciplina: "Língua Portuguesa", trimestres: [{ nota: "6", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] },
+    // 1º: (2,5 + 6 + 8,5) ÷ 2 = 8,5 · 2º: (2 + 5,5 + 7) ÷ 2 = 7,25 · 3º: (1 + 3 + 4) ÷ 2 = 4
+    { disciplina: "Matemática", trimestres: [t("2,5", "6", "8,5", "1"), t("2", "5,5", "7", ""), t("1", "3", "4", "0")] },
+    { disciplina: "Língua Portuguesa", trimestres: [t("3", "7", "10", ""), t("", "", "", ""), t("", "", "", "")] },
   ],
   aulasDadas: ["60", "60", "60"],
   observacoes: "",
@@ -106,10 +109,27 @@ describe("boletim avulso (aluno sem cadastro)", () => {
     expect((await post({ modelo: MODELO_PADRAO, ano: 2026, boletins: [boletim("  ")] })).status).toBe(400);
     expect((await post({ modelo: MODELO_PADRAO, ano: 2026, boletins: [{ ...boletim("Fulano"), linhas: [] }] })).status).toBe(400);
     const ruim = boletim("Fulano");
-    ruim.linhas[0].trimestres[0].nota = "11";
+    ruim.linhas[0].trimestres[0].trabalho = "4"; // trabalho vale até 3
     const r = await post({ modelo: MODELO_PADRAO, ano: 2026, boletins: [ruim] });
     expect(r.status).toBe(400);
-    expect((await r.json()).error).toContain("Matemática, 1º trimestre");
+    expect((await r.json()).error).toBe('Matemática, 1º trimestre: trabalho "4" inválido (use 0 a 3,0).');
+  });
+
+  it("nota do trimestre = (trabalho + teste + prova) ÷ 2; média final = média dos 3; aprovação com 6", () => {
+    const b = boletim("Fulano");
+    expect(b.linhas[0].trimestres.map(notaDoTrimestreAvulso)).toEqual([8.5, 7.25, 4]);
+    expect(notaDoTrimestreAvulso(t("3", "7", "10", ""))).toBe(10);
+    expect(notaDoTrimestreAvulso(t("3", "7", "", ""))).toBeNull();
+    const [mat, por] = calcularLinhas(avulsoParaEditavel(b));
+    expect(mat.media).toBe(6.58); // (8,5 + 7,25 + 4) ÷ 3 = 6,583…
+    expect(mat.situacao).toBe("Aprovado");
+    expect(por.media).toBeNull();
+    expect(por.situacao).toBe("Em andamento");
+    const baixo = boletim("Fulano");
+    baixo.linhas[0].trimestres[0] = t("1", "3", "4", ""); // 4
+    const [m2] = calcularLinhas(avulsoParaEditavel(baixo));
+    expect(m2.media).toBe(5.08); // (4 + 7,25 + 4) ÷ 3 = 5,083…
+    expect(m2.situacao).toBe("Reprovado");
   });
 
   it("errosDoBoletimAvulso aponta nome, disciplina sem nome e notas", () => {
@@ -117,9 +137,14 @@ describe("boletim avulso (aluno sem cadastro)", () => {
     const b = boletim("");
     b.linhas[1].disciplina = " ";
     b.linhas[0].trimestres[2].faltas = "abc";
+    b.linhas[0].trimestres[1].prova = "";
     const e = errosDoBoletimAvulso(b);
     expect(e[0]).toBe("Informe o nome do aluno.");
     expect(e).toContain("Há disciplina sem nome.");
     expect(e.some((x) => x.includes("faltas"))).toBe(true);
+    expect(e).toContain("Matemática, 2º trimestre: preencha trabalho, teste e prova (ou deixe os três em branco).");
+    const teste8 = boletim("Fulano");
+    teste8.linhas[0].trimestres[0].teste = "8"; // teste vale até 7
+    expect(errosDoBoletimAvulso(teste8)[0]).toContain('teste "8" inválido');
   });
 });
