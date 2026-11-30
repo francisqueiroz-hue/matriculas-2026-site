@@ -1,0 +1,420 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCurrentUser } from "@/components/UserContext";
+import { apiJson } from "@/lib/api-client";
+import { podeExportarBoletim } from "@/lib/equipe";
+import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
+import { LIMITES, calcularLinhas, errosDoBoletimAvulso, formatarNumero, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
+
+/**
+ * Boletim avulso (alunos sem cadastro no app, ex.: 5º ano de saída). Tudo é digitado aqui e vai
+ * direto para o PDF: nada é gravado no sistema. O rascunho fica só nesta aba do navegador
+ * (sessionStorage), para não se perder ao recarregar, e some quando a aba é fechada.
+ */
+
+type Celula = { nota: string; faltas: string };
+type Aluno = { nome: string; notas: Celula[][]; observacoes: string };
+type Comum = { turma: string; localData: string; professor: string; coordenacao: string; responsavelPedagogico: string; aulasDadas: string[] };
+type Rascunho = { ano: number; disciplinas: string[]; comum: Comum; alunos: Aluno[] };
+
+const CHAVE_RASCUNHO = "classlink:boletim-avulso";
+const TURMA_PADRAO = "5º ano";
+
+const entrada = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800";
+const celula = "w-14 rounded border border-slate-300 px-1 py-1 text-center text-sm dark:border-slate-700 dark:bg-slate-800";
+
+const linhaVazia = (): Celula[] => [0, 1, 2].map(() => ({ nota: "", faltas: "" }));
+const alunoVazio = (qtdDisciplinas: number): Aluno => ({ nome: "", notas: Array.from({ length: qtdDisciplinas }, linhaVazia), observacoes: "" });
+
+function lerRascunho(): Rascunho | null {
+  try {
+    const t = sessionStorage.getItem(CHAVE_RASCUNHO);
+    if (!t) return null;
+    const r = JSON.parse(t) as Rascunho;
+    return Array.isArray(r.disciplinas) && Array.isArray(r.alunos) && r.alunos.length > 0 && r.comum ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+function gravarRascunho(r: Rascunho | null) {
+  try {
+    if (r) sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(r));
+    else sessionStorage.removeItem(CHAVE_RASCUNHO);
+  } catch {
+    /* navegador sem armazenamento: segue sem rascunho */
+  }
+}
+
+export default function BoletimAvulsoPage() {
+  const user = useCurrentUser();
+  const perfil = { role: user.role, funcao: user.funcao ?? null, isCoordenacao: Boolean(user.isCoordenacao) };
+  if (!podeExportarBoletim(perfil)) {
+    return <p className="text-sm text-slate-500">Somente a direção e a coordenação imprimem o boletim.</p>;
+  }
+  return <EditorAvulso />;
+}
+
+function EditorAvulso() {
+  const [modelo, setModelo] = useState<ModeloBoletim | null>(null);
+  const [inicial, setInicial] = useState<Rascunho | null>(null);
+  const [r, setR] = useState<Rascunho | null>(null);
+  const [atual, setAtual] = useState(0);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [gerando, setGerando] = useState(false);
+  const [novaDisciplina, setNovaDisciplina] = useState("");
+
+  useEffect(() => {
+    apiJson<{ modelo: ModeloBoletim; ano: number; disciplinas: string[]; localData: string }>("/api/notas/boletim-avulso")
+      .then((d) => {
+        setModelo(d.modelo);
+        const base: Rascunho = {
+          ano: d.ano,
+          disciplinas: d.disciplinas.slice(0, LIMITES.disciplinas),
+          comum: {
+            turma: TURMA_PADRAO,
+            localData: d.localData,
+            professor: "",
+            coordenacao: d.modelo.coordenacao,
+            responsavelPedagogico: d.modelo.responsavelPedagogico,
+            aulasDadas: ["", "", ""],
+          },
+          alunos: [alunoVazio(Math.min(d.disciplinas.length, LIMITES.disciplinas))],
+        };
+        setInicial(base);
+        setR(lerRascunho() ?? base);
+      })
+      .catch((err) => setErro(err instanceof Error ? err.message : "Não foi possível abrir o boletim avulso."));
+  }, []);
+
+  useEffect(() => {
+    if (r) gravarRascunho(r);
+  }, [r]);
+
+  const boletins: BoletimAvulso[] = useMemo(
+    () =>
+      r
+        ? r.alunos.map((a) => ({
+            aluno: a.nome.trim(),
+            turma: r.comum.turma,
+            linhas: r.disciplinas.map((disciplina, i) => ({ disciplina: disciplina.trim(), trimestres: a.notas[i] ?? linhaVazia() })),
+            aulasDadas: r.comum.aulasDadas,
+            observacoes: a.observacoes,
+            localData: r.comum.localData,
+            professor: r.comum.professor,
+            coordenacao: r.comum.coordenacao,
+            responsavelPedagogico: r.comum.responsavelPedagogico,
+          }))
+        : [],
+    [r],
+  );
+
+  if (erro) return <p role="alert" className="text-sm text-red-600">{erro}</p>;
+  if (!modelo || !r || !inicial) return <p className="text-sm text-slate-500">Carregando...</p>;
+
+  const indice = Math.min(atual, r.alunos.length - 1);
+  const a = r.alunos[indice];
+  const b = boletins[indice];
+  const calculadas = calcularLinhas({ ...b, studentId: "avulso" });
+  const errosAtual = errosDoBoletimAvulso(b);
+  const errosTodos = boletins.flatMap((x, i) => errosDoBoletimAvulso(x).map((e) => `${x.aluno || `Aluno ${i + 1}`}: ${e}`));
+
+  const mudar = (fn: (x: Rascunho) => Rascunho) => setR((v) => (v ? fn(v) : v));
+  const mudarAluno = (fn: (x: Aluno) => Aluno) => mudar((x) => ({ ...x, alunos: x.alunos.map((al, i) => (i === indice ? fn(al) : al)) }));
+  const mudarComum = (campo: keyof Comum, valor: Comum[keyof Comum]) => mudar((x) => ({ ...x, comum: { ...x.comum, [campo]: valor } }));
+
+  function mudarCelula(d: number, t: number, campo: keyof Celula, valor: string) {
+    mudarAluno((al) => ({
+      ...al,
+      notas: al.notas.map((linha, li) => (li !== d ? linha : linha.map((c, ti) => (ti !== t ? c : { ...c, [campo]: valor })))),
+    }));
+  }
+
+  function incluirDisciplina() {
+    const nome = novaDisciplina.trim();
+    if (!nome || r!.disciplinas.length >= LIMITES.disciplinas) return;
+    mudar((x) => ({ ...x, disciplinas: [...x.disciplinas, nome], alunos: x.alunos.map((al) => ({ ...al, notas: [...al.notas, linhaVazia()] })) }));
+    setNovaDisciplina("");
+  }
+
+  function removerDisciplina(d: number) {
+    if (!window.confirm(`Tirar "${r!.disciplinas[d]}" do boletim de todos os alunos desta lista?`)) return;
+    mudar((x) => ({
+      ...x,
+      disciplinas: x.disciplinas.filter((_, i) => i !== d),
+      alunos: x.alunos.map((al) => ({ ...al, notas: al.notas.filter((_, i) => i !== d) })),
+    }));
+  }
+
+  function novoAluno() {
+    if (r!.alunos.length >= LIMITES.boletinsPorPdf) return;
+    mudar((x) => ({ ...x, alunos: [...x.alunos, alunoVazio(x.disciplinas.length)] }));
+    setAtual(r!.alunos.length);
+    setAviso(null);
+  }
+
+  function removerAluno() {
+    const nome = a.nome.trim() || `Aluno ${indice + 1}`;
+    if (!window.confirm(`Apagar ${nome} desta lista? As notas digitadas dele serão perdidas.`)) return;
+    mudar((x) => ({ ...x, alunos: x.alunos.length > 1 ? x.alunos.filter((_, i) => i !== indice) : [alunoVazio(x.disciplinas.length)] }));
+    setAtual(Math.max(0, indice - 1));
+  }
+
+  function limparTudo() {
+    if (!window.confirm("Apagar todos os alunos e notas digitados nesta tela? Isso não pode ser desfeito.")) return;
+    gravarRascunho(null);
+    setR(inicial);
+    setAtual(0);
+    setAviso(null);
+  }
+
+  async function gerarPdf(lista: BoletimAvulso[]) {
+    setAviso(null);
+    setGerando(true);
+    try {
+      const nome = lista.length === 1 ? `boletim-${r!.ano}-${lista[0].aluno}.pdf` : `boletins-avulsos-${r!.ano}.pdf`;
+      const arquivo = await obterPdf("/api/notas/boletim-avulso", nome, { method: "POST", body: JSON.stringify({ modelo, ano: r!.ano, boletins: lista }) });
+      if (!abrirArquivo(arquivo)) salvarArquivo(arquivo);
+    } catch (err) {
+      setAviso(err instanceof PdfErro ? err.message : "Não foi possível gerar o PDF. Tente de novo.");
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  return (
+    <div className="max-w-5xl space-y-5">
+      <Link href="/dashboard/notas" className="text-sm text-indigo-600 hover:underline">← Notas</Link>
+      <div className="space-y-2">
+        <h1 className="text-xl font-bold">Boletim avulso (aluno sem cadastro)</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola.
+        </p>
+        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
+          <strong>Nada é gravado no sistema</strong> e nenhum cadastro é criado. O que você digita fica só nesta aba do navegador
+          (para não se perder se a página recarregar) e some ao fechar a aba ou ao tocar em &quot;Limpar tudo&quot;. Guarde os PDFs gerados.
+        </p>
+      </div>
+
+      <section className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2 dark:border-slate-800">
+        <h2 className="font-semibold md:col-span-2">Dados iguais para todos os boletins desta lista</h2>
+        <label className="block text-sm">
+          Turma / série
+          <input className={entrada} value={r.comum.turma} maxLength={80} onChange={(e) => mudarComum("turma", e.target.value)} />
+        </label>
+        <label className="block text-sm">
+          Ano letivo
+          <input
+            className={entrada}
+            inputMode="numeric"
+            value={r.ano}
+            maxLength={4}
+            onChange={(e) => {
+              const n = Number(e.target.value.replace(/\D/g, ""));
+              if (n) mudar((x) => ({ ...x, ano: n }));
+            }}
+          />
+        </label>
+        <label className="block text-sm md:col-span-2">
+          Local e data
+          <input className={entrada} value={r.comum.localData} maxLength={120} onChange={(e) => mudarComum("localData", e.target.value)} />
+        </label>
+        <label className="block text-sm">
+          Professor(a)
+          <input className={entrada} value={r.comum.professor} maxLength={120} onChange={(e) => mudarComum("professor", e.target.value)} />
+        </label>
+        <label className="block text-sm">
+          Coordenação
+          <input className={entrada} value={r.comum.coordenacao} maxLength={120} onChange={(e) => mudarComum("coordenacao", e.target.value)} />
+        </label>
+        <label className="block text-sm">
+          Responsável pedagógico
+          <input className={entrada} value={r.comum.responsavelPedagogico} maxLength={120} onChange={(e) => mudarComum("responsavelPedagogico", e.target.value)} />
+        </label>
+        <fieldset className="text-sm">
+          <legend>Aulas dadas por trimestre (para a % de frequência)</legend>
+          <div className="mt-1 flex gap-2">
+            {r.comum.aulasDadas.map((v, i) => (
+              <label key={i} className="text-xs text-slate-500">
+                {i + 1}º
+                <input
+                  inputMode="numeric"
+                  aria-label={`Aulas dadas no ${i + 1}º trimestre`}
+                  className={`${celula} block`}
+                  value={v}
+                  maxLength={3}
+                  onChange={(e) => mudarComum("aulasDadas", r.comum.aulasDadas.map((x, j) => (j === i ? e.target.value : x)))}
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </section>
+
+      <section className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+        <div className="flex flex-wrap items-end gap-3">
+          {r.alunos.length > 1 && (
+            <label className="text-sm">
+              Aluno ({indice + 1} de {r.alunos.length})
+              <select className={entrada} value={indice} onChange={(e) => setAtual(Number(e.target.value))}>
+                {r.alunos.map((x, i) => (
+                  <option key={i} value={i}>{x.nome.trim() || `Aluno ${i + 1} (sem nome)`}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="min-w-64 flex-1 text-sm">
+            Nome completo do aluno
+            <input
+              className={entrada}
+              value={a.nome}
+              maxLength={120}
+              placeholder="Digite o nome como deve sair no boletim"
+              onChange={(e) => mudarAluno((x) => ({ ...x, nome: e.target.value }))}
+            />
+          </label>
+          <button type="button" onClick={novoAluno} disabled={r.alunos.length >= LIMITES.boletinsPorPdf} className="rounded-md border border-indigo-600 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-300">
+            + Próximo aluno
+          </button>
+          <button type="button" onClick={removerAluno} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+            Apagar este aluno
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="min-w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-sky-700 text-white">
+                <th rowSpan={2} className="bg-amber-400 px-2 py-1 text-left text-slate-900">Disciplina</th>
+                {[1, 2, 3].map((t) => (
+                  <th key={t} colSpan={2} className="px-2 py-1">{t}º Trimestre</th>
+                ))}
+                <th rowSpan={2} className="px-2 py-1">Média final</th>
+                <th rowSpan={2} className="px-2 py-1">Situação</th>
+                <th rowSpan={2} className="px-1 py-1"><span className="sr-only">Remover</span></th>
+              </tr>
+              <tr className="bg-sky-700 text-xs text-white">
+                {[1, 2, 3].map((t) => (
+                  <NotaFaltas key={t} />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {r.disciplinas.map((disciplina, d) => (
+                <tr key={d} className="border-b border-slate-200 dark:border-slate-800">
+                  <td className="px-2 py-1">
+                    <input
+                      aria-label={`Nome da disciplina ${d + 1}`}
+                      className="w-40 rounded border border-transparent px-1 py-1 text-sm font-medium hover:border-slate-300 focus:border-slate-400 dark:bg-transparent"
+                      value={disciplina}
+                      maxLength={80}
+                      onChange={(e) => mudar((x) => ({ ...x, disciplinas: x.disciplinas.map((n, i) => (i === d ? e.target.value : n)) }))}
+                    />
+                  </td>
+                  {(a.notas[d] ?? linhaVazia()).map((c, t) =>
+                    (["nota", "faltas"] as const).map((campo) => (
+                      <td key={`${t}-${campo}`} className="px-1 py-1 text-center">
+                        <input
+                          inputMode="decimal"
+                          aria-label={`${disciplina}, ${t + 1}º trimestre, ${campo}`}
+                          className={celula}
+                          value={c[campo]}
+                          maxLength={6}
+                          placeholder="—"
+                          onChange={(e) => mudarCelula(d, t, campo, e.target.value)}
+                        />
+                      </td>
+                    )),
+                  )}
+                  <td className={`px-2 py-1 text-center font-semibold ${(calculadas[d]?.media ?? 10) < 6 ? "text-red-600" : ""}`}>
+                    {formatarNumero(calculadas[d]?.media ?? null)}
+                  </td>
+                  <td className={`px-2 py-1 text-center text-xs font-semibold ${calculadas[d]?.situacao === "Reprovado" ? "text-red-600" : calculadas[d]?.situacao === "Aprovado" ? "text-green-700" : "text-slate-500"}`}>
+                    {calculadas[d]?.situacao}
+                  </td>
+                  <td className="px-1 py-1 text-center">
+                    <button type="button" onClick={() => removerDisciplina(d)} aria-label={`Tirar ${disciplina} do boletim`} className="rounded px-2 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-sm">
+            Incluir disciplina
+            <input
+              className={entrada}
+              value={novaDisciplina}
+              maxLength={80}
+              placeholder="Ex.: Ensino Religioso"
+              onChange={(e) => setNovaDisciplina(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  incluirDisciplina();
+                }
+              }}
+            />
+          </label>
+          <button type="button" onClick={incluirDisciplina} disabled={!novaDisciplina.trim()} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:hover:bg-slate-800">
+            Incluir
+          </button>
+          <span className="text-xs text-slate-500">Disciplinas incluídas ou tiradas valem para todos os alunos desta lista.</span>
+        </div>
+
+        <label className="block text-sm">
+          Observações (opcional, sai no boletim deste aluno)
+          <textarea rows={2} maxLength={LIMITES.observacoes} className={entrada} value={a.observacoes} onChange={(e) => mudarAluno((x) => ({ ...x, observacoes: e.target.value }))} />
+        </label>
+      </section>
+
+      {errosAtual.length > 0 && (
+        <ul role="alert" className="list-disc space-y-1 rounded-md bg-red-50 p-3 pl-6 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+          {errosAtual.slice(0, 8).map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
+      {aviso && <p role="status" className="text-sm text-slate-700 dark:text-slate-300">{aviso}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={gerando || errosAtual.length > 0} onClick={() => gerarPdf([b])} className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+          {gerando ? "Gerando PDF..." : `Gerar PDF de ${b.aluno || "este aluno"}`}
+        </button>
+        {r.alunos.length > 1 && (
+          <button
+            type="button"
+            disabled={gerando || errosTodos.length > 0}
+            title={errosTodos[0]}
+            onClick={() => gerarPdf(boletins)}
+            className="rounded-md border border-indigo-600 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-300"
+          >
+            PDF de todos ({r.alunos.length} alunos)
+          </button>
+        )}
+        <button type="button" onClick={limparTudo} className="ml-auto rounded-md px-3 py-2 text-sm text-red-700 hover:bg-red-50 dark:text-red-400">
+          Limpar tudo
+        </button>
+      </div>
+      {r.alunos.length > 1 && errosTodos.length > 0 && errosAtual.length === 0 && (
+        <p className="text-xs text-amber-700 dark:text-amber-400">Para o PDF de todos: {errosTodos[0]}</p>
+      )}
+    </div>
+  );
+}
+
+function NotaFaltas() {
+  return (
+    <>
+      <th className="px-1 py-1 font-medium">Nota</th>
+      <th className="px-1 py-1 font-medium">Faltas</th>
+    </>
+  );
+}

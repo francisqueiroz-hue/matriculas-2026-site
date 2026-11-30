@@ -134,6 +134,13 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
         Escala de 0 a 10. Média do trimestre pondera trabalho (peso 3), teste (peso 7) e prova (peso 10). Média final é a
         média dos 3 trimestres; aprovação exige média final ≥ 6.
       </p>
+      {podeExportar && (
+        <p className="text-sm">
+          <Link href="/dashboard/notas/boletim-avulso" className="font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+            Boletim avulso para aluno sem cadastro no app (ex.: 5º ano) →
+          </Link>
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <div>

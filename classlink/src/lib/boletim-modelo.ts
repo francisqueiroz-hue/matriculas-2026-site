@@ -173,3 +173,31 @@ export function localDataPadrao(cidade: string, agora: Date = new Date()): strin
   const [d, m, a] = agora.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }).split("/").map(Number);
   return `${cidade ? `${cidade}, ` : ""}${d} de ${MESES[m - 1]} de ${a}.`;
 }
+
+/**
+ * Boletim avulso: aluno que não está cadastrado no app (ex.: 5º ano de saída). Nome e notas são
+ * digitados na hora e só viram o PDF: nada é gravado no banco nem ligado a um cadastro.
+ */
+export const boletimAvulsoSchema = boletimEditavelSchema.omit({ studentId: true }).extend({
+  aluno: texto(120).min(1, "Informe o nome do aluno."),
+  linhas: z
+    .array(z.object({ disciplina: texto(80).min(1, "Disciplina sem nome."), trimestres: z.array(trimestreEditavel).length(3) }))
+    .min(1, "Inclua ao menos uma disciplina.")
+    .max(LIMITES.disciplinas),
+});
+export type BoletimAvulso = z.infer<typeof boletimAvulsoSchema>;
+
+export const pedidoAvulsoSchema = z.object({
+  modelo: modeloBoletimSchema,
+  ano: z.number().int().min(2000).max(2100),
+  boletins: z.array(boletimAvulsoSchema).min(1).max(LIMITES.boletinsPorPdf),
+});
+
+/** Problemas do boletim avulso (além das notas: nome do aluno e disciplinas). */
+export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
+  const erros: string[] = [];
+  if (!b.aluno.trim()) erros.push("Informe o nome do aluno.");
+  if (b.linhas.length === 0) erros.push("Inclua ao menos uma disciplina.");
+  if (b.linhas.some((l) => !l.disciplina.trim())) erros.push("Há disciplina sem nome.");
+  return [...erros, ...errosDoBoletim({ ...b, studentId: "avulso" })];
+}
