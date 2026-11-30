@@ -28,7 +28,8 @@ interface BoletimLinha {
   nome: string;
   trimestres: Record<Trimestre, TrimestreValores>;
   mediaFinal: number | null;
-  situacao: "APROVADO" | "REPROVADO" | "EM_ANDAMENTO";
+  situacao: "APROVADO" | "PROVA_FINAL" | "EM_ANDAMENTO";
+  aprovadoProvaFinal?: boolean;
 }
 
 const TRIMESTRES: Trimestre[] = ["PRIMEIRO", "SEGUNDO", "TERCEIRO"];
@@ -42,12 +43,12 @@ const CAMPO_LABEL: Record<(typeof CAMPOS)[number], string> = { trabalho: "Trabal
 
 const SITUACAO_STYLE: Record<BoletimLinha["situacao"], string> = {
   APROVADO: "bg-green-100 text-green-700",
-  REPROVADO: "bg-red-100 text-red-700",
+  PROVA_FINAL: "bg-amber-100 text-amber-800",
   EM_ANDAMENTO: "bg-slate-100 text-slate-500",
 };
 const SITUACAO_LABEL: Record<BoletimLinha["situacao"], string> = {
   APROVADO: "Aprovado",
-  REPROVADO: "Reprovado",
+  PROVA_FINAL: "Prova final",
   EM_ANDAMENTO: "Em andamento",
 };
 
@@ -96,6 +97,26 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     }
   }
 
+  async function handleProvaFinal(linha: BoletimLinha, aprovado: boolean) {
+    const pergunta = aprovado
+      ? `Lançar ${linha.nome} como APROVADO depois da prova final? A média final continua ${linha.mediaFinal ?? "—"}.`
+      : `Desfazer o "Aprovado" de ${linha.nome}? A situação volta para "Prova final".`;
+    if (!window.confirm(pergunta)) return;
+    setErro(null);
+    setSalvando(`pf-${linha.disciplinaId}`);
+    try {
+      const data = await apiJson<{ boletim: BoletimLinha[] }>(`/api/notas/${studentId}/prova-final`, {
+        method: "PUT",
+        body: JSON.stringify({ disciplinaId: linha.disciplinaId, aprovado }),
+      });
+      setBoletim(data.boletim);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Não foi possível lançar o resultado da prova final.");
+    } finally {
+      setSalvando(null);
+    }
+  }
+
   async function handleSalvarCelula(
     disciplinaId: string,
     trimestre: Trimestre,
@@ -133,7 +154,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
         </p>
       )}
       <p className="text-sm text-slate-500">
-        {REGRA_NOTA_TEXTO} Média final é a média dos 3 trimestres; aprovação exige média final ≥ 6.
+        {REGRA_NOTA_TEXTO} Média final é a média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final. Depois do resultado, lance &quot;Aprovado&quot; na disciplina.
       </p>
       {podeExportar && (
         <p className="text-sm">
@@ -322,6 +343,17 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${SITUACAO_STYLE[linha.situacao]}`}>
                       {SITUACAO_LABEL[linha.situacao]}
                     </span>
+                    {linha.aprovadoProvaFinal && <span className="mt-0.5 block text-[10px] text-slate-500">após prova final</span>}
+                    {podeEditar && (linha.situacao === "PROVA_FINAL" || linha.aprovadoProvaFinal) && (
+                      <button
+                        type="button"
+                        disabled={salvando === `pf-${linha.disciplinaId}`}
+                        onClick={() => handleProvaFinal(linha, !linha.aprovadoProvaFinal)}
+                        className={`mt-1 block w-full whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium disabled:opacity-50 ${linha.aprovadoProvaFinal ? "border-slate-300 text-slate-600 hover:bg-slate-50" : "border-green-600 text-green-700 hover:bg-green-50"}`}
+                      >
+                        {linha.aprovadoProvaFinal ? "Desfazer" : "Lançar aprovado"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

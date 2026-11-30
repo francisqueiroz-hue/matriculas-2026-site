@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { TRIMESTRES, calcMediaFinal, calcMediaTrimestre, calcSituacao } from "@/lib/notas";
+import { MEDIA_APROVACAO, TRIMESTRES, calcMediaFinal, calcMediaTrimestre, calcSituacao, type SituacaoFinal } from "@/lib/notas";
 import type { Trimestre } from "@prisma/client";
 
 export interface ValoresTrimestre {
@@ -14,15 +14,21 @@ export interface LinhaBoletim {
   nome: string;
   trimestres: Record<Trimestre, ValoresTrimestre>;
   mediaFinal: number | null;
-  situacao: "APROVADO" | "REPROVADO" | "EM_ANDAMENTO";
+  situacao: SituacaoFinal;
+  /** Média final abaixo de 6, mas a escola lançou "Aprovado" depois da prova final. */
+  aprovadoProvaFinal: boolean;
 }
 
 type NotaBruta = { disciplinaId: string; trimestre: Trimestre; trabalho: unknown; teste: unknown; prova: unknown };
 
 const numero = (v: unknown): number | null => (v === undefined || v === null ? null : Number(v));
 
-/** Linhas do boletim (uma por disciplina), a partir das disciplinas da escola e das notas do aluno. */
-export function linhasDoBoletim(disciplinas: { id: string; nome: string }[], notas: NotaBruta[]): LinhaBoletim[] {
+/**
+ * Linhas do boletim (uma por disciplina), a partir das disciplinas da escola, das notas do aluno e
+ * das disciplinas em que a escola lançou "Aprovado" depois da prova final.
+ */
+export function linhasDoBoletim(disciplinas: { id: string; nome: string }[], notas: NotaBruta[], aprovadosProvaFinal: Iterable<string> = []): LinhaBoletim[] {
+  const aprovados = new Set(aprovadosProvaFinal);
   return disciplinas.map((d) => {
     const trimestres = Object.fromEntries(
       TRIMESTRES.map((t) => {
@@ -34,7 +40,8 @@ export function linhasDoBoletim(disciplinas: { id: string; nome: string }[], not
       }),
     ) as Record<Trimestre, ValoresTrimestre>;
     const mediaFinal = calcMediaFinal(TRIMESTRES.map((t) => trimestres[t].media));
-    return { disciplinaId: d.id, nome: d.nome, trimestres, mediaFinal, situacao: calcSituacao(mediaFinal) };
+    const aprovadoProvaFinal = aprovados.has(d.id) && mediaFinal !== null && mediaFinal < MEDIA_APROVACAO;
+    return { disciplinaId: d.id, nome: d.nome, trimestres, mediaFinal, situacao: calcSituacao(mediaFinal, aprovadoProvaFinal), aprovadoProvaFinal };
   });
 }
 
@@ -45,6 +52,10 @@ export function disciplinasDaEscola(schoolId: string) {
 
 /** Boletim de um aluno (a permissão de quem vê é conferida na rota). */
 export async function montarBoletim(schoolId: string, studentId: string): Promise<LinhaBoletim[]> {
-  const [disciplinas, notas] = await Promise.all([disciplinasDaEscola(schoolId), prisma.nota.findMany({ where: { studentId } })]);
-  return linhasDoBoletim(disciplinas, notas);
+  const [disciplinas, notas, provaFinal] = await Promise.all([
+    disciplinasDaEscola(schoolId),
+    prisma.nota.findMany({ where: { studentId } }),
+    prisma.resultadoProvaFinal.findMany({ where: { studentId }, select: { disciplinaId: true } }),
+  ]);
+  return linhasDoBoletim(disciplinas, notas, provaFinal.map((r) => r.disciplinaId));
 }

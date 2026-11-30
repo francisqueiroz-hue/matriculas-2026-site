@@ -237,13 +237,14 @@ model User {
   respostasMensagemEquipe MensagemEquipeResposta[] @relation("MensagemEquipeRespostaAutor")
   leiturasMensagemEquipe  MensagemEquipeLeitura[]
 
-  comunicadosCriados  Comunicado[]         @relation("ComunicadoAuthor")
-  respostasComunicado RespostaComunicado[] @relation("RespostaResponsavel")
-  comunicadoLeituras  ComunicadoLeitura[]
-  enquetesCriadas     Enquete[]            @relation("EnqueteAuthor")
+  comunicadosCriados   Comunicado[]          @relation("ComunicadoAuthor")
+  respostasComunicado  RespostaComunicado[]  @relation("RespostaResponsavel")
+  comunicadoLeituras   ComunicadoLeitura[]
+  enquetesCriadas      Enquete[]             @relation("EnqueteAuthor")
   enqueteParticipacoes EnqueteParticipacao[]
-  enqueteEnvios       EnqueteEnvio[]
-  notasLancadas       Nota[]               @relation("NotaLancadaPor")
+  enqueteEnvios        EnqueteEnvio[]
+  notasLancadas        Nota[]                @relation("NotaLancadaPor")
+  provasFinaisLancadas ResultadoProvaFinal[] @relation("ProvaFinalLancadaPor")
 
   // Responsável: rematrículas confirmadas pelo aviso do painel
   solicitacoesMatricula SolicitacaoMatricula[] @relation("SolicitacaoMatriculaResponsavel")
@@ -261,9 +262,9 @@ model User {
   consentimentosLgpd ConsentimentoLgpd[]
 
   // Lembretes automáticos de pendências recebidos por este responsável
-  lembretesPendencia LembretePendencia[]
-  avisosTurmasRecebidos AvisoTurmasEnvio[] @relation("AvisoTurmasResponsavel")
-  avisosTurmasEnviados  AvisoTurmasEnvio[] @relation("AvisoTurmasEnviadoPor")
+  lembretesPendencia    LembretePendencia[]
+  avisosTurmasRecebidos AvisoTurmasEnvio[]  @relation("AvisoTurmasResponsavel")
+  avisosTurmasEnviados  AvisoTurmasEnvio[]  @relation("AvisoTurmasEnviadoPor")
 
   // Responsável financeiro: contratos que assina e boletos que paga (regra de 24/11/2026)
   contratosComoDestinatario Contrato[] @relation("ContratoDestinatario")
@@ -299,11 +300,11 @@ model LoginTentativa {
 }
 
 model PushToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id            String    @id @default(cuid())
+  token         String    @unique
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
   /// Descrição curta do aparelho ("iPhone", "Mac · Chrome"), lida do navegador no registro.
   aparelho      String?
   /// Última vez que o aparelho confirmou o registro (a cada abertura do app).
@@ -348,15 +349,15 @@ model ClassTeacher {
 }
 
 model Student {
-  id        String    @id @default(cuid())
-  name      String
-  birthDate DateTime?
+  id         String    @id @default(cuid())
+  name       String
+  birthDate  DateTime?
   // Código do aluno no Censo Escolar (INEP, 12 dígitos). Preenchido no cadastro pela direção ou
   // secretaria; sai no histórico escolar.
   codigoInep String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
 
   school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   schoolId String
@@ -376,6 +377,7 @@ model Student {
   respostasComunicado    RespostaComunicado[]
   boletos                Boleto[]
   notas                  Nota[]
+  resultadosProvaFinal   ResultadoProvaFinal[]
   comunicadosIndividuais Comunicado[]
   enquetesIndividuais    Enquete[]
   contratos              Contrato[]
@@ -392,32 +394,32 @@ model Student {
 
 // Vínculo explícito e revogável entre responsável e aluno
 model GuardianStudent {
-  id         String   @id @default(cuid())
-  guardian   User     @relation(fields: [guardianId], references: [id], onDelete: Cascade)
-  guardianId String
-  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  studentId  String
-  relation   String? // ex: "mãe", "pai", "tutor legal"
+  id                    String   @id @default(cuid())
+  guardian              User     @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  guardianId            String
+  student               Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId             String
+  relation              String? // ex: "mãe", "pai", "tutor legal"
   // Responsável financeiro (contratante): quando o aluno tem mais de um responsável, só ele
   // recebe, preenche e assina o contrato. No máximo um por aluno (garantido na rota que marca).
   // Ver lib/responsavel-financeiro.ts.
-  responsavelFinanceiro Boolean @default(false)
-  createdAt  DateTime @default(now())
+  responsavelFinanceiro Boolean  @default(false)
+  createdAt             DateTime @default(now())
 
   @@unique([guardianId, studentId])
   @@index([studentId])
 }
 
 model Post {
-  id        String       @id @default(cuid())
-  title     String
-  body      String
-  mediaUrl  String?
-  mediaType String? // "image" | "video" | "pdf" (PDF convertido em imagens no navegador)
+  id           String       @id @default(cuid())
+  title        String
+  body         String
+  mediaUrl     String?
+  mediaType    String? // "image" | "video" | "pdf" (PDF convertido em imagens no navegador)
   // PDF: caminhos das imagens de cada página, em ordem (mediaUrl = 1ª página). Vazio nos demais.
-  mediaPaginas String[] @default([])
+  mediaPaginas String[]     @default([])
   mediaNome    String? // nome do PDF original, para o texto alternativo das páginas
-  audience  PostAudience
+  audience     PostAudience
 
   school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   schoolId String
@@ -622,12 +624,12 @@ model Boleto {
   // Regra do responsável financeiro (a partir de 24/11/2026): o boleto e os avisos dele vão só
   // para `destinatario`. Boletos anteriores ficam com `porResponsavelFinanceiro` false e seguem
   // como antes (1º responsável vinculado). Ver lib/responsavel-financeiro.ts.
-  porResponsavelFinanceiro Boolean @default(false)
-  destinatario             User?   @relation("BoletoDestinatario", fields: [destinatarioId], references: [id], onDelete: SetNull)
+  porResponsavelFinanceiro Boolean  @default(false)
+  destinatario             User?    @relation("BoletoDestinatario", fields: [destinatarioId], references: [id], onDelete: SetNull)
   destinatarioId           String?
   // Valor efetivamente recebido, informado na baixa manual. Nulo nas baixas antigas (antes
   // deste campo) e nas confirmadas pelo banco: nesses casos vale o próprio valor do boleto.
-  valorPago Decimal?  @db.Decimal(10, 2)
+  valorPago                Decimal? @db.Decimal(10, 2)
 
   baixas BoletoBaixaLog[]
 
@@ -639,24 +641,24 @@ model Boleto {
 /// Trilha de auditoria da baixa manual: quem marcou/desfez o pagamento, quando e com qual data.
 /// O nome fica copiado aqui para o registro sobreviver à exclusão do usuário.
 model BoletoBaixaLog {
-  id             String       @id @default(cuid())
-  boleto         Boleto       @relation(fields: [boletoId], references: [id], onDelete: Cascade)
-  boletoId       String
-  schoolId       String
-  acao           String // "PAGO" | "DESFAZER" | "CORRIGIR" | "CANCELAR" | "REATIVAR"
-  statusAnterior BoletoStatus
-  statusNovo     BoletoStatus
-  dataPagamento  DateTime? // data informada na baixa (nula ao desfazer)
-  valor          Decimal      @db.Decimal(10, 2) // valor do boleto no momento da ação
-  valorPago      Decimal?     @db.Decimal(10, 2) // valor recebido após a ação
+  id                    String       @id @default(cuid())
+  boleto                Boleto       @relation(fields: [boletoId], references: [id], onDelete: Cascade)
+  boletoId              String
+  schoolId              String
+  acao                  String // "PAGO" | "DESFAZER" | "CORRIGIR" | "CANCELAR" | "REATIVAR"
+  statusAnterior        BoletoStatus
+  statusNovo            BoletoStatus
+  dataPagamento         DateTime? // data informada na baixa (nula ao desfazer)
+  valor                 Decimal      @db.Decimal(10, 2) // valor do boleto no momento da ação
+  valorPago             Decimal?     @db.Decimal(10, 2) // valor recebido após a ação
   // Na correção: como estava antes (valor do boleto, valor recebido, data) e o motivo.
-  valorAnterior         Decimal?  @db.Decimal(10, 2)
-  valorPagoAnterior     Decimal?  @db.Decimal(10, 2)
+  valorAnterior         Decimal?     @db.Decimal(10, 2)
+  valorPagoAnterior     Decimal?     @db.Decimal(10, 2)
   dataPagamentoAnterior DateTime?
   motivo                String?
-  porUserId      String
-  porNome        String
-  criadoEm       DateTime     @default(now())
+  porUserId             String
+  porNome               String
+  criadoEm              DateTime     @default(now())
 
   @@index([boletoId])
   @@index([schoolId, criadoEm])
@@ -691,7 +693,8 @@ model Disciplina {
   school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   schoolId String
 
-  notas Nota[]
+  notas                Nota[]
+  resultadosProvaFinal ResultadoProvaFinal[]
 
   @@unique([schoolId, nome])
   @@index([schoolId])
@@ -817,10 +820,10 @@ model SolicitacaoMatricula {
   // Primeira vez que a equipe tirou a solicitação de "Nova" (mede o tempo até o 1º retorno).
   primeiroContatoEm DateTime?
 
-  consentimentoEm     DateTime
-  ipOrigem            String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  consentimentoEm DateTime
+  ipOrigem        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([schoolId, anoLetivo, tipo, status])
   @@index([ipOrigem, createdAt])
@@ -877,12 +880,12 @@ model Contrato {
   status    ContratoStatus @default(AGUARDANDO_ASSINATURA)
 
   // Preenchidos quando a família envia o PDF assinado (horário sempre do servidor).
-  metodoAssinatura  ContratoMetodoAssinatura?
-  assinadoEnviadoEm DateTime?
-  motivoDevolucao   String? // último motivo informado pela secretaria ao devolver
+  metodoAssinatura     ContratoMetodoAssinatura?
+  assinadoEnviadoEm    DateTime?
+  motivoDevolucao      String? // último motivo informado pela secretaria ao devolver
   // A direção anexou o contrato assinado fora do app (papel na secretaria, gov.br enviado por
   // WhatsApp/e-mail etc.) e confirmou a renovação. O PDF fica como envio ASSINADO da direção.
-  confirmadoPelaEscola Boolean @default(false)
+  confirmadoPelaEscola Boolean                   @default(false)
 
   // Contratos do modelo do app (ex.: "ESPACO_KIDS_2027"): o PDF é gerado a partir das
   // condições fixadas no envio (cópia da configuração do ano) e dos dados que a família
@@ -1081,14 +1084,14 @@ model Enquete {
 // "tipo" é texto (e não enum do banco) de propósito: novos tipos de pergunta entram só no código
 // (src/lib/enquetes.ts), sem migração. "opcoes" guarda a configuração do tipo (ex.: lista de escolhas).
 model EnquetePergunta {
-  id         String  @id @default(cuid())
-  enquete    Enquete @relation(fields: [enqueteId], references: [id], onDelete: Cascade)
-  enqueteId  String
-  ordem      Int
-  tipo       String
-  texto      String
+  id          String  @id @default(cuid())
+  enquete     Enquete @relation(fields: [enqueteId], references: [id], onDelete: Cascade)
+  enqueteId   String
+  ordem       Int
+  tipo        String
+  texto       String
   obrigatoria Boolean @default(true)
-  opcoes     Json?
+  opcoes      Json?
 
   itens EnqueteItem[]
 
@@ -1098,11 +1101,11 @@ model EnquetePergunta {
 // Controle de quem já respondeu (uma por responsável). NÃO aponta para o envio: é isso que
 // preserva o anonimato.
 model EnqueteParticipacao {
-  id          String   @id @default(cuid())
-  enquete     Enquete  @relation(fields: [enqueteId], references: [id], onDelete: Cascade)
-  enqueteId   String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId      String
+  id           String   @id @default(cuid())
+  enquete      Enquete  @relation(fields: [enqueteId], references: [id], onDelete: Cascade)
+  enqueteId    String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
   respondidoEm DateTime @default(now())
 
   @@unique([enqueteId, userId])
@@ -1314,8 +1317,8 @@ model AvisoTurmasEnvio {
   enviadoPor      User?   @relation("AvisoTurmasEnviadoPor", fields: [enviadoPorId], references: [id], onDelete: SetNull)
   enviadoPorId    String?
 
-  titulo String
-  texto  String
+  titulo     String
+  texto      String
   // "push" ou "whatsapp"; null enquanto o envio está em andamento.
   canal      String?
   mensagemId String?
@@ -1323,7 +1326,7 @@ model AvisoTurmasEnvio {
   status     String?
   statusEm   DateTime?
   falha      String?
-  enviadoEm  DateTime @default(now())
+  enviadoEm  DateTime  @default(now())
 
   @@index([schoolId, responsavelId])
   @@index([mensagemId])
@@ -1337,22 +1340,22 @@ model LembretePendencia {
   tipo          LembreteTipo
   // Id da origem (contrato, boleto) ou chave composta ("comunicadoId:alunoId", "2027:alunoId").
   referenciaId  String
-  responsavel   User   @relation(fields: [responsavelId], references: [id], onDelete: Cascade)
+  responsavel   User         @relation(fields: [responsavelId], references: [id], onDelete: Cascade)
   responsavelId String
 
-  pendenteDesde DateTime
-  envios        Int       @default(0)
-  ultimoEnvioEm DateTime?
+  pendenteDesde         DateTime
+  envios                Int       @default(0)
+  ultimoEnvioEm         DateTime?
   // Id da mensagem do WhatsApp do último envio: a Meta aceita o envio e só depois avisa, pelo
   // webhook de status, se a entrega falhou. Com o id, a falha devolve o lembrete que ela gastou.
   ultimoEnvioMensagemId String?
   // Situação do último lembrete pelo WhatsApp, vinda do webhook de status da Meta:
   // "ENVIADO" (aceito, sem confirmação ainda), "ENTREGUE", "LIDO" ou "FALHOU". Null = saiu pelo
   // app (push) ou ainda não saiu. Na falha, o envio é devolvido e o motivo fica em ultimoEnvioFalha.
-  ultimoEnvioStatus   String?
-  ultimoEnvioStatusEm DateTime?
-  ultimoEnvioFalha    String?
-  resolvidoEm   DateTime?
+  ultimoEnvioStatus     String?
+  ultimoEnvioStatusEm   DateTime?
+  ultimoEnvioFalha      String?
+  resolvidoEm           DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1446,14 +1449,14 @@ model RotinaDiaria {
 // coordenação, professores e auxiliares) leem e respondem no mesmo assunto, e todos veem as
 // respostas. Famílias nunca acessam. Conversas individuais continuam em TeamConversation.
 model MensagemEquipe {
-  id        String   @id @default(cuid())
-  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  schoolId  String
-  autor     User     @relation("MensagemEquipeAutor", fields: [autorId], references: [id], onDelete: Cascade)
-  autorId   String
-  titulo    String
-  corpo     String
-  createdAt DateTime @default(now())
+  id                String   @id @default(cuid())
+  school            School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  schoolId          String
+  autor             User     @relation("MensagemEquipeAutor", fields: [autorId], references: [id], onDelete: Cascade)
+  autorId           String
+  titulo            String
+  corpo             String
+  createdAt         DateTime @default(now())
   // Atualizado a cada resposta: ordena a lista e acende "não lida" para quem já tinha lido.
   ultimaAtividadeEm DateTime @default(now())
 
@@ -1527,4 +1530,23 @@ model HistoricoEscolar {
   updatedAt    DateTime @updatedAt
 
   @@index([schoolId])
+}
+
+/// Aprovação lançada pela direção/coordenação depois da prova final (média final abaixo de 6).
+/// Só existe para "Aprovado": apagar o registro volta a situação para "Prova final".
+model ResultadoProvaFinal {
+  id           String     @id @default(cuid())
+  student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId    String
+  disciplina   Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
+  disciplinaId String
+
+  lancadoPor   User   @relation("ProvaFinalLancadaPor", fields: [lancadoPorId], references: [id], onDelete: Cascade)
+  lancadoPorId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, disciplinaId])
+  @@index([studentId])
 }
