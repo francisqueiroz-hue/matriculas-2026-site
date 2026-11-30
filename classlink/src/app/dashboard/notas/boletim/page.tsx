@@ -256,8 +256,18 @@ function EditorBoletim() {
                     )),
                   )}
                   <td className={`px-2 py-1 text-center font-semibold ${linhas[i].media !== null && linhas[i].media! < 6 ? "text-red-600" : ""}`}>{formatarNumero(linhas[i].media)}</td>
-                  <td className={`px-2 py-1 text-center text-xs font-semibold ${linhas[i].situacao === "Reprovado" ? "text-red-600" : linhas[i].situacao === "Aprovado" ? "text-green-700" : "text-slate-500"}`}>
+                  <td className={`px-2 py-1 text-center text-xs font-semibold ${linhas[i].situacao === "Prova final" ? "text-amber-700" : linhas[i].situacao === "Aprovado" ? "text-green-700" : "text-slate-500"}`}>
                     {linhas[i].situacao}
+                    {linhas[i].media !== null && linhas[i].media! < 6 && (
+                      <label className="mt-1 flex items-center justify-center gap-1 whitespace-nowrap font-normal text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(l.aprovadoProvaFinal)}
+                          onChange={(e) => mudarBoletim((x) => ({ ...x, linhas: x.linhas.map((ll, li) => (li === i ? { ...ll, aprovadoProvaFinal: e.target.checked } : ll)) }))}
+                        />
+                        Aprovado na prova final
+                      </label>
+                    )}
                   </td>
                 </tr>
               ))}

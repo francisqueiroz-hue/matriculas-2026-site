@@ -21,7 +21,8 @@ const CAMPOS = [
   { campo: "teste", rotulo: "Teste" },
   { campo: "prova", rotulo: "Prova" },
 ] as const;
-type Aluno = { nome: string; notas: Celula[][]; observacoes: string };
+/** aprovadoProvaFinal[d]: "Aprovado" lançado depois da prova final na disciplina d. */
+type Aluno = { nome: string; notas: Celula[][]; observacoes: string; aprovadoProvaFinal?: boolean[] };
 type Comum = { turma: string; localData: string; professor: string; coordenacao: string; responsavelPedagogico: string; aulasDadas: string[] };
 type Rascunho = { ano: number; disciplinas: string[]; comum: Comum; alunos: Aluno[] };
 
@@ -106,7 +107,7 @@ function EditorAvulso() {
         ? r.alunos.map((a) => ({
             aluno: a.nome.trim(),
             turma: r.comum.turma,
-            linhas: r.disciplinas.map((disciplina, i) => ({ disciplina: disciplina.trim(), trimestres: a.notas[i] ?? linhaVazia() })),
+            linhas: r.disciplinas.map((disciplina, i) => ({ disciplina: disciplina.trim(), trimestres: a.notas[i] ?? linhaVazia(), aprovadoProvaFinal: Boolean(a.aprovadoProvaFinal?.[i]) })),
             aulasDadas: r.comum.aulasDadas,
             observacoes: a.observacoes,
             localData: r.comum.localData,
@@ -151,7 +152,7 @@ function EditorAvulso() {
     mudar((x) => ({
       ...x,
       disciplinas: x.disciplinas.filter((_, i) => i !== d),
-      alunos: x.alunos.map((al) => ({ ...al, notas: al.notas.filter((_, i) => i !== d) })),
+      alunos: x.alunos.map((al) => ({ ...al, notas: al.notas.filter((_, i) => i !== d), aprovadoProvaFinal: al.aprovadoProvaFinal?.filter((_, i) => i !== d) })),
     }));
   }
 
@@ -197,7 +198,7 @@ function EditorAvulso() {
       <div className="space-y-2">
         <h1 className="text-xl font-bold">Boletim avulso (aluno sem cadastro)</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. {REGRA_NOTA_TEXTO} Média final = média dos 3 trimestres; aprovação com 6.
+          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. {REGRA_NOTA_TEXTO} Média final = média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final (depois do resultado, marque &quot;Aprovado na prova final&quot;).
         </p>
         <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
           <strong>Nada é gravado no sistema</strong> e nenhum cadastro é criado. O que você digita fica só nesta aba do navegador
@@ -352,8 +353,18 @@ function EditorAvulso() {
                   <td className={`px-2 py-1 text-center font-semibold ${(calculadas[d]?.media ?? 10) < 6 ? "text-red-600" : ""}`}>
                     {formatarNumero(calculadas[d]?.media ?? null)}
                   </td>
-                  <td className={`px-2 py-1 text-center text-xs font-semibold ${calculadas[d]?.situacao === "Reprovado" ? "text-red-600" : calculadas[d]?.situacao === "Aprovado" ? "text-green-700" : "text-slate-500"}`}>
+                  <td className={`px-2 py-1 text-center text-xs font-semibold ${calculadas[d]?.situacao === "Prova final" ? "text-amber-700" : calculadas[d]?.situacao === "Aprovado" ? "text-green-700" : "text-slate-500"}`}>
                     {calculadas[d]?.situacao}
+                    {(calculadas[d]?.media ?? 10) < 6 && (
+                      <label className="mt-1 flex items-center justify-center gap-1 whitespace-nowrap font-normal text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(a.aprovadoProvaFinal?.[d])}
+                          onChange={(e) => mudarAluno((x) => ({ ...x, aprovadoProvaFinal: r.disciplinas.map((_, i) => (i === d ? e.target.checked : Boolean(x.aprovadoProvaFinal?.[i]))) }))}
+                        />
+                        Aprovado na prova final
+                      </label>
+                    )}
                   </td>
                   <td className="px-1 py-1 text-center">
                     <button type="button" onClick={() => removerDisciplina(d)} aria-label={`Tirar ${disciplina} do boletim`} className="rounded px-2 text-slate-400 hover:bg-red-50 hover:text-red-600">

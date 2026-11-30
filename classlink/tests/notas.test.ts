@@ -44,8 +44,14 @@ describe("calcSituacao", () => {
     expect(calcSituacao(8.93)).toBe("APROVADO");
   });
 
-  it("reprova com média final < 6", () => {
-    expect(calcSituacao(5.99)).toBe("REPROVADO");
+  it("média final < 6 fica em prova final (nunca \"reprovado\")", () => {
+    expect(calcSituacao(5.99)).toBe("PROVA_FINAL");
+    expect(calcSituacao(0)).toBe("PROVA_FINAL");
+  });
+
+  it("depois do resultado, a escola lança aprovado", () => {
+    expect(calcSituacao(5.08, true)).toBe("APROVADO");
+    expect(calcSituacao(null, true)).toBe("EM_ANDAMENTO");
   });
 
   it("fica em andamento enquanto a média final não existe", () => {

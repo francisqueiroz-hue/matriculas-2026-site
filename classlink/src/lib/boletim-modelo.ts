@@ -68,7 +68,14 @@ export const boletimEditavelSchema = z.object({
   studentId: z.string().min(1).max(50),
   turma: texto(80),
   linhas: z
-    .array(z.object({ disciplina: texto(80).min(1), trimestres: z.array(trimestreEditavel).length(3) }))
+    .array(
+      z.object({
+        disciplina: texto(80).min(1),
+        trimestres: z.array(trimestreEditavel).length(3),
+        /** "Aprovado" lançado depois da prova final (só vale com média final abaixo de 6). */
+        aprovadoProvaFinal: z.boolean().optional(),
+      }),
+    )
     .max(LIMITES.disciplinas),
   /** Aulas dadas em cada trimestre (para a % de frequência); vazio = não informado. */
   aulasDadas: z.array(valorCelula).length(3),
@@ -106,7 +113,7 @@ export function formatarNumero(v: number | null, casas = 2): string {
   return v === null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: casas });
 }
 
-export type Situacao = "Aprovado" | "Reprovado" | "Em andamento";
+export type Situacao = "Aprovado" | "Prova final" | "Em andamento";
 
 export interface LinhaCalculada {
   disciplina: string;
@@ -129,7 +136,8 @@ function frequencia(aulas: number | null, faltas: number | null): number | null 
 
 /**
  * Média, frequência e situação a partir do que está no formulário (valores já validados). Mesma
- * regra do app: média final = média dos 3 trimestres; aprovado com média final ≥ 6.
+ * regra do app: média final = média dos 3 trimestres; média final ≥ 6 → "Aprovado"; abaixo de 6 →
+ * "Prova final", até a escola lançar "Aprovado" depois do resultado.
  */
 export function calcularLinhas(b: BoletimEditavel): LinhaCalculada[] {
   const aulas = b.aulasDadas.map((a) => lerInteiro(a) ?? null);
@@ -146,7 +154,7 @@ export function calcularLinhas(b: BoletimEditavel): LinhaCalculada[] {
     const mediaParcial = lancadas.length ? arred(lancadas.reduce((s, n) => s + n, 0) / lancadas.length) : null;
     const faltasLancadas = trimestres.map((t) => t.faltas).filter((f): f is number => f !== null);
     const faltasTotal = faltasLancadas.length ? faltasLancadas.reduce((s, f) => s + f, 0) : null;
-    const situacao: Situacao = media === null ? "Em andamento" : media >= MEDIA_APROVACAO ? "Aprovado" : "Reprovado";
+    const situacao: Situacao = media === null ? "Em andamento" : media >= MEDIA_APROVACAO || l.aprovadoProvaFinal ? "Aprovado" : "Prova final";
     return { disciplina: l.disciplina, trimestres, media, mediaParcial, faltasTotal, freqTotal: frequencia(aulasTotal, faltasTotal), situacao };
   });
 }
@@ -192,7 +200,13 @@ export type TrimestreAvulso = z.infer<typeof trimestreAvulso>;
 export const boletimAvulsoSchema = boletimEditavelSchema.omit({ studentId: true, linhas: true }).extend({
   aluno: texto(120).min(1, "Informe o nome do aluno."),
   linhas: z
-    .array(z.object({ disciplina: texto(80).min(1, "Disciplina sem nome."), trimestres: z.array(trimestreAvulso).length(3) }))
+    .array(
+      z.object({
+        disciplina: texto(80).min(1, "Disciplina sem nome."),
+        trimestres: z.array(trimestreAvulso).length(3),
+        aprovadoProvaFinal: z.boolean().optional(),
+      }),
+    )
     .min(1, "Inclua ao menos uma disciplina.")
     .max(LIMITES.disciplinas),
 });
@@ -219,6 +233,7 @@ export function avulsoParaEditavel(b: BoletimAvulso, studentId = "avulso"): Bole
     studentId,
     linhas: b.linhas.map((l) => ({
       disciplina: l.disciplina,
+      aprovadoProvaFinal: l.aprovadoProvaFinal,
       trimestres: l.trimestres.map((t) => {
         const nota = notaDoTrimestreAvulso(t);
         return { nota: nota === null ? "" : formatarNumero(nota), faltas: t.faltas };

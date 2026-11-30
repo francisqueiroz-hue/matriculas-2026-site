@@ -23,9 +23,11 @@ export async function carregarModeloBoletim(schoolId: string): Promise<ModeloBol
  */
 export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim[], modelo: ModeloBoletim, agora = new Date()): Promise<BoletimParaImpressao[]> {
   const classIds = [...new Set(alunos.map((a) => a.classId))];
-  const [disciplinas, notas, professores] = await Promise.all([
+  const ids = alunos.map((a) => a.id);
+  const [disciplinas, notas, provaFinal, professores] = await Promise.all([
     disciplinasDaEscola(schoolId),
-    prisma.nota.findMany({ where: { studentId: { in: alunos.map((a) => a.id) } } }),
+    prisma.nota.findMany({ where: { studentId: { in: ids } } }),
+    prisma.resultadoProvaFinal.findMany({ where: { studentId: { in: ids } }, select: { studentId: true, disciplinaId: true } }),
     prisma.classTeacher.findMany({
       where: { classId: { in: classIds }, teacher: { active: true, deletedAt: null } },
       select: { classId: true, teacher: { select: { name: true } } },
@@ -34,13 +36,15 @@ export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim
   ]);
   const localData = localDataPadrao(modelo.cidade, agora);
   return alunos.map((a) => {
-    const linhas = linhasDoBoletim(disciplinas, notas.filter((n) => n.studentId === a.id));
+    const aprovados = provaFinal.filter((r) => r.studentId === a.id).map((r) => r.disciplinaId);
+    const linhas = linhasDoBoletim(disciplinas, notas.filter((n) => n.studentId === a.id), aprovados);
     return {
       studentId: a.id,
       aluno: a.name,
       turma: a.class.name,
       linhas: linhas.map((l) => ({
         disciplina: l.nome,
+        aprovadoProvaFinal: l.aprovadoProvaFinal,
         trimestres: TRIMESTRES.map((t) => {
           const m = l.trimestres[t].media;
           return { nota: m === null ? "" : formatarNumero(m), faltas: "" };

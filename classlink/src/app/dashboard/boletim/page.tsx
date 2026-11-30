@@ -20,7 +20,8 @@ interface BoletimLinha {
   nome: string;
   trimestres: Record<Trimestre, TrimestreValores>;
   mediaFinal: number | null;
-  situacao: "APROVADO" | "REPROVADO" | "EM_ANDAMENTO";
+  situacao: "APROVADO" | "PROVA_FINAL" | "EM_ANDAMENTO";
+  aprovadoProvaFinal?: boolean;
 }
 
 const TRIMESTRES: Trimestre[] = ["PRIMEIRO", "SEGUNDO", "TERCEIRO"];
@@ -31,12 +32,12 @@ const TRIMESTRE_LABEL: Record<Trimestre, string> = {
 };
 const SITUACAO_STYLE: Record<BoletimLinha["situacao"], string> = {
   APROVADO: "bg-green-100 text-green-700",
-  REPROVADO: "bg-red-100 text-red-700",
+  PROVA_FINAL: "bg-amber-100 text-amber-800",
   EM_ANDAMENTO: "bg-slate-100 text-slate-500",
 };
 const SITUACAO_LABEL: Record<BoletimLinha["situacao"], string> = {
   APROVADO: "Aprovado",
-  REPROVADO: "Reprovado",
+  PROVA_FINAL: "Prova final",
   EM_ANDAMENTO: "Em andamento",
 };
 

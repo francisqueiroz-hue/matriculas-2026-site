@@ -36,7 +36,15 @@ export function calcMediaFinal(medias: (number | null)[]): number | null {
   return Math.round((soma / medias.length) * 100) / 100;
 }
 
-export function calcSituacao(mediaFinal: number | null): "APROVADO" | "REPROVADO" | "EM_ANDAMENTO" {
+export type SituacaoFinal = "APROVADO" | "PROVA_FINAL" | "EM_ANDAMENTO";
+
+/**
+ * Regra da escola (Francis, 30/11/2026): média final ≥ 6 → "Aprovado"; abaixo de 6 → "Prova final".
+ * Depois do resultado, a direção ou a coordenação só lança "Aprovado" (aprovadoAposProvaFinal).
+ * Não existe "Reprovado" no boletim.
+ */
+export function calcSituacao(mediaFinal: number | null, aprovadoAposProvaFinal = false): SituacaoFinal {
   if (mediaFinal === null) return "EM_ANDAMENTO";
-  return mediaFinal >= MEDIA_APROVACAO ? "APROVADO" : "REPROVADO";
+  if (mediaFinal >= MEDIA_APROVACAO) return "APROVADO";
+  return aprovadoAposProvaFinal ? "APROVADO" : "PROVA_FINAL";
 }

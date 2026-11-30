@@ -11,6 +11,7 @@ const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
   classTeacher: { findMany: vi.fn() },
   boletimModelo: { findUnique: vi.fn(), upsert: vi.fn() },
+  resultadoProvaFinal: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
@@ -65,6 +66,7 @@ beforeEach(() => {
   });
   prismaMock.classTeacher.findMany.mockResolvedValue([{ classId: "t1", teacher: { name: "Prof. Helena" } }]);
   prismaMock.boletimModelo.findUnique.mockResolvedValue(null);
+  prismaMock.resultadoProvaFinal.findMany.mockResolvedValue([]);
   prismaMock.boletimModelo.upsert.mockResolvedValue({});
   prismaMock.class.findFirst.mockResolvedValue({ name: "1º Ano A", year: 2026 });
   prismaMock.school.findUnique.mockResolvedValue({ name: "Escola Fokus" });
@@ -244,7 +246,7 @@ describe("boletim editável antes do PDF", () => {
       expect(d.modelo).toEqual(MODELO_PADRAO);
       expect(d.boletins).toHaveLength(1);
       expect(d.boletins[0]).toMatchObject({ studentId: "al1", aluno: "Maria Ávila", turma: "1º Ano A", professor: "Prof. Helena", aulasDadas: ["", "", ""] });
-      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", trimestres: [{ nota: "8,25", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] });
+      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", aprovadoProvaFinal: false, trimestres: [{ nota: "8,25", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] });
     }
     expect((await (await editavel(reqEditavel("turma=t1"))).json()).boletins).toHaveLength(2);
   });

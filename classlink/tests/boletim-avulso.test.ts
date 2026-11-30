@@ -129,7 +129,12 @@ describe("boletim avulso (aluno sem cadastro)", () => {
     baixo.linhas[0].trimestres[0] = t("1", "3", "4", ""); // 4
     const [m2] = calcularLinhas(avulsoParaEditavel(baixo));
     expect(m2.media).toBe(5.08); // (4 + 7,25 + 4) ÷ 3 = 5,083…
-    expect(m2.situacao).toBe("Reprovado");
+    expect(m2.situacao).toBe("Prova final");
+    baixo.linhas[0].aprovadoProvaFinal = true; // resultado da prova final lançado
+    expect(calcularLinhas(avulsoParaEditavel(baixo))[0].situacao).toBe("Aprovado");
+    const alto = boletim("Fulano");
+    alto.linhas[0].aprovadoProvaFinal = true; // com média ≥ 6 a marcação não muda nada
+    expect(calcularLinhas(avulsoParaEditavel(alto))[0].situacao).toBe("Aprovado");
   });
 
   it("errosDoBoletimAvulso aponta nome, disciplina sem nome e notas", () => {

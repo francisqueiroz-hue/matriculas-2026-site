@@ -224,7 +224,7 @@ class Desenho {
     }
     this.celula(x, this.y, c.media, h, formatarNumero(l.media), { fundo, fonte: this.fontes.negrito, cor: corNota(l.media), tamanho: t });
     this.celula(x + c.media, this.y, c.freqTotal, h, pct(l.freqTotal), { fundo, tamanho: t });
-    const corSit = l.situacao === "Reprovado" ? VERMELHO : l.situacao === "Aprovado" ? VERDE : CINZA;
+    const corSit = l.situacao === "Prova final" ? VERMELHO : l.situacao === "Aprovado" ? VERDE : CINZA;
     this.celula(x + c.media + c.freqTotal, this.y, situacao, h, l.situacao, { fundo, cor: corSit, fonte: this.fontes.negrito, tamanho: Math.min(t, 8.5) });
   }
 
@@ -243,7 +243,7 @@ class Desenho {
     });
     this.y -= 4;
     this.texto(
-      `Nota do trimestre = (trabalho até ${NOTA_MAXIMA.trabalho} + teste até ${NOTA_MAXIMA.teste} + prova até ${NOTA_MAXIMA.prova}) ÷ 2. Média final = média dos 3 trimestres; aprovação com ${formatarNumero(MEDIA_APROVACAO, 1)}.`,
+      `Nota do trimestre = (trabalho até ${NOTA_MAXIMA.trabalho} + teste até ${NOTA_MAXIMA.teste} + prova até ${NOTA_MAXIMA.prova}) ÷ 2. Média final = média dos 3 trimestres; abaixo de ${formatarNumero(MEDIA_APROVACAO, 1)}, prova final.`,
       MARGEM,
       this.y - 8,
       6.5,
