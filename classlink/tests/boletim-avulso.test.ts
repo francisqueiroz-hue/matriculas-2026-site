@@ -115,6 +115,25 @@ describe("boletim avulso (aluno sem cadastro)", () => {
     expect((await r.json()).error).toBe('Matemática, 1º trimestre: trabalho "4" inválido (use 0 a 3,0).');
   });
 
+  it("aceita a nota do trimestre direto quando trabalho, teste e prova estão em branco", async () => {
+    const direto = (nota: string, faltas = "0") => ({ ...t("", "", "", faltas), nota });
+    expect(notaDoTrimestreAvulso(direto("6,6"))).toBe(6.6);
+    expect(notaDoTrimestreAvulso(direto("10"))).toBe(10);
+    expect(notaDoTrimestreAvulso(direto("9,75"))).toBe(9.75); // 2 casas, sem arredondar
+    expect(notaDoTrimestreAvulso(direto(""))).toBeNull();
+    // com as partes preenchidas, a nota direta é ignorada (vale a regra do app)
+    expect(notaDoTrimestreAvulso({ ...t("3", "7", "10", ""), nota: "5" })).toBe(10);
+    const b = boletim("Fulano");
+    b.linhas[1].trimestres[0] = direto("6,6");
+    expect(errosDoBoletimAvulso(b)).toEqual([]);
+    expect(avulsoParaEditavel(b).linhas[1].trimestres[0]).toEqual({ nota: "6,6", faltas: "0" });
+    const ruim = boletim("Fulano");
+    ruim.linhas[1].trimestres[0] = direto("11");
+    expect(errosDoBoletimAvulso(ruim)).toContain('Língua Portuguesa, 1º trimestre: nota "11" inválida (use 0 a 10,0).');
+    const r = await post({ modelo: MODELO_PADRAO, ano: 2026, boletins: [b] });
+    expect(r.status).toBe(200);
+  });
+
   it("nota do trimestre = (trabalho + teste + prova) ÷ 2; média final = média dos 3; aprovação com 6", () => {
     const b = boletim("Fulano");
     expect(b.linhas[0].trimestres.map(notaDoTrimestreAvulso)).toEqual([8.5, 7.25, 4]);

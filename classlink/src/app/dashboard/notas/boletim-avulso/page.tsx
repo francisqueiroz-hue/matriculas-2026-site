@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
 import { podeExportarBoletim } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
-import { LIMITES, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
+import { LIMITES, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, temPartesAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 import {
   TAMANHO_MAXIMO_ARQUIVO,
@@ -220,7 +220,10 @@ function EditorAvulso() {
     }
     const temAlgo = r!.alunos.some((x) => x.nome.trim() || x.notas.some((l) => l.some((c) => c.trabalho || c.teste || c.prova || c.faltas)));
     if (temAlgo && !window.confirm("Abrir o arquivo substitui o que está digitado nesta tela agora. Continuar?")) return;
-    setR(lido.rascunho);
+    // Campos comuns deixados em branco no arquivo (local e data, coordenação...) vêm do modelo da escola.
+    const comum = { ...lido.rascunho.comum };
+    for (const k of ["turma", "localData", "professor", "coordenacao", "responsavelPedagogico"] as const) if (!comum[k].trim()) comum[k] = inicial!.comum[k];
+    setR({ ...lido.rascunho, comum });
     setAtual(0);
     setAviso(null);
     setAvisoArquivo({ tipo: "ok", textos: [`Arquivo "${arquivo.name}" aberto: ${lido.rascunho.alunos.length} aluno(s).`, ...lido.avisos] });
@@ -246,7 +249,7 @@ function EditorAvulso() {
       <div className="space-y-2">
         <h1 className="text-xl font-bold">Boletim avulso (aluno sem cadastro)</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. {REGRA_NOTA_TEXTO} Média final = média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final (depois do resultado, marque &quot;Aprovado na prova final&quot;).
+          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. {REGRA_NOTA_TEXTO} Se só tiver a nota do trimestre, deixe trabalho, teste e prova em branco e digite na coluna &quot;Nota&quot;. Média final = média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final (depois do resultado, marque &quot;Aprovado na prova final&quot;).
         </p>
         <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
           <strong>Nada é gravado no sistema</strong> e nenhum cadastro é criado. O que você digita fica só nesta aba do navegador
@@ -415,7 +418,22 @@ function EditorAvulso() {
                           />
                         </td>
                       ))}
-                      <td className="px-1 py-1 text-center font-semibold text-sky-800 dark:text-sky-300">{formatarNumero(notaDoTrimestreAvulso(c))}</td>
+                      <td className="px-0.5 py-1 text-center font-semibold text-sky-800 dark:text-sky-300">
+                        {temPartesAvulso(c) ? (
+                          formatarNumero(notaDoTrimestreAvulso(c))
+                        ) : (
+                          <input
+                            inputMode="decimal"
+                            aria-label={`${disciplina}, ${t + 1}º trimestre, nota do trimestre (sem trabalho/teste/prova, até 10)`}
+                            title="Nota do trimestre direto (use quando não houver trabalho, teste e prova separados)"
+                            className={`${celula} font-semibold text-sky-800 dark:text-sky-300`}
+                            value={c.nota ?? ""}
+                            maxLength={5}
+                            placeholder="—"
+                            onChange={(e) => mudarCelula(d, t, "nota", e.target.value)}
+                          />
+                        )}
+                      </td>
                       <td className="px-0.5 py-1 text-center">
                         <input
                           inputMode="numeric"
@@ -529,7 +547,10 @@ function NotaFaltas() {
           <span className="block text-[10px] font-normal opacity-80">até {NOTA_MAXIMA[campo]}</span>
         </th>
       ))}
-      <th className="px-1 py-1 font-semibold">Nota</th>
+      <th className="px-1 py-1 font-semibold">
+        Nota
+        <span className="block text-[10px] font-normal opacity-80">ou direto</span>
+      </th>
       <th className="px-1 py-1 font-medium">Faltas</th>
     </>
   );
