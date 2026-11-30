@@ -8,7 +8,8 @@ import { NOTA_MAXIMA } from "@/lib/notas";
  * sem redigitar. Tudo acontece no navegador: o arquivo não passa pelo servidor nem fica no banco.
  */
 
-export type CelulaAvulso = { trabalho: string; teste: string; prova: string; faltas: string };
+/** nota: nota do trimestre digitada direto (só vale com trabalho, teste e prova em branco). */
+export type CelulaAvulso = { trabalho: string; teste: string; prova: string; nota?: string; faltas: string };
 /** aprovadoProvaFinal[d]: "Aprovado" lançado depois da prova final na disciplina d. */
 export type AlunoAvulso = { nome: string; notas: CelulaAvulso[][]; observacoes: string; aprovadoProvaFinal?: boolean[] };
 export type ComumAvulso = { turma: string; localData: string; professor: string; coordenacao: string; responsavelPedagogico: string; aulasDadas: string[] };
@@ -19,14 +20,14 @@ export const VERSAO_ARQUIVO_AVULSO = 1;
 /** Um arquivo destes tem poucos KB; acima disso não é um lançamento salvo por esta tela. */
 export const TAMANHO_MAXIMO_ARQUIVO = 2 * 1024 * 1024;
 
-export const celulaVazia = (): CelulaAvulso => ({ trabalho: "", teste: "", prova: "", faltas: "" });
+export const celulaVazia = (): CelulaAvulso => ({ trabalho: "", teste: "", prova: "", nota: "", faltas: "" });
 export const linhaVazia = (): CelulaAvulso[] => [celulaVazia(), celulaVazia(), celulaVazia()];
 
 const campo = (max: number) => z.string().max(max).catch("");
 const celulaSchema = z
-  .object({ trabalho: campo(8), teste: campo(8), prova: campo(8), faltas: campo(8) })
+  .object({ trabalho: campo(8), teste: campo(8), prova: campo(8), nota: campo(8), faltas: campo(8) })
   .partial()
-  .transform((c): CelulaAvulso => ({ trabalho: c.trabalho ?? "", teste: c.teste ?? "", prova: c.prova ?? "", faltas: c.faltas ?? "" }));
+  .transform((c): CelulaAvulso => ({ trabalho: c.trabalho ?? "", teste: c.teste ?? "", prova: c.prova ?? "", nota: c.nota ?? "", faltas: c.faltas ?? "" }));
 
 const arquivoSchema = z.object({
   formato: z.literal(FORMATO_ARQUIVO_AVULSO),

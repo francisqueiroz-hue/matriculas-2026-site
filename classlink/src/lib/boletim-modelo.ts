@@ -189,7 +189,11 @@ export function lerParte(v: string, max: number): number | null | undefined {
   return n <= max ? n : undefined;
 }
 
-const trimestreAvulso = z.object({ trabalho: valorCelula, teste: valorCelula, prova: valorCelula, faltas: valorCelula });
+/**
+ * Trimestre do avulso: trabalho, teste e prova (a nota sai pela regra do app) ou, quando a escola
+ * já tem só a nota do trimestre fechada, a nota direto (0 a 10) com as três partes em branco.
+ */
+const trimestreAvulso = z.object({ trabalho: valorCelula, teste: valorCelula, prova: valorCelula, nota: valorCelula.optional(), faltas: valorCelula });
 export type TrimestreAvulso = z.infer<typeof trimestreAvulso>;
 
 /**
@@ -218,8 +222,17 @@ export const pedidoAvulsoSchema = z.object({
   boletins: z.array(boletimAvulsoSchema).min(1).max(LIMITES.boletinsPorPdf),
 });
 
-/** Nota do trimestre a partir das 3 partes (null se alguma faltar ou for inválida). */
+/** Algum de trabalho, teste ou prova foi digitado. */
+export function temPartesAvulso(t: TrimestreAvulso): boolean {
+  return PARTES_DA_NOTA.some((p) => t[p].trim() !== "");
+}
+
+/**
+ * Nota do trimestre: pelas 3 partes quando digitadas (null se alguma faltar ou for inválida);
+ * sem partes, a nota informada direto (0 a 10).
+ */
 export function notaDoTrimestreAvulso(t: TrimestreAvulso): number | null {
+  if (!temPartesAvulso(t)) return lerParte(t.nota ?? "", 10) ?? null;
   const partes = PARTES_DA_NOTA.map((p) => lerParte(t[p], NOTA_MAXIMA[p]));
   if (partes.some((x) => x === null || x === undefined)) return null;
   const [trabalho, teste, prova] = partes as number[];
@@ -253,6 +266,7 @@ export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
   b.linhas.forEach((l) =>
     l.trimestres.forEach((t, i) => {
       const onde = `${l.disciplina}, ${i + 1}º trimestre`;
+      if (!temPartesAvulso(t) && lerParte(t.nota ?? "", 10) === undefined) erros.push(`${onde}: nota "${t.nota}" inválida (use 0 a 10,0).`);
       const lidas = PARTES_DA_NOTA.map((p) => {
         const v = lerParte(t[p], NOTA_MAXIMA[p]);
         if (v === undefined) erros.push(`${onde}: ${NOME_PARTE[p]} "${t[p]}" inválido (use 0 a ${formatarNumero(NOTA_MAXIMA[p], 1)}).`);

@@ -17,8 +17,8 @@ const rascunho = (): RascunhoAvulso => ({
       nome: "Aluno Fictício Um",
       observacoes: "Obs.",
       notas: [
-        [{ trabalho: "3", teste: "6,5", prova: "9", faltas: "1" }, linhaVazia()[0], linhaVazia()[0]],
-        [{ trabalho: "1", teste: "2", prova: "3", faltas: "" }, linhaVazia()[0], linhaVazia()[0]],
+        [{ trabalho: "3", teste: "6,5", prova: "9", nota: "", faltas: "1" }, linhaVazia()[0], linhaVazia()[0]],
+        [{ trabalho: "1", teste: "2", prova: "3", nota: "", faltas: "" }, linhaVazia()[0], linhaVazia()[0]],
       ],
       aprovadoProvaFinal: [false, true],
     },
@@ -73,7 +73,7 @@ describe("arquivo do boletim avulso", () => {
     if (!lido.ok) return;
     expect(lido.rascunho.alunos[1].notas).toHaveLength(2);
     expect(lido.rascunho.alunos[1].notas[0]).toHaveLength(3);
-    expect(lido.rascunho.alunos[1].notas[0][0]).toEqual({ trabalho: "5", teste: "8", prova: "", faltas: "" });
+    expect(lido.rascunho.alunos[1].notas[0][0]).toEqual({ trabalho: "5", teste: "8", prova: "", nota: "", faltas: "" });
     expect(lido.avisos.join(" ")).toMatch(/2 nota\(s\) acima do máximo/);
   });
 
@@ -86,5 +86,14 @@ describe("arquivo do boletim avulso", () => {
       expect(lido.rascunho.alunos[0].notas).toHaveLength(2);
       expect(lido.avisos[0]).toMatch(/ignoradas/);
     }
+  });
+});
+
+describe("arquivo com nota do trimestre direto", () => {
+  it("guarda e devolve a nota direta", () => {
+    const r = rascunho();
+    r.alunos[1].notas[0][0] = { trabalho: "", teste: "", prova: "", nota: "6,6", faltas: "0" };
+    const lido = lerArquivoAvulso(rascunhoParaArquivo(r));
+    expect(lido.ok && lido.rascunho.alunos[1].notas[0][0]).toEqual({ trabalho: "", teste: "", prova: "", nota: "6,6", faltas: "0" });
   });
 });
