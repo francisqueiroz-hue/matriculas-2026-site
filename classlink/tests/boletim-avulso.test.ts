@@ -119,6 +119,7 @@ describe("boletim avulso (aluno sem cadastro)", () => {
     const direto = (nota: string, faltas = "0") => ({ ...t("", "", "", faltas), nota });
     expect(notaDoTrimestreAvulso(direto("6,6"))).toBe(6.6);
     expect(notaDoTrimestreAvulso(direto("10"))).toBe(10);
+    expect(notaDoTrimestreAvulso(direto("9,75"))).toBe(9.75); // 2 casas, sem arredondar
     expect(notaDoTrimestreAvulso(direto(""))).toBeNull();
     // com as partes preenchidas, a nota direta é ignorada (vale a regra do app)
     expect(notaDoTrimestreAvulso({ ...t("3", "7", "10", ""), nota: "5" })).toBe(10);
