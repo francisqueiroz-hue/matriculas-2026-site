@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
@@ -8,23 +8,35 @@ import { podeExportarBoletim } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
 import { LIMITES, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
+import {
+  TAMANHO_MAXIMO_ARQUIVO,
+  lerArquivoAvulso,
+  linhaVazia,
+  nomeDoArquivoAvulso,
+  rascunhoParaArquivo,
+  type AlunoAvulso,
+  type CelulaAvulso,
+  type ComumAvulso,
+  type RascunhoAvulso,
+} from "@/lib/boletim-avulso-arquivo";
 
 /**
  * Boletim avulso (alunos sem cadastro no app, ex.: 5º ano de saída). Tudo é digitado aqui e vai
  * direto para o PDF: nada é gravado no sistema. O rascunho fica só nesta aba do navegador
  * (sessionStorage), para não se perder ao recarregar, e some quando a aba é fechada.
+ * Para continuar depois (ex.: após a prova final), a escola salva um arquivo .json no próprio
+ * computador e abre de novo aqui: o arquivo é lido no navegador e não é enviado ao servidor.
  */
 
-type Celula = { trabalho: string; teste: string; prova: string; faltas: string };
+type Celula = CelulaAvulso;
 const CAMPOS = [
   { campo: "trabalho", rotulo: "Trab." },
   { campo: "teste", rotulo: "Teste" },
   { campo: "prova", rotulo: "Prova" },
 ] as const;
-/** aprovadoProvaFinal[d]: "Aprovado" lançado depois da prova final na disciplina d. */
-type Aluno = { nome: string; notas: Celula[][]; observacoes: string; aprovadoProvaFinal?: boolean[] };
-type Comum = { turma: string; localData: string; professor: string; coordenacao: string; responsavelPedagogico: string; aulasDadas: string[] };
-type Rascunho = { ano: number; disciplinas: string[]; comum: Comum; alunos: Aluno[] };
+type Aluno = AlunoAvulso;
+type Comum = ComumAvulso;
+type Rascunho = RascunhoAvulso;
 
 const CHAVE_RASCUNHO = "classlink:boletim-avulso:v2";
 const TURMA_PADRAO = "5º ano";
@@ -32,7 +44,6 @@ const TURMA_PADRAO = "5º ano";
 const entrada = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800";
 const celula = "w-12 rounded border border-slate-300 px-1 py-1 text-center text-sm dark:border-slate-700 dark:bg-slate-800";
 
-const linhaVazia = (): Celula[] => [0, 1, 2].map(() => ({ trabalho: "", teste: "", prova: "", faltas: "" }));
 const alunoVazio = (qtdDisciplinas: number): Aluno => ({ nome: "", notas: Array.from({ length: qtdDisciplinas }, linhaVazia), observacoes: "" });
 
 function lerRascunho(): Rascunho | null {
@@ -73,6 +84,8 @@ function EditorAvulso() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
   const [novaDisciplina, setNovaDisciplina] = useState("");
+  const [avisoArquivo, setAvisoArquivo] = useState<{ tipo: "ok" | "erro"; textos: string[] } | null>(null);
+  const seletorArquivo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     apiJson<{ modelo: ModeloBoletim; ano: number; disciplinas: string[]; localData: string }>("/api/notas/boletim-avulso")
@@ -178,6 +191,41 @@ function EditorAvulso() {
     setAviso(null);
   }
 
+  function salvarLancamentos() {
+    const arquivo = new File([rascunhoParaArquivo(r!)], nomeDoArquivoAvulso(r!), { type: "application/json" });
+    salvarArquivo(arquivo);
+    setAvisoArquivo({
+      tipo: "ok",
+      textos: [`Arquivo "${arquivo.name}" baixado com ${r!.alunos.length} aluno(s). Guarde-o no computador da escola: ele tem nomes e notas dos alunos.`],
+    });
+  }
+
+  async function abrirLancamentos(arquivo: File | undefined) {
+    if (!arquivo) return;
+    if (arquivo.size > TAMANHO_MAXIMO_ARQUIVO) {
+      setAvisoArquivo({ tipo: "erro", textos: ["Arquivo grande demais para um boletim avulso salvo por esta tela."] });
+      return;
+    }
+    let texto: string;
+    try {
+      texto = await arquivo.text();
+    } catch {
+      setAvisoArquivo({ tipo: "erro", textos: ["Não foi possível ler o arquivo. Tente de novo."] });
+      return;
+    }
+    const lido = lerArquivoAvulso(texto);
+    if (!lido.ok) {
+      setAvisoArquivo({ tipo: "erro", textos: [lido.erro] });
+      return;
+    }
+    const temAlgo = r!.alunos.some((x) => x.nome.trim() || x.notas.some((l) => l.some((c) => c.trabalho || c.teste || c.prova || c.faltas)));
+    if (temAlgo && !window.confirm("Abrir o arquivo substitui o que está digitado nesta tela agora. Continuar?")) return;
+    setR(lido.rascunho);
+    setAtual(0);
+    setAviso(null);
+    setAvisoArquivo({ tipo: "ok", textos: [`Arquivo "${arquivo.name}" aberto: ${lido.rascunho.alunos.length} aluno(s).`, ...lido.avisos] });
+  }
+
   async function gerarPdf(lista: BoletimAvulso[]) {
     setAviso(null);
     setGerando(true);
@@ -202,9 +250,40 @@ function EditorAvulso() {
         </p>
         <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
           <strong>Nada é gravado no sistema</strong> e nenhum cadastro é criado. O que você digita fica só nesta aba do navegador
-          (para não se perder se a página recarregar) e some ao fechar a aba ou ao tocar em &quot;Limpar tudo&quot;. Guarde os PDFs gerados.
+          (para não se perder se a página recarregar) e some ao fechar a aba ou ao tocar em &quot;Limpar tudo&quot;. Para continuar
+          depois (por exemplo, após a prova final), use <strong>&quot;Salvar lançamentos em arquivo&quot;</strong>: o arquivo fica no seu
+          computador e, ao abri-lo aqui, tudo volta para a tela.
         </p>
       </div>
+
+      <section className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+        <button type="button" onClick={salvarLancamentos} className="rounded-md border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300">
+          Salvar lançamentos em arquivo
+        </button>
+        <button type="button" onClick={() => seletorArquivo.current?.click()} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+          Abrir lançamentos salvos
+        </button>
+        <input
+          ref={seletorArquivo}
+          type="file"
+          accept=".json,application/json"
+          aria-label="Arquivo de lançamentos salvos"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            void abrirLancamentos(f);
+          }}
+        />
+        <span className="text-xs text-slate-500">O arquivo é lido só neste navegador; nada é enviado ao sistema.</span>
+        {avisoArquivo && (
+          <ul role={avisoArquivo.tipo === "erro" ? "alert" : "status"} className={`w-full space-y-0.5 text-sm ${avisoArquivo.tipo === "erro" ? "text-red-700 dark:text-red-400" : "text-emerald-800 dark:text-emerald-300"}`}>
+            {avisoArquivo.textos.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2 dark:border-slate-800">
         <h2 className="font-semibold md:col-span-2">Dados iguais para todos os boletins desta lista</h2>
