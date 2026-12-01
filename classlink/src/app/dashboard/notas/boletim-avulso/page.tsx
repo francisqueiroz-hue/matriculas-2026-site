@@ -10,6 +10,7 @@ import { LIMITES, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, form
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 import {
   TAMANHO_MAXIMO_ARQUIVO,
+  alunoEmBranco,
   lerArquivoAvulso,
   linhaVazia,
   nomeDoArquivoAvulso,
@@ -140,7 +141,14 @@ function EditorAvulso() {
   const b = boletins[indice];
   const calculadas = calcularLinhas(avulsoParaEditavel(b));
   const errosAtual = errosDoBoletimAvulso(b);
-  const errosTodos = boletins.flatMap((x, i) => errosDoBoletimAvulso(x).map((e) => `${x.aluno || `Aluno ${i + 1}`}: ${e}`));
+  // "PDF de todos": alunos em branco (ex.: "+ Próximo aluno" tocado sem querer) ficam de fora;
+  // quem tem pendência aparece na lista abaixo dos botões, com atalho para corrigir.
+  const preenchidos = boletins.map((x, i) => ({ x, i })).filter(({ i }) => !alunoEmBranco(r.alunos[i]));
+  const emBranco = r.alunos.length - preenchidos.length;
+  const pendencias = preenchidos.flatMap(({ x, i }) => {
+    const e = errosDoBoletimAvulso(x);
+    return e.length ? [{ i, nome: x.aluno || `Aluno ${i + 1} (sem nome)`, erro: e[0], mais: e.length - 1 }] : [];
+  });
 
   const mudar = (fn: (x: Rascunho) => Rascunho) => setR((v) => (v ? fn(v) : v));
   const mudarAluno = (fn: (x: Aluno) => Aluno) => mudar((x) => ({ ...x, alunos: x.alunos.map((al, i) => (i === indice ? fn(al) : al)) }));
@@ -519,20 +527,41 @@ function EditorAvulso() {
         {r.alunos.length > 1 && (
           <button
             type="button"
-            disabled={gerando || errosTodos.length > 0}
-            title={errosTodos[0]}
-            onClick={() => gerarPdf(boletins)}
+            disabled={gerando || pendencias.length > 0 || preenchidos.length === 0}
+            onClick={() => gerarPdf(preenchidos.map((p) => p.x))}
             className="rounded-md border border-indigo-600 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-300"
           >
-            PDF de todos ({r.alunos.length} alunos)
+            PDF de todos ({preenchidos.length} {preenchidos.length === 1 ? "aluno" : "alunos"})
           </button>
         )}
         <button type="button" onClick={limparTudo} className="ml-auto rounded-md px-3 py-2 text-sm text-red-700 hover:bg-red-50 dark:text-red-400">
           Limpar tudo
         </button>
       </div>
-      {r.alunos.length > 1 && errosTodos.length > 0 && errosAtual.length === 0 && (
-        <p className="text-xs text-amber-700 dark:text-amber-400">Para o PDF de todos: {errosTodos[0]}</p>
+      {r.alunos.length > 1 && emBranco > 0 && (
+        <p className="text-xs text-slate-500">
+          {emBranco === 1 ? "1 aluno em branco fica" : `${emBranco} alunos em branco ficam`} de fora do PDF de todos.
+        </p>
+      )}
+      {r.alunos.length > 1 && pendencias.length > 0 && (
+        <div role="alert" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <p className="font-semibold">
+            Para gerar o PDF de todos, corrija {pendencias.length === 1 ? "1 aluno" : `${pendencias.length} alunos`}:
+          </p>
+          <ul className="space-y-1">
+            {pendencias.slice(0, 12).map((p) => (
+              <li key={p.i} className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setAtual(p.i)} className="rounded border border-amber-400 px-2 py-0.5 text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900">
+                  Ir para {p.nome}
+                </button>
+                <span>
+                  {p.erro}
+                  {p.mais > 0 ? ` (e mais ${p.mais})` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

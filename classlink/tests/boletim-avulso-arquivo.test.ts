@@ -97,3 +97,16 @@ describe("arquivo com nota do trimestre direto", () => {
     expect(lido.ok && lido.rascunho.alunos[1].notas[0][0]).toEqual({ trabalho: "", teste: "", prova: "", nota: "6,6", faltas: "0" });
   });
 });
+
+describe("aluno em branco", () => {
+  it("reconhece aluno incluído e nunca preenchido", async () => {
+    const { alunoEmBranco } = await import("@/lib/boletim-avulso-arquivo");
+    const vazio = { nome: "", observacoes: "", notas: [linhaVazia(), linhaVazia()] };
+    expect(alunoEmBranco(vazio)).toBe(true);
+    expect(alunoEmBranco({ ...vazio, nome: " " })).toBe(true);
+    expect(alunoEmBranco({ ...vazio, nome: "Fulano" })).toBe(false);
+    const comNota = { ...vazio, notas: [[{ trabalho: "", teste: "", prova: "", nota: "6", faltas: "" }, linhaVazia()[0], linhaVazia()[0]], linhaVazia()] };
+    expect(alunoEmBranco(comNota)).toBe(false);
+    expect(alunoEmBranco({ ...vazio, observacoes: "x" })).toBe(false);
+  });
+});
