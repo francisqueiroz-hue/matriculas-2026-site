@@ -132,3 +132,9 @@ export function lerArquivoAvulso(texto: string): LeituraArquivoAvulso {
   if (acima > 0) avisos.push(`${acima} nota(s) acima do máximo (trabalho 3, teste 7, prova 10). Confira antes de gerar o PDF.`);
   return { ok: true, rascunho, avisos };
 }
+
+/** Aluno incluído na lista e nunca preenchido (sem nome, notas, faltas ou observações). */
+export function alunoEmBranco(a: AlunoAvulso): boolean {
+  if (a.nome.trim() || a.observacoes.trim() || a.aprovadoProvaFinal?.some(Boolean)) return false;
+  return a.notas.every((linha) => linha.every((c) => !c.trabalho.trim() && !c.teste.trim() && !c.prova.trim() && !(c.nota ?? "").trim() && !c.faltas.trim()));
+}
