@@ -30,6 +30,9 @@ function hojeIso(): string {
  * original, observação, PDF e declaração. Usado no cartão de um contrato já enviado
  * (`contratoId`) e no registro de renovação de aluno sem contrato no app (sem `contratoId`,
  * com `titulo` e `anoLetivo`). PDFs acima de 4 MB vão direto ao armazenamento privado.
+ *
+ * Assinado em papel sem o PDF à mão (`permiteSemPdf`): a direção confirma agora e anexa o PDF
+ * digitalizado depois, no mesmo cartão (`anexarPendente`).
  */
 export function ConfirmarRenovacao({
   studentId,
@@ -39,6 +42,8 @@ export function ConfirmarRenovacao({
   titulo,
   idCampos,
   exigeMotivo = false,
+  permiteSemPdf = false,
+  anexarPendente = false,
   onConfirmado,
   onCancelar,
 }: {
@@ -51,11 +56,16 @@ export function ConfirmarRenovacao({
   idCampos: string;
   /** Contrato já completo com PDF assinado: é uma substituição e o motivo é obrigatório. */
   exigeMotivo?: boolean;
+  /** Contrato ainda sem assinatura no app (ou renovação nova): pode confirmar sem o PDF. */
+  permiteSemPdf?: boolean;
+  /** Renovação já confirmada em papel: agora só falta anexar o PDF digitalizado. */
+  anexarPendente?: boolean;
   onConfirmado: (mensagem: string) => void;
   onCancelar?: () => void;
 }) {
   const user = useCurrentUser();
-  const [metodo, setMetodo] = useState<ContratoMetodo | "">("");
+  const [metodo, setMetodo] = useState<ContratoMetodo | "">(anexarPendente ? "MANUSCRITA" : "");
+  const [semPdf, setSemPdf] = useState(false);
   const [originalNaEscola, setOriginalNaEscola] = useState(true);
   const [dataAssinatura, setDataAssinatura] = useState(hojeIso());
   const [observacao, setObservacao] = useState("");
@@ -84,9 +94,12 @@ export function ConfirmarRenovacao({
     }
   }
 
+  // "Anexar depois" só vale para papel com a via original na escola (o servidor confere de novo).
+  const confirmaSemPdf = semPdf && permiteSemPdf && metodo === "MANUSCRITA";
+
   const pronto = Boolean(
     metodo &&
-      arquivo &&
+      (arquivo || confirmaSemPdf) &&
       declaracao &&
       dataAssinatura &&
       (contratoId || (titulo && titulo.trim().length >= 3)) &&
@@ -95,20 +108,30 @@ export function ConfirmarRenovacao({
 
   async function confirmar(e: React.FormEvent) {
     e.preventDefault();
-    if (!pronto || !arquivo || !metodo) return;
+    if (!pronto || !metodo || (!arquivo && !confirmaSemPdf)) return;
     setEnviando(true);
     setErro(null);
     const campos: Record<string, string> = {
       studentId,
       anoLetivo: String(anoLetivo),
       metodo,
-      originalNaEscola: metodo === "MANUSCRITA" && originalNaEscola ? "true" : "false",
+      originalNaEscola: metodo === "MANUSCRITA" && (originalNaEscola || confirmaSemPdf) ? "true" : "false",
       dataAssinatura,
       declaracao: "true",
       ...(contratoId ? { contratoId } : { titulo: titulo ?? "" }),
       ...(observacao.trim() ? { observacao: observacao.trim() } : {}),
     };
     try {
+      if (!arquivo) {
+        const form = new FormData();
+        for (const [k, v] of Object.entries(campos)) form.append(k, v);
+        form.append("semPdf", "true");
+        await apiJson("/api/admin/contratos/renovacao", { method: "POST", body: form });
+        onConfirmado(
+          `Renovação de ${nomeAluno} confirmada (assinado em papel). Falta anexar o PDF: o contrato aparece em "Falta anexar o PDF" até lá.`,
+        );
+        return;
+      }
       if (arquivo.size > CONTRATO_LIMITE_ENVIO_SERVIDOR) {
         const caminho = `classlink/${user.schoolId}/contratos/renovacao/${studentId}/${crypto.randomUUID()}.pdf`;
         setProgresso(0);
@@ -131,7 +154,9 @@ export function ConfirmarRenovacao({
       }
       const falta = metodo === "MANUSCRITA" && !originalNaEscola;
       onConfirmado(
-        `Renovação de ${nomeAluno} confirmada${falta ? " (falta registrar a via original em papel)" : ""}. O documento ficou guardado no app e a família foi avisada.`,
+        anexarPendente
+          ? `PDF do contrato de ${nomeAluno} anexado. O contrato está completo.`
+          : `Renovação de ${nomeAluno} confirmada${falta ? " (falta registrar a via original em papel)" : ""}. O documento ficou guardado no app e a família foi avisada.`,
       );
     } catch (err) {
       setErro(err instanceof Error && err.message ? err.message : "Não foi possível confirmar. Verifique a internet e tente de novo.");
@@ -158,10 +183,29 @@ export function ConfirmarRenovacao({
         </div>
       </fieldset>
 
+      {metodo === "MANUSCRITA" && permiteSemPdf && (
+        <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-950">
+          <input type="checkbox" checked={semPdf} onChange={(e) => setSemPdf(e.target.checked)} className="mt-0.5 h-4 w-4" />
+          <span>
+            <strong>Ainda não tenho o PDF digitalizado.</strong> Confirmar a renovação agora e anexar o PDF depois (o contrato fica
+            marcado como &quot;Falta anexar o PDF&quot;).
+          </span>
+        </label>
+      )}
+
       {metodo === "MANUSCRITA" && (
         <label className="flex items-start gap-2">
-          <input type="checkbox" checked={originalNaEscola} onChange={(e) => setOriginalNaEscola(e.target.checked)} className="mt-0.5 h-4 w-4" />
-          <span>A via original assinada em papel já está arquivada na escola</span>
+          <input
+            type="checkbox"
+            checked={originalNaEscola || confirmaSemPdf}
+            disabled={confirmaSemPdf}
+            onChange={(e) => setOriginalNaEscola(e.target.checked)}
+            className="mt-0.5 h-4 w-4"
+          />
+          <span>
+            A via original assinada em papel já está arquivada na escola
+            {confirmaSemPdf && <span className="block text-xs text-slate-600">Obrigatório para confirmar sem o PDF.</span>}
+          </span>
         </label>
       )}
 
@@ -197,6 +241,7 @@ export function ConfirmarRenovacao({
         </div>
       </div>
 
+      {!confirmaSemPdf && (
       <div>
         <label htmlFor={`${idCampos}-arquivo`} className="mb-1 block text-xs font-medium text-slate-700">
           PDF do contrato assinado (até 20 MB)
@@ -211,10 +256,15 @@ export function ConfirmarRenovacao({
           className="block w-full text-sm file:mr-3 file:min-h-10 file:rounded-md file:border-0 file:bg-white file:px-3 file:text-sm file:font-semibold hover:file:bg-slate-100"
         />
       </div>
+      )}
 
       <label className="flex items-start gap-2">
         <input type="checkbox" checked={declaracao} onChange={(e) => setDeclaracao(e.target.checked)} className="mt-0.5 h-4 w-4" />
-        <span>Confirmo que o arquivo anexado é o contrato de {nomeAluno} assinado pelo responsável.</span>
+        <span>
+          {confirmaSemPdf
+            ? `Confirmo que o contrato de ${nomeAluno} foi assinado em papel pelo responsável e que a via original está arquivada na escola.`
+            : `Confirmo que o arquivo anexado é o contrato de ${nomeAluno} assinado pelo responsável.`}
+        </span>
       </label>
 
       {erro && (
@@ -230,7 +280,15 @@ export function ConfirmarRenovacao({
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={!pronto || enviando} className={btnPrimario}>
-          {enviando ? "Confirmando…" : exigeMotivo ? "Substituir contrato assinado" : "Confirmar renovação"}
+          {enviando
+            ? "Confirmando…"
+            : exigeMotivo
+              ? "Substituir contrato assinado"
+              : anexarPendente
+                ? "Anexar PDF do contrato"
+                : confirmaSemPdf
+                  ? "Confirmar renovação sem o PDF"
+                  : "Confirmar renovação"}
         </button>
         {onCancelar && (
           <button type="button" onClick={onCancelar} className={btnSecundario}>

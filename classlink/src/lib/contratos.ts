@@ -106,6 +106,27 @@ export function statusAposConfirmacaoEscola(metodo: ContratoMetodo, originalNaEs
   return metodo === "MANUSCRITA" && !originalNaEscola ? "AGUARDANDO_ORIGINAL" : "COMPLETO";
 }
 
+/**
+ * Confirmação SEM o PDF (assinado em papel, PDF digitalizado anexado depois): só para contrato
+ * que ainda espera a família (ou renovação nova, `status` null), só assinatura à mão e só com a
+ * via original já arquivada na escola — sem PDF e sem papel não haveria prova nenhuma.
+ * Devolve a mensagem de recusa, ou null quando pode.
+ */
+export function recusaConfirmacaoSemPdf(
+  status: ContratoStatus | null,
+  metodo: ContratoMetodo,
+  originalNaEscola: boolean,
+): string | null {
+  if (status && status !== "AGUARDANDO_ASSINATURA" && status !== "DEVOLVIDO") {
+    return status === "EM_CONFERENCIA"
+      ? "A família já enviou o contrato assinado: confira e aprove o envio dela, ou anexe o PDF."
+      : "Este contrato já foi assinado. Para guardar o PDF, anexe o arquivo.";
+  }
+  if (metodo !== "MANUSCRITA") return "Sem anexar o PDF, só dá para confirmar contrato assinado à mão, em papel.";
+  if (!originalNaEscola) return "Sem anexar o PDF, a via original assinada em papel precisa estar arquivada na escola.";
+  return null;
+}
+
 const UUID_PDF = "[0-9a-f-]{36}\\.pdf";
 
 /**

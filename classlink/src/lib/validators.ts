@@ -295,6 +295,8 @@ export const confirmarRenovacaoSchema = z
       }, "A data da assinatura não pode ser no futuro"),
     observacao: z.string().trim().max(300).optional(),
     declaracao: z.literal("true", { error: "Marque a declaração para confirmar a renovação" }),
+    // Assinado em papel, PDF anexado depois (ver recusaConfirmacaoSemPdf).
+    semPdf: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   })
   .refine((d) => d.contratoId || (d.titulo && d.titulo.length >= 3), { message: "Informe o título do contrato", path: ["titulo"] });
 

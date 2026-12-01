@@ -61,6 +61,8 @@ interface Contrato {
   motivoDevolucao: string | null;
   /** A direção anexou o contrato assinado fora do app e confirmou a renovação. */
   confirmadoPelaEscola: boolean;
+  /** Renovação confirmada em papel; a direção ainda não anexou o PDF assinado. */
+  pdfAssinadoPendente: boolean;
   modelo: string | null;
   dadosPreenchidos: boolean;
   valores: Valores | null;
@@ -118,6 +120,10 @@ const PRIORIDADE: Record<ContratoStatus, number> = {
   COMPLETO: 4,
 };
 
+function ordem(c: { status: ContratoStatus; pdfAssinadoPendente: boolean }) {
+  return PRIORIDADE[c.status] - (c.pdfAssinadoPendente ? 0.5 : 0);
+}
+
 const EVENTO_LABEL: Record<Evento["tipo"], string> = {
   CRIADO: "Contrato enviado à família",
   DADOS_PREENCHIDOS: "Família preencheu os dados no app (contrato gerado preenchido)",
@@ -126,7 +132,7 @@ const EVENTO_LABEL: Record<Evento["tipo"], string> = {
   DEVOLVIDO: "Devolvido para correção",
   CONFERIDO: "Conferido e aprovado",
   ORIGINAL_RECEBIDO: "Via original recebida",
-  RENOVACAO_CONFIRMADA: "Renovação confirmada pela escola (contrato assinado fora do app, anexado pela direção)",
+  RENOVACAO_CONFIRMADA: "Renovação confirmada pela escola (contrato assinado fora do app)",
 };
 
 const btn =
@@ -349,7 +355,8 @@ function RegistrarRenovacaoForaDoApp({ ano, contratos, onRegistrado }: { ano: nu
     <div className="space-y-3 p-4 text-sm">
       <p className="text-slate-600">
         Para alunos que renovaram com contrato feito e assinado fora do app. Se o contrato já foi enviado pelo app, use o botão
-        &quot;Confirmar renovação&quot; no cartão dele, na lista abaixo.
+        &quot;Confirmar renovação&quot; no cartão dele, na lista abaixo. Assinado em papel e ainda sem o PDF digitalizado? Dá para
+        confirmar agora e anexar o PDF depois.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
@@ -415,6 +422,7 @@ function RegistrarRenovacaoForaDoApp({ ano, contratos, onRegistrado }: { ano: nu
             anoLetivo={ano}
             titulo={titulo}
             idCampos="renovacao-nova"
+            permiteSemPdf
             onConfirmado={(msg) => {
               setSucesso(msg);
               setStudentId("");
@@ -440,7 +448,10 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
   const envios = c.arquivos.filter((a) => a.tipo === "ASSINADO");
   const ultimo = envios[0];
 
-  const substituicao = ehSubstituicaoDeAssinado(c.status, envios.length > 0);
+  // Confirmado em papel sem PDF: o próximo anexo completa o registro (não é substituição).
+  const pdfPendente = c.pdfAssinadoPendente;
+  const substituicao = !pdfPendente && ehSubstituicaoDeAssinado(c.status, envios.length > 0);
+  const permiteSemPdf = c.status === "AGUARDANDO_ASSINATURA" || c.status === "DEVOLVIDO";
 
   async function agir(body: Record<string, string | boolean>) {
     setSalvando(true);
@@ -542,8 +553,21 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
             {doApp && " · modelo do app"}
           </p>
         </div>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_COR[c.status]}`}>{STATUS_CONTRATO_LABEL[c.status]}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_COR[c.status]}`}>{STATUS_CONTRATO_LABEL[c.status]}</span>
+          {pdfPendente && <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-900">Falta anexar o PDF</span>}
+        </div>
       </div>
+
+      {pdfPendente && (
+        <div role="status" className="mt-2 rounded-lg border border-orange-300 bg-orange-50 p-3 text-orange-950">
+          <p className="font-semibold">Renovação confirmada: contrato assinado em papel, via original na escola.</p>
+          <p className="mt-1">
+            Falta anexar o PDF digitalizado para o registro ficar completo no app. Use o botão &quot;Anexar o PDF do contrato
+            assinado&quot; abaixo quando tiver o arquivo.
+          </p>
+        </div>
+      )}
 
       {(semDestinatario || (varios && destino.situacao === "INDEFINIDO")) && (
         <div role="alert" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
@@ -587,7 +611,7 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
         </p>
       )}
 
-      {ultimo && (
+      {ultimo && !pdfPendente && (
         <div className="mt-3 rounded-lg bg-slate-50 p-3">
           <p className="font-medium text-slate-900">
             {c.confirmadoPelaEscola ? "Assinado fora do app · anexado pela escola" : "Enviado"} por{" "}
@@ -737,8 +761,20 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
               </a>
             ))}
         {!confirmando && (
-          <button type="button" onClick={() => setConfirmando(true)} className={`${btn} border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50`}>
-            {substituicao ? "Anexar/substituir o contrato assinado" : "Confirmar renovação (assinado fora do app)"}
+          <button
+            type="button"
+            onClick={() => setConfirmando(true)}
+            className={
+              pdfPendente
+                ? `${btn} bg-orange-600 text-white hover:bg-orange-700`
+                : `${btn} border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50`
+            }
+          >
+            {pdfPendente
+              ? "Anexar o PDF do contrato assinado"
+              : substituicao
+                ? "Anexar/substituir o contrato assinado"
+                : "Confirmar renovação (assinado fora do app)"}
           </button>
         )}
         {(c.status === "COMPLETO" || c.status === "AGUARDANDO_ORIGINAL") && modelo && !devolvendo && (
@@ -755,7 +791,12 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
 
       {confirmando && (
         <div className="mt-3 space-y-2">
-          {substituicao ? (
+          {pdfPendente ? (
+            <p className="text-slate-700">
+              Anexe o PDF do contrato assinado em papel (digitalizado). Ele fica guardado aqui com o histórico e o aviso &quot;Falta
+              anexar o PDF&quot; some.
+            </p>
+          ) : substituicao ? (
             <p className="text-slate-700">
               Este contrato já está completo. Anexe o contrato assinado correto (ex.: o arquivo aprovado não tinha assinatura). O
               arquivo anterior continua guardado no histórico e o motivo fica registrado.
@@ -764,6 +805,7 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
             <p className="text-slate-700">
               Use quando a família assinou fora do app (papel na secretaria, PDF do gov.br recebido por WhatsApp ou e-mail). Anexe o
               contrato assinado: ele fica guardado aqui com o histórico, o contrato conta como renovado e os lembretes param.
+              {permiteSemPdf && " Assinado em papel e ainda sem o PDF? Confirme agora e anexe o PDF depois."}
               {envios.length > 0 && " O arquivo que a família já enviou continua guardado no histórico."}
             </p>
           )}
@@ -774,6 +816,8 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
             anoLetivo={c.anoLetivo}
             idCampos={`renovacao-${c.id}`}
             exigeMotivo={substituicao}
+            permiteSemPdf={permiteSemPdf}
+            anexarPendente={pdfPendente}
             onConfirmado={() => {
               setConfirmando(false);
               onMudou();
@@ -845,7 +889,8 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
 
 function ContratosContent() {
   const [ano, setAno] = useState<number>(CAMPANHA_REMATRICULA.ano);
-  const [status, setStatus] = useState<ContratoStatus | "">("");
+  // PDF_PENDENTE: renovação confirmada em papel sem o PDF anexado (não é um status do contrato).
+  const [status, setStatus] = useState<ContratoStatus | "PDF_PENDENTE" | "">("");
   const [dados, setDados] = useState<{ contratos: Contrato[]; resumo: { status: ContratoStatus; total: number }[]; anos: number[] } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -862,19 +907,25 @@ function ContratosContent() {
 
   useEffect(carregar, [carregar]);
 
-  const total = (s: ContratoStatus) => dados?.resumo.find((r) => r.status === s)?.total ?? 0;
-  const indicadores: { status: ContratoStatus; label: string }[] = [
+  const pendentesPdf = (dados?.contratos ?? []).filter((c) => c.pdfAssinadoPendente).length;
+  const total = (s: ContratoStatus | "PDF_PENDENTE") =>
+    s === "PDF_PENDENTE" ? pendentesPdf : (dados?.resumo.find((r) => r.status === s)?.total ?? 0);
+  const indicadores: { status: ContratoStatus | "PDF_PENDENTE"; label: string }[] = [
     { status: "EM_CONFERENCIA", label: "Para conferir" },
     { status: "AGUARDANDO_ASSINATURA", label: "Aguardando família" },
     { status: "AGUARDANDO_ORIGINAL", label: "Falta via original" },
     { status: "COMPLETO", label: "Completos" },
+    { status: "PDF_PENDENTE", label: "Falta anexar o PDF" },
   ];
 
-  const visiveis = (dados?.contratos ?? []).filter((c) => !status || c.status === status);
+  const visiveis = (dados?.contratos ?? []).filter((c) =>
+    !status ? true : status === "PDF_PENDENTE" ? c.pdfAssinadoPendente : c.status === status,
+  );
   const semValor = (dados?.contratos ?? []).filter((c) => c.conferencia && c.conferencia.situacao !== "OK" && c.conferencia.situacao !== "AJUSTADO");
   const semValorAtualizaveis = semValor.filter((c) => c.conferencia?.atualizavel).length;
   const ordenados = [...visiveis].sort(
-    (a, b) => PRIORIDADE[a.status] - PRIORIDADE[b.status] || a.student.name.localeCompare(b.student.name, "pt-BR"),
+    // Completo com PDF pendente vem antes dos completos: ainda há o que fazer.
+    (a, b) => ordem(a) - ordem(b) || a.student.name.localeCompare(b.student.name, "pt-BR"),
   );
   const jaTemModelo = useMemo(
     () => new Set((dados?.contratos ?? []).filter((c) => c.modelo === MODELO_CONTRATO_2027).map((c) => c.student.id)),
@@ -930,7 +981,7 @@ function ContratosContent() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {indicadores.map((i) => (
           <button
             key={i.status}
@@ -953,7 +1004,7 @@ function ContratosContent() {
 
       <details className="rounded-xl border border-emerald-200 bg-white">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-emerald-800">
-          Confirmar renovação assinada fora do app (anexar o contrato)
+          Confirmar renovação assinada fora do app (com ou sem o PDF)
         </summary>
         <div className="border-t border-slate-100">
           <RegistrarRenovacaoForaDoApp key={ano} ano={ano} contratos={dados?.contratos ?? []} onRegistrado={carregar} />
@@ -969,7 +1020,8 @@ function ContratosContent() {
 
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-slate-900">
-          {status ? STATUS_CONTRATO_LABEL[status] : "Todos os contratos"} {dados ? `(${visiveis.length})` : ""}
+          {status === "PDF_PENDENTE" ? "Falta anexar o PDF" : status ? STATUS_CONTRATO_LABEL[status] : "Todos os contratos"}{" "}
+          {dados ? `(${visiveis.length})` : ""}
         </h2>
         {status && (
           <button type="button" onClick={() => setStatus("")} className="text-sm text-indigo-700 hover:underline">
