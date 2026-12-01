@@ -865,6 +865,7 @@ enum ContratoEventoTipo {
   CONFERIDO
   ORIGINAL_RECEBIDO
   RENOVACAO_CONFIRMADA // direção anexou o contrato assinado fora do app e confirmou a renovação
+  PENDENCIA_VALOR_BAIXADA // direção deu baixa no aviso de contrato 2027 assinado sem o valor corrigido (nada muda no contrato)
 }
 
 model Contrato {

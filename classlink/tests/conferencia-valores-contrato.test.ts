@@ -47,6 +47,7 @@ const contrato = (id: string, c: CondicoesContrato, aluno: { mensalidadeValor: s
   studentId: `s-${id}`,
   student: { name: `Aluno ${id}`, mensalidadeValor: aluno.mensalidadeValor, bolsista: aluno.bolsista ?? false, class: { name: "Maternal" } },
   arquivos: [],
+  eventos: [],
   ...extra,
 });
 
@@ -100,6 +101,19 @@ describe("rota de conferência dos contratos 2027", () => {
     contrato("c2", condicoes({ parcelaBruta: 2730, parcelaLiquida: 2730 }), { mensalidadeValor: "2500.00" }),
     contrato("c3", condicoes(), { mensalidadeValor: "2500.00" }, { status: "ASSINADO" }),
   ];
+
+  it("GET marca a baixa da direção só no contrato assinado com divergência", async () => {
+    const baixa = [{ tipo: "PENDENCIA_VALOR_BAIXADA", detalhe: "Pendência de valor baixada: Autorizado", createdAt: new Date("2026-12-01T18:00:00Z"), usuario: { name: "Direção" } }];
+    prismaMock.contrato.findMany.mockResolvedValue([
+      contrato("c1", condicoes(), { mensalidadeValor: "2500.00" }, { eventos: baixa }),
+      contrato("c3", condicoes(), { mensalidadeValor: "2500.00" }, { status: "COMPLETO", eventos: baixa }),
+    ]);
+    const json = await (await GET()).json();
+    expect(json.linhas.map((l: { id: string; baixa: unknown }) => [l.id, l.baixa !== null])).toEqual([
+      ["c1", false],
+      ["c3", true],
+    ]);
+  });
 
   it("GET lista o valor no contrato, o corrigido e quem já assinou, sem alterar nada", async () => {
     prismaMock.contrato.findMany.mockResolvedValue(lista());

@@ -49,3 +49,36 @@ export function conferirValor(condicoes: unknown, aluno: { mensalidade: number |
 export function precisaAtualizar(s: SituacaoValor): boolean {
   return s === "SEM_VALOR" || s === "VALOR_DIFERENTE";
 }
+
+/** Baixa dada pela direção no aviso de valor de um contrato já assinado (evento PENDENCIA_VALOR_BAIXADA). */
+export interface BaixaValor {
+  em: string;
+  por: string | null;
+  motivo: string | null;
+}
+
+export const PREFIXO_BAIXA = "Pendência de valor baixada: ";
+
+/** A última baixa registrada nos eventos do contrato, se houver. */
+export function baixaDosEventos(
+  eventos: { tipo: string; detalhe: string | null; createdAt: Date | string; usuario?: { name: string } | null }[],
+): BaixaValor | null {
+  const ev = [...eventos].reverse().find((e) => e.tipo === "PENDENCIA_VALOR_BAIXADA");
+  if (!ev) return null;
+  const motivo = ev.detalhe?.startsWith(PREFIXO_BAIXA) ? ev.detalhe.slice(PREFIXO_BAIXA.length) : ev.detalhe;
+  return { em: new Date(ev.createdAt).toISOString(), por: ev.usuario?.name ?? null, motivo: motivo || null };
+}
+
+/**
+ * Só dá para baixar o aviso de contrato já assinado (o não assinado se corrige pelo botão
+ * "Atualizar") e quando há divergência de valor.
+ */
+export function podeDarBaixa(situacao: SituacaoValor, assinado: boolean): boolean {
+  return assinado && precisaAtualizar(situacao);
+}
+
+/** O aviso amarelo continua aberto? (divergência sem baixa da direção) */
+export function avisoDeValorAberto(conf: { situacao: SituacaoValor; baixa?: BaixaValor | null } | null): boolean {
+  if (!conf) return false;
+  return conf.situacao !== "OK" && conf.situacao !== "AJUSTADO" && !conf.baixa;
+}

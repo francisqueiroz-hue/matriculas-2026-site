@@ -6,7 +6,7 @@ import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { notifyUsers } from "@/lib/push";
 import { avisadosDoContrato, sha256Hex } from "@/lib/contratos-server";
 import { gerarContrato2027 } from "@/lib/contrato-modelo/gerar";
-import { CRITERIO_RENOVACAO_2027, ROTULO_SITUACAO, conferirValor, precisaAtualizar } from "@/lib/contrato-modelo/conferencia";
+import { CRITERIO_RENOVACAO_2027, ROTULO_SITUACAO, baixaDosEventos, conferirValor, podeDarBaixa, precisaAtualizar } from "@/lib/contrato-modelo/conferencia";
 import {
   MODELO_CONTRATO_2027,
   comVencimentoFixo,
@@ -35,6 +35,11 @@ async function contratosDoAno(schoolId: string) {
       destinatarioId: true,
       student: { select: { name: true, mensalidadeValor: true, bolsista: true, class: { select: { name: true } } } },
       arquivos: { where: { tipo: "ASSINADO" }, select: { id: true }, take: 1 },
+      eventos: {
+        where: { tipo: "PENDENCIA_VALOR_BAIXADA" },
+        select: { tipo: true, detalhe: true, createdAt: true, usuario: { select: { name: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
     orderBy: [{ student: { name: "asc" } }],
   });
@@ -48,7 +53,8 @@ function conferir(c: Contrato) {
     bolsista: c.student.bolsista,
   });
   const assinado = c.arquivos.length > 0 || c.status !== "AGUARDANDO_ASSINATURA";
-  return { conf, assinado };
+  const baixa = podeDarBaixa(conf.situacao, assinado) ? baixaDosEventos(c.eventos) : null;
+  return { conf, assinado, baixa };
 }
 
 /**
@@ -61,7 +67,7 @@ export async function GET() {
     const session = await requireDirecao();
     const contratos = await contratosDoAno(session.schoolId);
     const linhas = contratos.map((c) => {
-      const { conf, assinado } = conferir(c);
+      const { conf, assinado, baixa } = conferir(c);
       return {
         id: c.id,
         aluno: c.student.name,
@@ -73,6 +79,7 @@ export async function GET() {
         ...conf,
         rotulo: ROTULO_SITUACAO[conf.situacao],
         atualizavel: !assinado && precisaAtualizar(conf.situacao),
+        baixa,
       };
     });
     return NextResponse.json({ linhas });

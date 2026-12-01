@@ -721,6 +721,8 @@ interface LinhaConferencia {
   valorContrato: number;
   valorEsperado: number | null;
   atualizavel: boolean;
+  /** Direção deu baixa no aviso (contrato assinado): sai da contagem de pendências. */
+  baixa: { em: string; por: string | null; motivo: string | null } | null;
 }
 
 const COR_SITUACAO: Record<LinhaConferencia["situacao"], string> = {
@@ -753,7 +755,7 @@ function ConferenciaValores({ onAtualizado }: { onAtualizado: () => void }) {
     if (aberto) carregar();
   }, [aberto, carregar]);
 
-  const problemas = (linhas ?? []).filter((l) => l.situacao !== "OK" && l.situacao !== "AJUSTADO");
+  const problemas = (linhas ?? []).filter((l) => l.situacao !== "OK" && l.situacao !== "AJUSTADO" && !l.baixa);
   const atualizaveis = (linhas ?? []).filter((l) => l.atualizavel);
   const assinadosComProblema = problemas.filter((l) => l.assinado && l.situacao !== "SEM_MENSALIDADE");
 
@@ -764,7 +766,7 @@ function ConferenciaValores({ onAtualizado }: { onAtualizado: () => void }) {
       l.aluno,
       l.turma,
       new Date(l.enviadoEm).toLocaleDateString("pt-BR"),
-      l.rotulo,
+      l.baixa ? `${l.rotulo} (baixa dada pela direção)` : l.rotulo,
       reais(l.valorContrato),
       reais(l.valorEsperado),
       l.assinado ? "Sim" : "Não",
@@ -834,7 +836,10 @@ function ConferenciaValores({ onAtualizado }: { onAtualizado: () => void }) {
                     <td className="p-2">{new Date(l.enviadoEm).toLocaleDateString("pt-BR")}</td>
                     <td className="p-2">{reais(l.valorContrato)}</td>
                     <td className="p-2">{l.situacao === "OK" && l.valorEsperado === 0 ? "isento" : reais(l.valorEsperado)}</td>
-                    <td className={`p-2 font-medium ${COR_SITUACAO[l.situacao]}`}>{l.rotulo}</td>
+                    <td className={`p-2 font-medium ${l.baixa ? "text-slate-600" : COR_SITUACAO[l.situacao]}`}>
+                      {l.rotulo}
+                      {l.baixa && <span className="block font-normal text-slate-500">baixa dada pela direção</span>}
+                    </td>
                     <td className="p-2">{l.assinado ? "Sim" : "Não"}</td>
                   </tr>
                 ))}

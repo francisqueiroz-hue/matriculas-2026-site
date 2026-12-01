@@ -4,7 +4,7 @@ import { exigirDirecaoSeAdmin, requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import type { ContratoStatus } from "@/lib/contratos";
 import { MODELO_CONTRATO_2027, valoresDoContrato } from "@/lib/contrato-modelo/tipos";
-import { ROTULO_SITUACAO, conferirValor, precisaAtualizar } from "@/lib/contrato-modelo/conferencia";
+import { ROTULO_SITUACAO, baixaDosEventos, conferirValor, podeDarBaixa, precisaAtualizar } from "@/lib/contrato-modelo/conferencia";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { avisadosDoItem, destinoContrato, responsavelVeItem, semDadosDaRegra, type VinculoResponsavel } from "@/lib/responsavel-financeiro";
 import { vinculosDosAlunos } from "@/lib/contratos-server";
@@ -40,7 +40,14 @@ function semDadosFamilia<T extends { dadosFamilia: unknown; condicoes: unknown }
  * cadastrada corrigida? Só faz sentido para o modelo do app; nos demais, null.
  */
 function conferenciaDoContrato(
-  c: { modelo: string | null; anoLetivo: number; status: string; condicoes: unknown; arquivos: { tipo: string }[] },
+  c: {
+    modelo: string | null;
+    anoLetivo: number;
+    status: string;
+    condicoes: unknown;
+    arquivos: { tipo: string }[];
+    eventos: { tipo: string; detalhe: string | null; createdAt: Date; usuario: { name: string } | null }[];
+  },
   aluno: { mensalidadeValor: unknown; bolsista: boolean },
 ) {
   if (c.modelo !== MODELO_CONTRATO_2027 || c.anoLetivo !== 2027) return null;
@@ -49,7 +56,16 @@ function conferenciaDoContrato(
     bolsista: aluno.bolsista,
   });
   const assinado = c.arquivos.some((a) => a.tipo === "ASSINADO") || c.status !== "AGUARDANDO_ASSINATURA";
-  return { ...conf, rotulo: ROTULO_SITUACAO[conf.situacao], assinado, atualizavel: !assinado && precisaAtualizar(conf.situacao) };
+  // Baixa da direção só vale enquanto o contrato segue assinado com a divergência.
+  const baixa = podeDarBaixa(conf.situacao, assinado) ? baixaDosEventos(c.eventos) : null;
+  return {
+    ...conf,
+    rotulo: ROTULO_SITUACAO[conf.situacao],
+    assinado,
+    atualizavel: !assinado && precisaAtualizar(conf.situacao),
+    podeDarBaixa: podeDarBaixa(conf.situacao, assinado) && !baixa,
+    baixa,
+  };
 }
 
 export async function GET(request: NextRequest) {
