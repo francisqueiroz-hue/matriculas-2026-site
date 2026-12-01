@@ -5,7 +5,7 @@ import { DirecaoGuard } from "@/components/DirecaoGuard";
 import { apiJson } from "@/lib/api-client";
 import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 import { MODELO_CONTRATO_2027, formatarDinheiro, type ValoresContrato as Valores } from "@/lib/contrato-modelo/tipos";
-import type { SituacaoValor } from "@/lib/contrato-modelo/conferencia";
+import { avisoDeValorAberto, type BaixaValor, type SituacaoValor } from "@/lib/contrato-modelo/conferencia";
 import { ValoresContrato } from "@/components/ValoresContrato";
 import { AcoesPdf } from "@/components/AcoesPdf";
 import { ContratoModeloPainel } from "./ContratoModeloPainel";
@@ -43,7 +43,7 @@ interface Arquivo {
 
 interface Evento {
   id: string;
-  tipo: "CRIADO" | "DADOS_PREENCHIDOS" | "CONDICOES_ATUALIZADAS" | "ASSINADO_ENVIADO" | "DEVOLVIDO" | "CONFERIDO" | "ORIGINAL_RECEBIDO" | "RENOVACAO_CONFIRMADA";
+  tipo: "CRIADO" | "DADOS_PREENCHIDOS" | "CONDICOES_ATUALIZADAS" | "ASSINADO_ENVIADO" | "DEVOLVIDO" | "CONFERIDO" | "ORIGINAL_RECEBIDO" | "RENOVACAO_CONFIRMADA" | "PENDENCIA_VALOR_BAIXADA";
   ipOrigem: string | null;
   arquivoSha256: string | null;
   detalhe: string | null;
@@ -74,6 +74,9 @@ interface Contrato {
     valorEsperado: number | null;
     assinado: boolean;
     atualizavel: boolean;
+    /** Assinado com divergência e ainda sem baixa: a direção pode dar baixa no aviso. */
+    podeDarBaixa: boolean;
+    baixa: BaixaValor | null;
   } | null;
   createdAt: string;
   student: {
@@ -133,6 +136,7 @@ const EVENTO_LABEL: Record<Evento["tipo"], string> = {
   CONFERIDO: "Conferido e aprovado",
   ORIGINAL_RECEBIDO: "Via original recebida",
   RENOVACAO_CONFIRMADA: "Renovação confirmada pela escola (contrato assinado fora do app)",
+  PENDENCIA_VALOR_BAIXADA: "Direção deu baixa no aviso de valor (contrato não mudou)",
 };
 
 const btn =
@@ -480,6 +484,29 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
     }
   }
 
+  async function darBaixaValor() {
+    const motivo = prompt(
+      `Dar baixa no aviso de valor do contrato de ${c.student.name}?\n\n` +
+        `O contrato, o PDF e os boletos não mudam; fica só o registro no histórico.\nInforme o motivo:`,
+      "Autorizado pela direção",
+    );
+    if (motivo === null) return;
+    if (motivo.trim().length < 3) {
+      setErro("Informe o motivo da baixa (mínimo 3 letras).");
+      return;
+    }
+    setSalvando(true);
+    setErro(null);
+    try {
+      await apiJson("/api/admin/contratos/valores/baixa", { method: "POST", body: JSON.stringify({ id: c.id, motivo: motivo.trim() }) });
+      onMudou();
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Erro ao dar baixa");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   async function atualizarValor() {
     const v = c.conferencia?.valorEsperado;
     const texto = v ? `12 parcelas de R$ ${formatarDinheiro(v)} (total R$ ${formatarDinheiro(v * 12)})` : "isento (bolsista)";
@@ -661,7 +688,16 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
         <p className="mt-2 rounded-md bg-red-50 p-2 text-red-900">Motivo da devolução: {c.motivoDevolucao}</p>
       )}
 
-      {c.conferencia && c.conferencia.situacao !== "OK" && c.conferencia.situacao !== "AJUSTADO" && (
+      {c.conferencia?.baixa && (
+        <p className="mt-2 rounded-md bg-slate-50 p-2 text-xs text-slate-600">
+          Aviso de valor baixado
+          {c.conferencia.baixa.por ? ` por ${c.conferencia.baixa.por}` : ""} em{" "}
+          {new Date(c.conferencia.baixa.em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+          {c.conferencia.baixa.motivo ? `: ${c.conferencia.baixa.motivo}` : ""}.
+        </p>
+      )}
+
+      {c.conferencia && avisoDeValorAberto(c.conferencia) && (
         <div role="alert" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <p className="font-semibold">
             {c.conferencia.situacao === "SEM_VALOR"
@@ -684,6 +720,11 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
           {c.conferencia.atualizavel && (
             <button type="button" disabled={salvando} onClick={atualizarValor} className={`${btnPrimario} mt-2`}>
               Atualizar este contrato com o valor corrigido
+            </button>
+          )}
+          {c.conferencia.podeDarBaixa && (
+            <button type="button" disabled={salvando} onClick={darBaixaValor} className={`${btnSecundario} mt-2`}>
+              Dar baixa neste aviso
             </button>
           )}
         </div>
@@ -921,7 +962,7 @@ function ContratosContent() {
   const visiveis = (dados?.contratos ?? []).filter((c) =>
     !status ? true : status === "PDF_PENDENTE" ? c.pdfAssinadoPendente : c.status === status,
   );
-  const semValor = (dados?.contratos ?? []).filter((c) => c.conferencia && c.conferencia.situacao !== "OK" && c.conferencia.situacao !== "AJUSTADO");
+  const semValor = (dados?.contratos ?? []).filter((c) => avisoDeValorAberto(c.conferencia));
   const semValorAtualizaveis = semValor.filter((c) => c.conferencia?.atualizavel).length;
   const ordenados = [...visiveis].sort(
     // Completo com PDF pendente vem antes dos completos: ainda há o que fazer.
@@ -1040,7 +1081,7 @@ function ContratosContent() {
           <strong>{semValor.length} contrato(s) 2027 sem o valor corrigido.</strong> Eles aparecem com um aviso amarelo na lista abaixo;{" "}
           {semValorAtualizaveis > 0
             ? `${semValorAtualizaveis} ainda não foram assinados e podem ser atualizados no próprio cartão (ou todos de uma vez em "Conferir valores dos contratos já enviados", acima).`
-            : "os que já foram assinados precisam de aditivo."}
+            : "os que já foram assinados precisam de aditivo (ou a direção dá baixa no aviso pelo cartão)."}
         </p>
       )}
       {dados === null && !erro && <p className="text-sm text-slate-500">Carregando…</p>}
