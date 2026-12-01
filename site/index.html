@@ -193,6 +193,13 @@
   footer .logos{display:flex;align-items:center;gap:14px}
   footer .logos img{height:56px;width:auto}
   footer .logos .kids{background:#fff;border-radius:10px;padding:4px 8px}
+  /* Gorro de Natal decorativo sobre as logos: só com a classe "natal" no <html>, que o script liga em dezembro (horário de Brasília). */
+  .gorro{position:relative;display:inline-block;line-height:0;flex-shrink:0}
+  .natal .gorro::after{content:"";position:absolute;pointer-events:none;aspect-ratio:100/80;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 80'%3E%3Cpath d='M12 62 Q22 18 60 9 Q86 3 90 30 Q80 20 68 24 Q66 44 86 62 Z' fill='%23d62828'/%3E%3Cpath d='M60 9 Q86 3 90 30 Q80 20 68 24 Q62 14 60 9 Z' fill='%23b51f1f'/%3E%3Crect x='5' y='55' width='88' height='17' rx='8.5' fill='%23fff' stroke='%23d1d5db' stroke-width='1.5'/%3E%3Ccircle cx='89' cy='33' r='9' fill='%23fff' stroke='%23d1d5db' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat center/contain}
+  .natal .gorro-fokus::after{left:24%;top:-27%;width:45%;transform:rotate(-12deg)}
+  .natal .gorro-kids::after{left:16%;top:-9%;width:21%;transform:rotate(-14deg)}
+  /* Logo do Espaço Kids dentro da moldura branca (com padding): o gorro desce para a cabeça do menino. */
+  .natal .gorro-kids.moldura::after{left:20%;top:-1%;width:18.5%}
 
   /* WhatsApp flutuante */
   .wa-flutuante{position:fixed;right:16px;bottom:16px;z-index:60;width:60px;height:60px;border-radius:50%;background:var(--verde-wa);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .15s}
@@ -213,7 +220,7 @@
 <header class="topo">
   <div class="container">
     <a class="marca" href="#inicio" aria-label="Instituto Fokus e Espaço Kids — início">
-      <span style="background:var(--roxo-escuro);border-radius:10px;padding:4px"><img src="assets/logo-instituto-fokus.png" alt="" width="36" height="36" style="height:36px"></span>
+      <span style="background:var(--roxo-escuro);border-radius:10px;padding:4px"><span class="gorro gorro-fokus"><img src="assets/logo-instituto-fokus.png" alt="" width="36" height="36" style="height:36px"></span></span>
       <span>Instituto Fokus<small>&amp; Espaço Kids</small></span>
     </a>
     <nav class="menu" aria-label="Seções da página">
@@ -254,8 +261,8 @@
         <p class="tel">Já é aluno da escola? <a href="#rematricula">Faça a rematrícula 2027</a> · Prefere ligar? <a href="tel:+5521964699441">(21) 96469-9441</a></p>
       </div>
       <div class="hero-logos">
-        <img class="fokus" src="assets/logo-instituto-fokus.png" alt="Logotipo do Instituto Fokus" width="189" height="188">
-        <img class="kids" src="assets/logo-espaco-kids.png" alt="Logotipo do Espaço Kids — um novo conceito em ensino infantil" width="366" height="164">
+        <span class="gorro gorro-fokus"><img class="fokus" src="assets/logo-instituto-fokus.png" alt="Logotipo do Instituto Fokus" width="189" height="188"></span>
+        <span class="gorro gorro-kids moldura"><img class="kids" src="assets/logo-espaco-kids.png" alt="Logotipo do Espaço Kids — um novo conceito em ensino infantil" width="366" height="164"></span>
       </div>
     </div>
   </section>
@@ -554,8 +561,8 @@
 <footer>
   <div class="container">
     <div class="logos">
-      <img src="assets/logo-instituto-fokus.png" alt="Instituto Fokus" width="56" height="56">
-      <img class="kids" src="assets/logo-espaco-kids.png" alt="Espaço Kids" width="110" height="49" style="height:49px">
+      <span class="gorro gorro-fokus"><img src="assets/logo-instituto-fokus.png" alt="Instituto Fokus" width="56" height="56"></span>
+      <span class="gorro gorro-kids moldura"><img class="kids" src="assets/logo-espaco-kids.png" alt="Espaço Kids" width="110" height="49" style="height:49px"></span>
     </div>
     <div>
       <p style="margin:0 0 4px"><strong>Secretaria:</strong> <a href="tel:+5521964699441">(21) 96469-9441</a> · <a href="https://wa.me/5521964699441" target="_blank" rel="noopener">WhatsApp</a> · <a href="https://matriculas-2026-site-murex.vercel.app/login" target="_blank" rel="noopener">Área da família (ClassLink)</a></p>
@@ -571,6 +578,12 @@
 <script>
 (function () {
   "use strict";
+  // Gorro de Natal nas logos: só em dezembro, pela data de Brasília. Some sozinho em 1º de janeiro.
+  try {
+    var mesBrasilia = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", month: "numeric" }).format(new Date());
+    if (mesBrasilia === "12") document.documentElement.classList.add("natal");
+  } catch (e) { /* navegador sem suporte a fuso: fica sem o gorro */ }
+
   // Número da secretaria (DDI + DDD + número, só dígitos).
   var WHATSAPP = "5521964699441";
   // Endereço do ClassLink, que registra as solicitações para a administração da escola.
