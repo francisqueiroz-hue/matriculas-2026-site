@@ -1,0 +1,87 @@
+name: Backup diário do banco (ClassLink)
+
+# Cópia diária do banco de produção (Neon), criptografada, guardada 30 dias como
+# artefato desta Action (repositório privado). Motivo: o Neon deste projeto só
+# permite voltar 6 horas no tempo; um erro percebido no dia seguinte não teria volta.
+# Como restaurar: classlink/docs/backup-banco.md.
+#
+# Segredos necessários (Settings > Secrets and variables > Actions):
+#   BACKUP_DATABASE_URL  conexão do Neon (de preferência um papel só de leitura)
+#   BACKUP_PASSPHRASE    senha longa que criptografa o arquivo; guarde fora do GitHub
+# Sem os dois, a rotina não faz nada e deixa um aviso no resumo da execução.
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 03h00 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-banco
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Conferir segredos
+        id: segredos
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::warning::Backup NÃO feito: cadastre BACKUP_DATABASE_URL e BACKUP_PASSPHRASE em Settings > Secrets and variables > Actions."
+            echo "### Backup não feito: faltam os segredos BACKUP_DATABASE_URL e BACKUP_PASSPHRASE" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE precisa ter pelo menos 20 caracteres."
+            exit 1
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Gerar cópia (pg_dump 18, mesma versão do Neon)
+        if: steps.segredos.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          # pg_dump precisa da conexão direta: o pooler do Neon ("-pooler" no host) não serve.
+          URL_DIRETA="${BACKUP_DATABASE_URL/-pooler./.}"
+          mkdir -p saida
+          docker run --rm -e URL_DIRETA="$URL_DIRETA" -v "$PWD/saida:/saida" postgres:18 \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges --dbname="$URL_DIRETA" --file=/saida/classlink.dump'
+          # Confere que o arquivo abre (lista o conteúdo) antes de criptografar.
+          docker run --rm -v "$PWD/saida:/saida" postgres:18 pg_restore --list /saida/classlink.dump > saida/conteudo.txt
+          TABELAS=$(grep -c " TABLE DATA " saida/conteudo.txt || true)
+          if [ "$TABELAS" -lt 20 ]; then
+            echo "::error::Cópia suspeita: só $TABELAS tabelas com dados."
+            exit 1
+          fi
+          echo "TABELAS=$TABELAS" >> "$GITHUB_ENV"
+
+      - name: Criptografar (AES-256)
+        if: steps.segredos.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          DATA=$(TZ=America/Sao_Paulo date +%Y-%m-%d)
+          ARQUIVO="classlink-$DATA.dump.gpg"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "saida/$ARQUIVO" saida/classlink.dump
+          # Nada sem criptografia sai desta máquina.
+          rm -f saida/classlink.dump saida/conteudo.txt
+          TAMANHO=$(du -h "saida/$ARQUIVO" | cut -f1)
+          echo "ARQUIVO=$ARQUIVO" >> "$GITHUB_ENV"
+          echo "### Backup feito: $ARQUIVO ($TAMANHO, $TABELAS tabelas)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar por 30 dias
+        if: steps.segredos.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARQUIVO }}
+          path: saida/${{ env.ARQUIVO }}
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
