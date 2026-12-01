@@ -42,6 +42,8 @@ interface ContratoFamilia {
   motivoDevolucao: string | null;
   /** A escola anexou o contrato assinado fora do app (ex.: em papel na secretaria). */
   confirmadoPelaEscola?: boolean;
+  /** Assinado em papel; a escola ainda vai anexar a cópia digital. */
+  pdfAssinadoPendente?: boolean;
   modelo: string | null;
   dadosPreenchidos: boolean;
   valores: Valores | null;
@@ -218,7 +220,8 @@ function ContratoCard({ contrato, onAtualizar }: { contrato: ContratoFamilia; on
   const [corrigindo, setCorrigindo] = useState(false);
   const doApp = contrato.modelo === MODELO_CONTRATO_2027;
   const modelo = contrato.arquivos.find((a) => a.tipo === "MODELO");
-  const ultimoEnvio = contrato.arquivos.find((a) => a.tipo === "ASSINADO");
+  // Assinado em papel com a cópia digital ainda por anexar: um envio antigo (devolvido) não é o assinado.
+  const ultimoEnvio = contrato.pdfAssinadoPendente ? undefined : contrato.arquivos.find((a) => a.tipo === "ASSINADO");
   const aguardandoFamilia = podeEnviarAssinado(contrato.status);
 
   return (
@@ -371,8 +374,10 @@ function ContratoCard({ contrato, onAtualizar }: { contrato: ContratoFamilia; on
 
       {contrato.status === "COMPLETO" && (
         <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-          Contrato completo ✓ {contrato.confirmadoPelaEscola && "A escola registrou o contrato assinado. "}Obrigado! Guarde uma cópia do
-          arquivo assinado.
+          Contrato completo ✓{" "}
+          {contrato.pdfAssinadoPendente
+            ? "A escola registrou o contrato assinado em papel; a via original fica arquivada na secretaria. Obrigado!"
+            : `${contrato.confirmadoPelaEscola ? "A escola registrou o contrato assinado. " : ""}Obrigado! Guarde uma cópia do arquivo assinado.`}
         </p>
       )}
 

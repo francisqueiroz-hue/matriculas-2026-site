@@ -51,7 +51,7 @@ vi.mock("@/lib/session", () => ({
   },
 }));
 
-import { alunoDoCaminhoRenovacao, ehSubstituicaoDeAssinado, statusAposConfirmacaoEscola } from "@/lib/contratos";
+import { alunoDoCaminhoRenovacao, ehSubstituicaoDeAssinado, recusaConfirmacaoSemPdf, statusAposConfirmacaoEscola } from "@/lib/contratos";
 import { POST as confirmar } from "@/app/api/admin/contratos/renovacao/route";
 import { POST as autorizar } from "@/app/api/admin/contratos/renovacao/envio/route";
 
@@ -301,5 +301,80 @@ describe("PDF acima de 4 MB direto ao armazenamento", () => {
     const res = await confirmar(json("/x", { ...base, titulo: "Contrato 2027", path: CAMINHO, nomeArquivo: "x.pdf" }));
     expect(res.status).toBe(409);
     expect(blob.del).toHaveBeenCalledWith(CAMINHO);
+  });
+});
+
+describe("assinado em papel: confirmar sem o PDF e anexar depois", () => {
+  const papel = { ...base, metodo: "MANUSCRITA", originalNaEscola: "true", semPdf: "true" };
+
+  it("regra: só papel, com a via original na escola, em contrato que ainda espera a família", () => {
+    expect(recusaConfirmacaoSemPdf(null, "MANUSCRITA", true)).toBeNull();
+    expect(recusaConfirmacaoSemPdf("AGUARDANDO_ASSINATURA", "MANUSCRITA", true)).toBeNull();
+    expect(recusaConfirmacaoSemPdf("DEVOLVIDO", "MANUSCRITA", true)).toBeNull();
+    expect(recusaConfirmacaoSemPdf(null, "GOVBR", true)).toMatch(/à mão/);
+    expect(recusaConfirmacaoSemPdf(null, "MANUSCRITA", false)).toMatch(/via original/);
+    for (const s of ["EM_CONFERENCIA", "AGUARDANDO_ORIGINAL", "COMPLETO"] as const) {
+      expect(recusaConfirmacaoSemPdf(s, "MANUSCRITA", true)).not.toBeNull();
+    }
+  });
+
+  it("renovação nova sem PDF: contrato completo, marcado como PDF pendente, sem arquivo, auditoria e aviso", async () => {
+    const res = await confirmar(formulario({ ...papel, titulo: "Contrato 2027" }, null));
+    expect(res.status).toBe(201);
+    expect(banco.tx.contrato.create.mock.calls[0][0].data).toMatchObject({
+      status: "COMPLETO",
+      metodoAssinatura: "MANUSCRITA",
+      confirmadoPelaEscola: true,
+      pdfAssinadoPendente: true,
+    });
+    expect(banco.tx.contratoArquivo.create).not.toHaveBeenCalled();
+    const evento = banco.tx.contratoEvento.create.mock.calls[0][0].data;
+    expect(evento).toMatchObject({ tipo: "RENOVACAO_CONFIRMADA", usuarioId: "dir1", arquivoSha256: null });
+    expect(evento.detalhe).toMatch(/sem PDF anexado/);
+    expect(push.notifyUsers).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: expect.stringMatching(/assinado em papel/) }));
+    expect((await res.json()).sha256).toBeNull();
+  });
+
+  it("contrato enviado pelo app aguardando a família: confirma sem PDF e os lembretes param (completo)", async () => {
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", status: "DEVOLVIDO", anoLetivo: 2027, titulo: "C", pdfAssinadoPendente: false, _count: { arquivos: 1 } });
+    const res = await confirmar(formulario({ ...papel, contratoId: "c1" }, null));
+    expect(res.status).toBe(201);
+    expect(banco.tx.contrato.updateMany).toHaveBeenCalledWith({
+      where: { id: "c1", status: "DEVOLVIDO" },
+      data: expect.objectContaining({ status: "COMPLETO", pdfAssinadoPendente: true, confirmadoPelaEscola: true }),
+    });
+    expect(banco.tx.contratoArquivo.create).not.toHaveBeenCalled();
+  });
+
+  it("recusa sem PDF: gov.br, sem via original, família já enviou, já pendente, ou sem marcar semPdf", async () => {
+    expect((await confirmar(formulario({ ...papel, metodo: "GOVBR", titulo: "Contrato 2027" }, null))).status).toBe(400);
+    expect((await confirmar(formulario({ ...papel, originalNaEscola: "false", titulo: "Contrato 2027" }, null))).status).toBe(400);
+    expect((await confirmar(formulario({ ...base, titulo: "Contrato 2027" }, null))).status).toBe(400);
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", status: "EM_CONFERENCIA", anoLetivo: 2027, titulo: "C", pdfAssinadoPendente: false, _count: { arquivos: 1 } });
+    expect((await confirmar(formulario({ ...papel, contratoId: "c1" }, null))).status).toBe(400);
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", status: "COMPLETO", anoLetivo: 2027, titulo: "C", pdfAssinadoPendente: true, _count: { arquivos: 0 } });
+    expect((await confirmar(formulario({ ...papel, contratoId: "c1" }, null))).status).toBe(409);
+    expect(banco.tx.contrato.updateMany).not.toHaveBeenCalled();
+    expect(banco.tx.contrato.create).not.toHaveBeenCalled();
+  });
+
+  it("anexar depois: guarda o PDF, tira a pendência e não exige motivo (envio antigo da família não conta)", async () => {
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", status: "COMPLETO", anoLetivo: 2027, titulo: "C", pdfAssinadoPendente: true, _count: { arquivos: 1 } });
+    const res = await confirmar(formulario({ ...base, metodo: "MANUSCRITA", originalNaEscola: "true", contratoId: "c1" }));
+    expect(res.status).toBe(201);
+    expect(banco.tx.contrato.updateMany).toHaveBeenCalledWith({
+      where: { id: "c1", status: "COMPLETO" },
+      data: expect.objectContaining({ status: "COMPLETO", pdfAssinadoPendente: false }),
+    });
+    expect(banco.tx.contratoArquivo.create.mock.calls[0][0].data).toMatchObject({ contratoId: "c1", tipo: "ASSINADO" });
+    expect(banco.tx.contratoEvento.create.mock.calls[0][0].data.detalhe).toMatch(/estava pendente/);
+    expect(push.notifyUsers).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: expect.stringMatching(/cópia digital/) }));
+  });
+
+  it("arquivo enviado junto com semPdf: vale o arquivo", async () => {
+    const res = await confirmar(formulario({ ...papel, titulo: "Contrato 2027" }));
+    expect(res.status).toBe(201);
+    expect(banco.tx.contrato.create.mock.calls[0][0].data.pdfAssinadoPendente).toBe(false);
+    expect(banco.tx.contratoArquivo.create).toHaveBeenCalledTimes(1);
   });
 });

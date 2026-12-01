@@ -12,6 +12,8 @@ export interface ContratoParaPlanilha {
   metodoAssinatura: ContratoMetodo | null;
   assinadoEnviadoEm: string | null;
   confirmadoPelaEscola: boolean;
+  /** Renovação confirmada em papel; o PDF assinado ainda não foi anexado. */
+  pdfAssinadoPendente?: boolean;
   modelo: string | null;
   dadosPreenchidos: boolean;
   valores: ValoresContrato | null;
@@ -156,7 +158,9 @@ export function planilhasDosContratos(contratos: ContratoParaPlanilha[], ano: nu
       ETAPA[etapaPelaTurma(c.student.class.name)],
       r.nomes,
       r.telefones,
-      STATUS_CONTRATO_LABEL[c.status] + (c.confirmadoPelaEscola ? " (confirmado pela escola)" : ""),
+      STATUS_CONTRATO_LABEL[c.status] +
+        (c.confirmadoPelaEscola ? " (confirmado pela escola)" : "") +
+        (c.pdfAssinadoPendente ? " - assinado em papel, falta anexar o PDF" : ""),
       c.metodoAssinatura ? METODO_LABEL[c.metodoAssinatura] : "",
       dataBr(c.createdAt),
       dataBr(c.assinadoEnviadoEm),

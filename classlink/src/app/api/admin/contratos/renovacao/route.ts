@@ -13,6 +13,7 @@ import {
   nomeArquivoPdfSeguro,
   MOTIVO_SUBSTITUICAO_MIN,
   ehSubstituicaoDeAssinado,
+  recusaConfirmacaoSemPdf,
   statusAposConfirmacaoEscola,
   validarPdf,
 } from "@/lib/contratos";
@@ -21,7 +22,7 @@ import { apagarDoBlob } from "@/lib/blob-storage";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { notifyUsers } from "@/lib/push";
 
-const CAMPOS = ["studentId", "contratoId", "anoLetivo", "titulo", "metodo", "originalNaEscola", "dataAssinatura", "observacao", "declaracao"] as const;
+const CAMPOS = ["studentId", "contratoId", "anoLetivo", "titulo", "metodo", "originalNaEscola", "dataAssinatura", "observacao", "declaracao", "semPdf"] as const;
 
 /** Lê os campos do formulário como texto; campos vazios ficam de fora (opcionais). */
 function camposDoForm(form: FormData) {
@@ -42,6 +43,10 @@ function camposDoForm(form: FormData) {
  *
  * Mesmos dois formatos do envio da família: multipart com o PDF (até 4 MB, no banco) ou JSON
  * com o caminho do PDF que o navegador já mandou ao Blob privado (até 20 MB; ver ./envio).
+ *
+ * Assinado em papel e sem o PDF à mão: multipart com `semPdf=true` e sem arquivo. A renovação
+ * fica confirmada (contrato completo, lembretes param) e o contrato fica marcado com
+ * `pdfAssinadoPendente` até a direção anexar o PDF digitalizado por esta mesma rota.
  */
 export async function POST(request: NextRequest) {
   let blobPath: string | null = null;
@@ -65,12 +70,19 @@ export async function POST(request: NextRequest) {
       const form = await request.formData();
       bruto = camposDoForm(form);
       const arquivo = form.get("file");
-      if (!(arquivo instanceof File)) return NextResponse.json({ error: "Anexe o PDF do contrato assinado" }, { status: 400 });
-      bytes = new Uint8Array(await arquivo.arrayBuffer());
-      nomeArquivo = arquivo.name;
+      if (arquivo instanceof File) {
+        bytes = new Uint8Array(await arquivo.arrayBuffer());
+        nomeArquivo = arquivo.name;
+        delete bruto.semPdf; // veio o arquivo: é confirmação com PDF
+      } else if (bruto.semPdf === "true") {
+        nomeArquivo = "";
+      } else {
+        return NextResponse.json({ error: "Anexe o PDF do contrato assinado" }, { status: 400 });
+      }
     }
 
     const dados = confirmarRenovacaoSchema.parse(bruto);
+    const semPdf = dados.semPdf && !blobPath && !bytes;
 
     const aluno = await prisma.student.findFirst({
       where: { id: dados.studentId, schoolId: session.schoolId, deletedAt: null },
@@ -90,12 +102,16 @@ export async function POST(request: NextRequest) {
             titulo: true,
             porResponsavelFinanceiro: true,
             destinatarioId: true,
+            pdfAssinadoPendente: true,
             _count: { select: { arquivos: { where: { tipo: "ASSINADO" } } } } },
         })
       : null;
     if (dados.contratoId) {
       if (!existente) throw new ErroRecusa("Contrato não encontrado", 404);
-      if (ehSubstituicaoDeAssinado(existente.status, existente._count.arquivos > 0) && (dados.observacao ?? "").length < MOTIVO_SUBSTITUICAO_MIN) {
+      if (semPdf && existente.pdfAssinadoPendente) {
+        throw new ErroRecusa("A renovação deste contrato já foi confirmada. Falta só anexar o PDF assinado.", 409);
+      }
+      if (!semPdf && substituiAssinado(existente) && (dados.observacao ?? "").length < MOTIVO_SUBSTITUICAO_MIN) {
         throw new ErroRecusa("Informe o motivo da substituição do contrato assinado (ex.: o arquivo aprovado não tinha assinatura).", 400);
       }
     } else {
@@ -113,23 +129,32 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (semPdf) {
+      const recusa = recusaConfirmacaoSemPdf(existente?.status ?? null, dados.metodo, dados.originalNaEscola);
+      if (recusa) throw new ErroRecusa(recusa, 400);
+    }
+
     if (blobPath) {
       bytes = await lerPdfDoBlob(blobPath, CONTRATO_MAX_BYTES);
       if (!bytes) throw new ErroRecusa("O arquivo não chegou ao armazenamento. Envie de novo.", 404);
     }
-    validarPdf(bytes!, blobPath ? CONTRATO_MAX_BYTES : CONTRATO_LIMITE_ENVIO_SERVIDOR);
+    if (!semPdf) validarPdf(bytes!, blobPath ? CONTRATO_MAX_BYTES : CONTRATO_LIMITE_ENVIO_SERVIDOR);
 
-    const pdf = bytes!;
-    const sha256 = sha256Hex(pdf);
+    const pdf = semPdf ? null : bytes!;
+    const sha256 = pdf ? sha256Hex(pdf) : null;
     const ipOrigem = getClientIp(request);
     const agora = new Date();
     // Contrato já aprovado (só faltava o PDF guardado) continua completo: anexar não reabre pendência.
     const novoStatus = existente?.status === "COMPLETO" ? "COMPLETO" : statusAposConfirmacaoEscola(dados.metodo, dados.originalNaEscola);
-    const substituicao = !!existente && ehSubstituicaoDeAssinado(existente.status, existente._count.arquivos > 0);
+    const substituicao = !semPdf && !!existente && substituiAssinado(existente);
+    // Renovação já confirmada em papel: agora chega o PDF que faltava.
+    const completaPendente = !semPdf && !!existente?.pdfAssinadoPendente;
     const detalhe = [
       substituicao ? "Substitui o PDF assinado anterior (que continua guardado)" : null,
+      completaPendente ? "PDF do contrato assinado em papel anexado (estava pendente)" : null,
       `${METODO_LABEL[dados.metodo]} · assinado em ${dataIsoParaBr(dados.dataAssinatura)}`,
       dados.metodo === "MANUSCRITA" ? (dados.originalNaEscola ? "via original arquivada na escola" : "falta a via original") : null,
+      semPdf ? "sem PDF anexado: a direção anexa o contrato digitalizado depois" : null,
       dados.observacao ? `${substituicao ? "Motivo" : "Obs."}: ${dados.observacao}` : null,
     ]
       .filter(Boolean)
@@ -146,6 +171,7 @@ export async function POST(request: NextRequest) {
         assinadoEnviadoEm: agora,
         motivoDevolucao: null,
         confirmadoPelaEscola: true,
+        pdfAssinadoPendente: semPdf,
       };
       let contratoId: string;
       if (existente) {
@@ -168,20 +194,22 @@ export async function POST(request: NextRequest) {
         });
         contratoId = criado.id;
       }
-      await tx.contratoArquivo.create({
-        data: {
-          contratoId,
-          tipo: "ASSINADO",
-          nomeArquivo: nomeArquivoPdfSeguro(nomeArquivo),
-          mimeType: "application/pdf",
-          tamanhoBytes: pdf.byteLength,
-          sha256,
-          ...(blobPath ? { blobPath } : { conteudo: pdf }),
-          enviadoPorId: session.sub,
-          ipOrigem,
-          createdAt: agora,
-        },
-      });
+      if (pdf && sha256) {
+        await tx.contratoArquivo.create({
+          data: {
+            contratoId,
+            tipo: "ASSINADO",
+            nomeArquivo: nomeArquivoPdfSeguro(nomeArquivo),
+            mimeType: "application/pdf",
+            tamanhoBytes: pdf.byteLength,
+            sha256,
+            ...(blobPath ? { blobPath } : { conteudo: pdf }),
+            enviadoPorId: session.sub,
+            ipOrigem,
+            createdAt: agora,
+          },
+        });
+      }
       await tx.contratoEvento.create({
         data: { contratoId, tipo: "RENOVACAO_CONFIRMADA", usuarioId: session.sub, ipOrigem, arquivoSha256: sha256, detalhe, createdAt: agora },
       });
@@ -192,10 +220,13 @@ export async function POST(request: NextRequest) {
     const primeiroNome = aluno.name.split(" ")[0];
     await notifyUsers(await avisadosDoContrato({ ...regra, studentId: aluno.id }), {
       title: "Contrato registrado pela escola",
-      body:
-        novoStatus === "COMPLETO"
-          ? `A secretaria registrou o contrato ${contrato.anoLetivo} de ${primeiroNome} assinado. A cópia fica em Contratos.`
-          : `A secretaria registrou o contrato ${contrato.anoLetivo} de ${primeiroNome}. Falta entregar a via original assinada na secretaria.`,
+      body: semPdf
+        ? `A secretaria registrou o contrato ${contrato.anoLetivo} de ${primeiroNome} assinado em papel. A via original fica arquivada na escola.`
+        : completaPendente
+          ? `A cópia digital do contrato ${contrato.anoLetivo} de ${primeiroNome}, assinado em papel, já está em Contratos.`
+          : novoStatus === "COMPLETO"
+            ? `A secretaria registrou o contrato ${contrato.anoLetivo} de ${primeiroNome} assinado. A cópia fica em Contratos.`
+            : `A secretaria registrou o contrato ${contrato.anoLetivo} de ${primeiroNome}. Falta entregar a via original assinada na secretaria.`,
       url: "/dashboard/contratos",
     }).catch((err) => console.error("push notify failed", err));
 
@@ -207,6 +238,15 @@ export async function POST(request: NextRequest) {
     if (error instanceof ContratoErro) return NextResponse.json({ error: error.message }, { status: 400 });
     return handleApiError(error);
   }
+}
+
+/**
+ * Anexar em contrato completo que já tem PDF assinado é substituição (exige motivo). Exceção:
+ * renovação confirmada em papel com o PDF pendente, em que o arquivo chega pela primeira vez
+ * (um envio antigo da família, devolvido, não conta).
+ */
+function substituiAssinado(c: { status: Parameters<typeof ehSubstituicaoDeAssinado>[0]; pdfAssinadoPendente: boolean; _count: { arquivos: number } }) {
+  return !c.pdfAssinadoPendente && ehSubstituicaoDeAssinado(c.status, c._count.arquivos > 0);
 }
 
 class ErroRecusa extends Error {
