@@ -257,7 +257,23 @@ export function avulsoParaEditavel(b: BoletimAvulso, studentId = "avulso"): Bole
 
 const NOME_PARTE: Record<ParteDaNota, string> = { trabalho: "trabalho", teste: "teste", prova: "prova" };
 
-/** Problemas do boletim avulso: nome, disciplinas, cada parte da nota e faltas. */
+/**
+ * Avisos que não impedem o PDF: trimestre com só parte de trabalho/teste/prova lançada
+ * (ex.: 3º trimestre em andamento). A nota desse trimestre sai em branco até completar.
+ */
+export function avisosDoBoletimAvulso(b: BoletimAvulso): string[] {
+  const avisos: string[] = [];
+  b.linhas.forEach((l) =>
+    l.trimestres.forEach((t, i) => {
+      const lidas = PARTES_DA_NOTA.map((p) => lerParte(t[p], NOTA_MAXIMA[p]));
+      const preenchidas = lidas.filter((v) => v !== null).length;
+      if (preenchidas > 0 && preenchidas < 3 && !lidas.includes(undefined)) avisos.push(`${l.disciplina}, ${i + 1}º trimestre: falta lançar ${PARTES_DA_NOTA.filter((_, k) => lidas[k] === null).map((p) => NOME_PARTE[p]).join(" e ")} (a nota sai em branco).`);
+    }),
+  );
+  return avisos;
+}
+
+/** Problemas que impedem o PDF: nome, disciplinas, valores inválidos (acima do máximo, letras) e faltas. */
 export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
   const erros: string[] = [];
   if (!b.aluno.trim()) erros.push("Informe o nome do aluno.");
@@ -267,13 +283,9 @@ export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
     l.trimestres.forEach((t, i) => {
       const onde = `${l.disciplina}, ${i + 1}º trimestre`;
       if (!temPartesAvulso(t) && lerParte(t.nota ?? "", 10) === undefined) erros.push(`${onde}: nota "${t.nota}" inválida (use 0 a 10,0).`);
-      const lidas = PARTES_DA_NOTA.map((p) => {
-        const v = lerParte(t[p], NOTA_MAXIMA[p]);
-        if (v === undefined) erros.push(`${onde}: ${NOME_PARTE[p]} "${t[p]}" inválido (use 0 a ${formatarNumero(NOTA_MAXIMA[p], 1)}).`);
-        return v;
-      });
-      const preenchidas = lidas.filter((v) => v !== null).length;
-      if (preenchidas > 0 && preenchidas < 3 && !lidas.includes(undefined)) erros.push(`${onde}: preencha trabalho, teste e prova (ou deixe os três em branco).`);
+      for (const p of PARTES_DA_NOTA) {
+        if (lerParte(t[p], NOTA_MAXIMA[p]) === undefined) erros.push(`${onde}: ${NOME_PARTE[p]} "${t[p]}" inválido (use 0 a ${formatarNumero(NOTA_MAXIMA[p], 1)}).`);
+      }
       if (lerInteiro(t.faltas) === undefined) erros.push(`${onde}: faltas "${t.faltas}" inválidas.`);
     }),
   );

@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
 import { podeExportarBoletim } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
-import { LIMITES, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, temPartesAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
+import { LIMITES, avulsoParaEditavel, avisosDoBoletimAvulso, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, temPartesAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 import {
   TAMANHO_MAXIMO_ARQUIVO,
@@ -141,6 +141,7 @@ function EditorAvulso() {
   const b = boletins[indice];
   const calculadas = calcularLinhas(avulsoParaEditavel(b));
   const errosAtual = errosDoBoletimAvulso(b);
+  const avisosAtual = avisosDoBoletimAvulso(b);
   // "PDF de todos": alunos em branco (ex.: "+ Próximo aluno" tocado sem querer) ficam de fora;
   // quem tem pendência aparece na lista abaixo dos botões, com atalho para corrigir.
   const preenchidos = boletins.map((x, i) => ({ x, i })).filter(({ i }) => !alunoEmBranco(r.alunos[i]));
@@ -149,6 +150,7 @@ function EditorAvulso() {
     const e = errosDoBoletimAvulso(x);
     return e.length ? [{ i, nome: x.aluno || `Aluno ${i + 1} (sem nome)`, erro: e[0], mais: e.length - 1 }] : [];
   });
+  const comAviso = preenchidos.filter(({ x }) => avisosDoBoletimAvulso(x).length > 0).map(({ x, i }) => ({ i, nome: x.aluno || `Aluno ${i + 1} (sem nome)` }));
 
   const mudar = (fn: (x: Rascunho) => Rascunho) => setR((v) => (v ? fn(v) : v));
   const mudarAluno = (fn: (x: Aluno) => Aluno) => mudar((x) => ({ ...x, alunos: x.alunos.map((al, i) => (i === indice ? fn(al) : al)) }));
@@ -518,6 +520,17 @@ function EditorAvulso() {
           ))}
         </ul>
       )}
+      {avisosAtual.length > 0 && (
+        <div role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <p className="font-medium">Lançamento incompleto (não impede o PDF; a nota desse trimestre sai em branco):</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {avisosAtual.slice(0, 8).map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+            {avisosAtual.length > 8 && <li>e mais {avisosAtual.length - 8}</li>}
+          </ul>
+        </div>
+      )}
       {aviso && <p role="status" className="text-sm text-slate-700 dark:text-slate-300">{aviso}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -541,6 +554,11 @@ function EditorAvulso() {
       {r.alunos.length > 1 && emBranco > 0 && (
         <p className="text-xs text-slate-500">
           {emBranco === 1 ? "1 aluno em branco fica" : `${emBranco} alunos em branco ficam`} de fora do PDF de todos.
+        </p>
+      )}
+      {r.alunos.length > 1 && comAviso.length > 0 && (
+        <p className="text-xs text-slate-600 dark:text-slate-400">
+          Com lançamento incompleto (sai no PDF com a nota em branco): {comAviso.map((c) => c.nome).join(", ")}.
         </p>
       )}
       {r.alunos.length > 1 && pendencias.length > 0 && (
