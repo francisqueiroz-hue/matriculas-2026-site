@@ -34,7 +34,7 @@ vi.mock("@/lib/session", async (orig) => {
 });
 
 import { GET, POST } from "@/app/api/notas/boletim-avulso/route";
-import { MODELO_PADRAO, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, notaDoTrimestreAvulso, type BoletimAvulso } from "@/lib/boletim-modelo";
+import { MODELO_PADRAO, avisosDoBoletimAvulso, avulsoParaEditavel, calcularLinhas, errosDoBoletimAvulso, notaDoTrimestreAvulso, type BoletimAvulso } from "@/lib/boletim-modelo";
 
 const post = (corpo: unknown) =>
   POST(new NextRequest("http://t/api/notas/boletim-avulso", { method: "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" } }));
@@ -166,9 +166,23 @@ describe("boletim avulso (aluno sem cadastro)", () => {
     expect(e[0]).toBe("Informe o nome do aluno.");
     expect(e).toContain("Há disciplina sem nome.");
     expect(e.some((x) => x.includes("faltas"))).toBe(true);
-    expect(e).toContain("Matemática, 2º trimestre: preencha trabalho, teste e prova (ou deixe os três em branco).");
+    // trimestre incompleto não bloqueia: vira aviso e a nota sai em branco
+    expect(e.some((x) => x.includes("2º trimestre"))).toBe(false);
+    expect(avisosDoBoletimAvulso(b)).toEqual(["Matemática, 2º trimestre: falta lançar prova (a nota sai em branco)."]);
+    expect(avulsoParaEditavel(b).linhas[0].trimestres[1].nota).toBe("");
     const teste8 = boletim("Fulano");
     teste8.linhas[0].trimestres[0].teste = "8"; // teste vale até 7
     expect(errosDoBoletimAvulso(teste8)[0]).toContain('teste "8" inválido');
+  });
+});
+
+describe("PDF com 3º trimestre ainda em lançamento", () => {
+  it("gera o PDF mesmo com trimestre incompleto", async () => {
+    const b = boletim("Fulano");
+    b.linhas[0].trimestres[2] = t("2", "", "", ""); // só trabalho lançado
+    expect(errosDoBoletimAvulso(b)).toEqual([]);
+    expect(avisosDoBoletimAvulso(b)).toEqual(["Matemática, 3º trimestre: falta lançar teste e prova (a nota sai em branco)."]);
+    const r = await post({ modelo: MODELO_PADRAO, ano: 2026, boletins: [b, boletim("Beltrano")] });
+    expect(r.status).toBe(200);
   });
 });
