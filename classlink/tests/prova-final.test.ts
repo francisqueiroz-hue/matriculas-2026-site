@@ -46,7 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   atual.pode = true;
-  prismaMock.student.findFirst.mockResolvedValue({ id: "al1" });
+  prismaMock.student.findFirst.mockResolvedValue({ id: "al1", class: { name: "3º Ano A" } });
   prismaMock.disciplina.findMany.mockResolvedValue(DISC);
   prismaMock.nota.findMany.mockResolvedValue(NOTAS);
   prismaMock.resultadoProvaFinal.findMany.mockResolvedValue([]);
@@ -109,6 +109,14 @@ describe("lançar aprovado depois da prova final", () => {
     const r = await put({ disciplinaId: "d1", aprovado: false });
     expect(r.status).toBe(200);
     expect(prismaMock.resultadoProvaFinal.deleteMany).toHaveBeenCalledWith({ where: { studentId: "al1", disciplinaId: "d1" } });
+  });
+
+  it("aluno da Educação Infantil não tem notas (400) e nada é gravado", async () => {
+    prismaMock.student.findFirst.mockResolvedValue({ id: "al1", class: { name: "Berçário" } });
+    const r = await put({ disciplinaId: "d1", aprovado: true });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toContain("Fundamental I");
+    expect(prismaMock.resultadoProvaFinal.upsert).not.toHaveBeenCalled();
   });
 
   it("quem não lança notas não lança o resultado; aluno de outra escola: 404", async () => {

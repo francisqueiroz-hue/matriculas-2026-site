@@ -6,6 +6,7 @@ import { handleApiError } from "@/lib/http";
 import { setNotaSchema } from "@/lib/validators";
 import { montarBoletim } from "@/lib/boletim";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/[studentId]">) {
   try {
@@ -18,6 +19,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/[
       select: { id: true, name: true, class: { select: { id: true, name: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    exigirAlunosDoFundamental([student]);
 
     await exigirPodeVerAluno(session, studentId, "ao boletim");
 
@@ -39,8 +41,12 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/notas/[s
     const disciplinaId = request.nextUrl.searchParams.get("disciplinaId");
     if (!disciplinaId) return NextResponse.json({ error: "disciplinaId obrigatório" }, { status: 400 });
 
-    const student = await prisma.student.findFirst({ where: { id: studentId, schoolId: session.schoolId, deletedAt: null } });
+    const student = await prisma.student.findFirst({
+      where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
+      select: { id: true, class: { select: { name: true } } },
+    });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    exigirAlunosDoFundamental([student]);
 
     const disciplina = await prisma.disciplina.findFirst({ where: { id: disciplinaId, schoolId: session.schoolId } });
     if (!disciplina) return NextResponse.json({ error: "Disciplina não encontrada" }, { status: 404 });

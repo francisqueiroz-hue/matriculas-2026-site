@@ -7,6 +7,7 @@ import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { montarBoletim } from "@/lib/boletim";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 
 const corpoSchema = z.object({ disciplinaId: z.string().min(1).max(50), aprovado: z.boolean() });
 
@@ -22,8 +23,12 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/notas/[s
     const { studentId } = await ctx.params;
     const { disciplinaId, aprovado } = corpoSchema.parse(await request.json());
 
-    const student = await prisma.student.findFirst({ where: { id: studentId, schoolId: session.schoolId, deletedAt: null }, select: { id: true } });
+    const student = await prisma.student.findFirst({
+      where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
+      select: { id: true, class: { select: { name: true } } },
+    });
     if (!student) throw new ErroDeUsuario("Aluno não encontrado.", 404);
+    exigirAlunosDoFundamental([student]);
 
     if (!aprovado) {
       await prisma.resultadoProvaFinal.deleteMany({ where: { studentId, disciplinaId } });

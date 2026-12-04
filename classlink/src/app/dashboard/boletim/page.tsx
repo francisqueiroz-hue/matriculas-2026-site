@@ -1,7 +1,9 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import Link from "next/link";
 import { apiJson } from "@/lib/api-client";
+import { turmaDoFundamentalI } from "@/lib/relatorio-infantil";
 
 interface StudentOption {
   id: string;
@@ -43,13 +45,17 @@ const SITUACAO_LABEL: Record<BoletimLinha["situacao"], string> = {
 
 export default function BoletimPage() {
   const [students, setStudents] = useState<StudentOption[]>([]);
+  const [temInfantil, setTemInfantil] = useState(false);
   const [studentId, setStudentId] = useState("");
   const [boletim, setBoletim] = useState<BoletimLinha[] | null>(null);
 
   useEffect(() => {
     apiJson<{ students: StudentOption[] }>("/api/account/meus-alunos").then((data) => {
-      setStudents(data.students);
-      if (data.students.length === 1) setStudentId(data.students[0].id);
+      // Boletim só no Fundamental I; os filhos da Educação Infantil têm o Relatório individual.
+      const doFundamental = data.students.filter((s) => turmaDoFundamentalI(s.class?.name));
+      setTemInfantil(doFundamental.length < data.students.length);
+      setStudents(doFundamental);
+      if (doFundamental.length === 1) setStudentId(doFundamental[0].id);
     });
   }, []);
 
@@ -83,7 +89,16 @@ export default function BoletimPage() {
 
       <p className="text-xs text-slate-500">Precisa do boletim impresso? Peça à coordenação ou à direção da escola.</p>
 
-      {students.length === 0 && <p className="text-sm text-slate-500">Nenhum aluno vinculado à sua conta.</p>}
+      {temInfantil && (
+        <p className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-100">
+          Na Educação Infantil não há notas: o acompanhamento é pelo{" "}
+          <Link href="/dashboard/relatorio" className="font-medium underline">
+            Relatório individual
+          </Link>
+          .
+        </p>
+      )}
+      {students.length === 0 && !temInfantil && <p className="text-sm text-slate-500">Nenhum aluno vinculado à sua conta.</p>}
       {studentId && boletim === null && <p className="text-sm text-slate-500">Carregando boletim...</p>}
 
       {studentId && boletim && (

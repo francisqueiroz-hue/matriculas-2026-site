@@ -7,6 +7,7 @@ import { podeExportarBoletim, podeLancarNotas } from "@/lib/equipe";
 import Link from "next/link";
 import { BaixarBoletimPdf } from "@/components/BaixarBoletimPdf";
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
+import { turmaDoFundamentalI } from "@/lib/relatorio-infantil";
 
 interface ClassOption {
   id: string;
@@ -67,7 +68,8 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    apiJson<{ classes: ClassOption[] }>("/api/admin/classes").then((data) => setClasses(data.classes));
+    // Notas só no Fundamental I: as turmas da Educação Infantil usam o Relatório individual.
+    apiJson<{ classes: ClassOption[] }>("/api/admin/classes").then((data) => setClasses(data.classes.filter((c) => turmaDoFundamentalI(c.name))));
   }, []);
 
   useEffect(() => {
@@ -153,6 +155,21 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
           Somente leitura. Quem lança as notas é a direção ou a coordenação.
         </p>
       )}
+      <p className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-100">
+        Notas e boletim são só do Fundamental I. As turmas da Educação Infantil (berçário, maternal e pré) não aparecem aqui
+        {podeExportar ? (
+          <>
+            {": "}
+            o acompanhamento delas é pelo{" "}
+            <Link href="/dashboard/relatorio" className="font-medium underline">
+              Relatório individual
+            </Link>
+            .
+          </>
+        ) : (
+          "."
+        )}
+      </p>
       <p className="text-sm text-slate-500">
         {REGRA_NOTA_TEXTO} Média final é a média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final. Depois do resultado, lance &quot;Aprovado&quot; na disciplina.
       </p>

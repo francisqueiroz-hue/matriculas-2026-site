@@ -45,8 +45,19 @@ const baseLinks: NavLink[] = [
   },
 ];
 
+const boletimLink: NavLink = { href: "/dashboard/boletim", label: "Boletim", icon: "M12 15a5 5 0 100-10 5 5 0 000 10z M9 14l-2 6 5-3 5 3-2-6" };
+
+/** Relatório individual da Educação Infantil: direção e coordenação lançam; a família lê e baixa o PDF. */
+function relatorioLink(grupo?: string): NavLink {
+  return {
+    ...(grupo && { grupo }),
+    href: "/dashboard/relatorio",
+    label: "Relatório individual",
+    icon: "M7 3h7l5 5v13H7z M14 3v5h5 M10 12h6 M10 16h6 M4 7v14h10",
+  };
+}
+
 const guardianLinks: NavLink[] = [
-  { href: "/dashboard/boletim", label: "Boletim", icon: "M12 15a5 5 0 100-10 5 5 0 000 10z M9 14l-2 6 5-3 5 3-2-6" },
   {
     href: "/dashboard/financeiro",
     label: "Financeiro",
@@ -147,6 +158,7 @@ const GRUPO_POR_HREF: Record<string, string> = {
   "/dashboard/contratos": "Meu(s) filho(s)",
   "/dashboard/saude": "Meu(s) filho(s)",
   "/dashboard/rotina": "Meu(s) filho(s)",
+  "/dashboard/relatorio": "Meu(s) filho(s)",
   "/dashboard/notas": "Pedagógico",
   "/dashboard/fichas": "Secretaria",
   "/dashboard/historico": "Secretaria",
@@ -211,21 +223,36 @@ export const ABAS_SO_DIRECAO = [
  * Financeiro, Contratos, Lembretes e Configurações só para a direção (o servidor também bloqueia).
  * Áreas desligadas pela direção em Configurações somem do menu (o servidor também bloqueia).
  */
-export function getNavLinks(user: Pick<SessionUser, "role" | "isCoordenacao" | "funcao" | "areasBloqueadas">): NavLink[] {
+export function getNavLinks(user: Pick<SessionUser, "role" | "isCoordenacao" | "funcao" | "areasBloqueadas" | "etapas">): NavLink[] {
   return linksDoPerfil(user).filter((l) => !telaBloqueada(l.href, user.areasBloqueadas));
 }
 
-function linksDoPerfil(user: Pick<SessionUser, "role" | "isCoordenacao" | "funcao">): NavLink[] {
+/**
+ * Notas e Boletim só para quem acompanha o Fundamental I; Relatório individual só para quem
+ * acompanha a Educação Infantil (Francis, 04/12/2026). A professora digita o rascunho; direção e
+ * coordenação corrigem e liberam; a família lê. A secretaria não vê; para auxiliares a área é
+ * fixa como bloqueada.
+ */
+function linksDoPerfil(user: Pick<SessionUser, "role" | "isCoordenacao" | "funcao" | "etapas">): NavLink[] {
+  const fundamental = user.etapas?.fundamental ?? true;
+  const infantil = user.etapas?.infantil ?? true;
+  const notas = fundamental ? [notasLink] : [];
   if (user.role === "ADMIN") {
     const direcao = ehDirecao({ role: user.role, funcao: user.funcao ?? null });
     const admin = direcao ? adminLinks : adminLinks.filter((l) => !ABAS_SO_DIRECAO.includes(l.href));
-    return [...baseLinks, notasLink, ...admin, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink];
+    const relatorio = direcao && infantil ? [relatorioLink("Pedagógico")] : [];
+    return [...baseLinks, ...notas, ...relatorio, ...admin, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink];
   }
-  if (user.role === "GUARDIAN") return [...baseLinks, ...guardianLinks, guiaLink];
-  if (user.role === "STAFF" && user.isCoordenacao) return [...baseLinks, notasLink, consultaAlunosLink, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink];
-  // Professores veem as notas (só leitura) das próprias turmas; para auxiliares a área é fixa
-  // como bloqueada e some pelo filtro de áreas.
-  if (user.role === "STAFF") return [...baseLinks, notasLink, fichasLink, guiaLink];
+  if (user.role === "GUARDIAN") {
+    return [...baseLinks, ...(fundamental ? [boletimLink] : []), ...guardianLinks, ...(infantil ? [relatorioLink()] : []), guiaLink];
+  }
+  if (user.role === "STAFF" && user.isCoordenacao) {
+    const relatorio = infantil ? [relatorioLink("Pedagógico")] : [];
+    return [...baseLinks, ...notas, ...relatorio, consultaAlunosLink, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink];
+  }
+  // Professores veem as notas (só leitura) das próprias turmas do Fundamental I; para auxiliares
+  // a área é fixa como bloqueada e some pelo filtro de áreas.
+  if (user.role === "STAFF") return [...baseLinks, ...notas, ...(infantil ? [relatorioLink("Pedagógico")] : []), fichasLink, guiaLink];
   return [...baseLinks, guiaLink];
 }
 

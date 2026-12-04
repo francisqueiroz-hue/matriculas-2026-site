@@ -17,6 +17,7 @@ describe("regras de visibilidade", () => {
     expect(areasBloqueadasPara("FAMILIAS", vazio)).toEqual(["FICHAS", "CONSULTA_ALUNOS"]);
     expect(areasBloqueadasPara("COORDENACAO", vazio)).toEqual(["FINANCEIRO", "CONTRATOS"]);
     // Matriz da escola (18/11/2026): professores veem notas e boletim (só leitura).
+    // Relatório individual (04/12/2026): a professora digita o rascunho; auxiliares não acessam.
     expect(areasBloqueadasPara("PROFESSORES", vazio)).toEqual(["FINANCEIRO", "CONTRATOS", "CONSULTA_ALUNOS", "ROTINA"]);
     // Auxiliares: sem agenda, frequência e notas.
     expect(areasBloqueadasPara("AUXILIARES", vazio)).toEqual([
@@ -27,6 +28,7 @@ describe("regras de visibilidade", () => {
       "CONTRATOS",
       "CONSULTA_ALUNOS",
       "ROTINA",
+      "RELATORIO",
     ]);
   });
 

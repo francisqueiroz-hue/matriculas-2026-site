@@ -4,6 +4,7 @@ import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 import { errosDoBoletim, pedidoPdfSchema } from "@/lib/boletim-modelo";
 import { alunosDaEscola, respostaPdf } from "@/lib/boletim-pdf-server";
 
@@ -24,6 +25,7 @@ export async function POST(request: NextRequest) {
       if (erros.length) throw new ErroDeUsuario(erros[0]);
     }
     const alunos = await alunosDaEscola(session.schoolId, boletins.map((b) => b.studentId));
+    exigirAlunosDoFundamental(alunos);
     const impressao = boletins.map((b, i) => ({ ...b, aluno: alunos[i].name }));
     const nomeBase = alunos.length === 1 ? alunos[0].name : `turma-${impressao[0].turma}`;
     return await respostaPdf(modelo, alunos[0].class.year, impressao, nomeBase);
