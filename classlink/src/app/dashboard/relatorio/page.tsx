@@ -40,7 +40,7 @@ interface RespostaRelatorios {
 
 const SITUACAO: Record<Situacao, { rotulo: string; classe: string }> = {
   SEM_RELATORIO: { rotulo: "Sem relatório", classe: "bg-slate-100 text-slate-600" },
-  RASCUNHO: { rotulo: "Lançado, não liberado", classe: "bg-amber-100 text-amber-800" },
+  RASCUNHO: { rotulo: "Rascunho, não liberado", classe: "bg-amber-100 text-amber-800" },
   LIBERADO: { rotulo: "Liberado à família", classe: "bg-emerald-100 text-emerald-800" },
 };
 
@@ -56,9 +56,9 @@ export default function RelatorioPage() {
 }
 
 /**
- * Relatório individual da Educação Infantil (modelo da escola). A direção e a coordenação lançam
- * o relatório que a professora escreveu, um aluno por vez, e liberam para a família. A família lê
- * e baixa o PDF só do próprio filho, depois de liberado.
+ * Relatório individual da Educação Infantil (modelo da escola). A professora digita o rascunho
+ * dos alunos da turma, um por vez; a direção e a coordenação corrigem, liberam para a família e
+ * baixam o PDF para imprimir. A família lê e baixa o PDF só do próprio filho, depois de liberado.
  */
 function RelatorioConteudo() {
   const user = useCurrentUser();
@@ -68,7 +68,9 @@ function RelatorioConteudo() {
   const alunoParam = params.get("aluno");
   const familia = user.role === "GUARDIAN";
   const perfil = perfilAcessoDe(user);
-  const escola = ehDirecao(perfil) || ehCoordenacao(perfil);
+  const gestao = ehDirecao(perfil) || ehCoordenacao(perfil);
+  const professora = user.role === "STAFF" && !user.isCoordenacao && user.funcao !== "AUXILIAR";
+  const escola = gestao || professora;
   const [ano, setAno] = useState(() => anoAtualNaEscola());
   const [semestre, setSemestre] = useState<Semestre>(() => semestreAtualNaEscola());
   const [alunos, setAlunos] = useState<AlunoLista[] | null>(null);
@@ -92,7 +94,7 @@ function RelatorioConteudo() {
   if (!familia && !escola) {
     return (
       <p className="text-sm text-slate-500">
-        O relatório individual é lançado pela direção e pela coordenação e lido só pela família do aluno.
+        O relatório individual é escrito pela professora da turma, lançado pela direção e pela coordenação e lido só pela família do aluno.
       </p>
     );
   }
@@ -107,7 +109,9 @@ function RelatorioConteudo() {
         <p className="mt-1 text-sm text-slate-500">
           {familia
             ? "O relatório do desenvolvimento do seu filho na Educação Infantil, por semestre. Só a família do aluno tem acesso."
-            : "Educação Infantil. Lance o relatório que a professora escreveu, um aluno por vez, e libere para a família quando estiver revisado. Só a família do aluno lê e baixa o PDF."}
+            : gestao
+              ? "Educação Infantil. Revise o rascunho da professora, um aluno por vez, e libere para a família quando estiver pronto. A família só vê depois de liberado."
+              : "Educação Infantil. Digite o rascunho do relatório de cada aluno da sua turma, um por vez. A direção ou a coordenação revisa e libera para a família."}
         </p>
       </div>
 
@@ -153,7 +157,7 @@ function RelatorioConteudo() {
         </div>
       )}
 
-      {escola && alunos && alunos.length === 0 && <p className="text-sm text-slate-500">Nenhum aluno da Educação Infantil cadastrado.</p>}
+      {escola && alunos && alunos.length === 0 && <p className="text-sm text-slate-500">{professora ? "Nenhum aluno da Educação Infantil nas suas turmas." : "Nenhum aluno da Educação Infantil cadastrado."}</p>}
 
       {escola && turmaAtual && (
         <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
@@ -204,6 +208,7 @@ function RelatorioConteudo() {
           ano={ano}
           semestre={semestre}
           professora={(alunoSelecionado?.professoras ?? []).join(" e ")}
+          gestao={gestao}
           onMudou={carregarLista}
         />
       )}
@@ -255,12 +260,14 @@ function EditorRelatorio({
   ano,
   semestre,
   professora,
+  gestao,
   onMudou,
 }: {
   alunoId: string;
   ano: number;
   semestre: Semestre;
   professora: string;
+  gestao: boolean;
   onMudou: () => void;
 }) {
   const [dados, setDados] = useState<RespostaRelatorios | null>(null);
@@ -303,6 +310,8 @@ function EditorRelatorio({
   const salvo = dados.relatorios.find((r) => r.ano === ano && r.semestre === semestre) ?? null;
   const liberado = Boolean(salvo?.liberadoEm);
   const faltas = pendenciasParaLiberar(conteudo);
+  // Liberado: só a direção e a coordenação corrigem.
+  const somenteLeitura = liberado && !gestao;
 
   const mudar = (parcial: Partial<ConteudoRelatorio>) => {
     setConteudo({ ...conteudo, ...parcial });
@@ -334,7 +343,13 @@ function EditorRelatorio({
   async function salvar() {
     const r = await enviar("PUT", { ano, semestre, conteudo });
     if (!r) return;
-    setAviso(liberado ? "Correção salva. A família já vê a versão nova." : "Relatório salvo. Ainda não está visível para a família.");
+    setAviso(
+      liberado
+        ? "Correção salva. A família já vê a versão nova."
+        : gestao
+          ? "Relatório salvo. Ainda não está visível para a família."
+          : "Rascunho salvo. A direção ou a coordenação revisa e libera para a família.",
+    );
     carregar();
     onMudou();
   }
@@ -374,7 +389,7 @@ function EditorRelatorio({
     <label className="block text-sm">
       <span className="font-medium">{rotulo}</span>
       {dica && <span className="ml-1 text-xs text-slate-500">{dica}</span>}
-      <textarea value={valor} onChange={(e) => onChange(e.target.value)} maxLength={max} rows={linhas} className={CAMPO_TEXTO} />
+      <textarea value={valor} onChange={(e) => onChange(e.target.value)} maxLength={max} rows={linhas} readOnly={somenteLeitura} className={`${CAMPO_TEXTO} read-only:bg-slate-50`} />
       <span className="block text-right text-[11px] text-slate-400">
         {valor.length}/{max}
       </span>
@@ -393,6 +408,9 @@ function EditorRelatorio({
         </span>
       </div>
       <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100">
+        {somenteLeitura && (
+          <strong className="mb-1 block">Liberado para a família: correções agora só pela direção ou pela coordenação.</strong>
+        )}
         Lançamento individual: este relatório é só de {dados.aluno.name}. Não há lançamento em grupo, e um texto igual ao de outro
         aluno no mesmo semestre é recusado.
         {salvo && (
@@ -421,7 +439,7 @@ function EditorRelatorio({
           <div className="mt-1 flex gap-4">
             {(["ALUNA", "ALUNO"] as const).map((t) => (
               <label key={t} className="flex items-center gap-1">
-                <input type="radio" name="tratamento" checked={conteudo.tratamento === t} onChange={() => mudar({ tratamento: t })} />
+                <input type="radio" name="tratamento" checked={conteudo.tratamento === t} disabled={somenteLeitura} onChange={() => mudar({ tratamento: t })} />
                 Relatório individual {t === "ALUNA" ? "da aluna" : "do aluno"}
               </label>
             ))}
@@ -439,6 +457,7 @@ function EditorRelatorio({
             <span className="font-medium">{rotulo}</span>
             <input
               value={conteudo[campo]}
+              readOnly={somenteLeitura}
               onChange={(e) => mudar({ [campo]: e.target.value })}
               maxLength={campo === "turno" ? 40 : LIMITES_RELATORIO.cabecalho}
               list={campo === "turno" ? "turnos" : undefined}
@@ -464,20 +483,22 @@ function EditorRelatorio({
       {area("Considerações finais", conteudo.consideracoes, (v) => mudar({ consideracoes: v }), LIMITES_RELATORIO.consideracoes, 10, "(um parágrafo por linha)")}
       {area("Assinatura", conteudo.assinatura, (v) => mudar({ assinatura: v }), LIMITES_RELATORIO.assinatura, 2, '(ex.: "Com carinho," e o nome da professora)')}
 
-      {faltas.length > 0 && (
+      {faltas.length > 0 && !somenteLeitura && (
         <p className="text-xs text-amber-700 dark:text-amber-300">Para liberar à família, falta preencher: {faltas.join("; ")}.</p>
       )}
 
       <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-slate-200 bg-white/95 py-3 dark:border-slate-700 dark:bg-slate-900/95">
-        <button
-          type="button"
-          onClick={salvar}
-          disabled={ocupado || !alterado}
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-        >
-          {ocupado ? "Salvando..." : liberado ? "Salvar correção" : "Salvar"}
-        </button>
-        {salvo && !liberado && (
+        {!somenteLeitura && (
+          <button
+            type="button"
+            onClick={salvar}
+            disabled={ocupado || !alterado}
+            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {ocupado ? "Salvando..." : liberado ? "Salvar correção" : gestao ? "Salvar" : "Salvar rascunho"}
+          </button>
+        )}
+        {gestao && salvo && !liberado && (
           <button
             type="button"
             onClick={liberar}
@@ -487,15 +508,22 @@ function EditorRelatorio({
             Liberar para a família
           </button>
         )}
-        {liberado && (
+        {gestao && liberado && (
           <button type="button" onClick={recolher} disabled={ocupado} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-50">
             Recolher
           </button>
         )}
-        {salvo && !liberado && (
+        {gestao && salvo && !liberado && (
           <button type="button" onClick={apagar} disabled={ocupado} className="rounded-md px-3 py-2 text-sm text-red-600 hover:underline disabled:opacity-50">
             Apagar
           </button>
+        )}
+        {gestao && salvo && !alterado && (
+          <BaixarBoletimPdf
+            url={`/api/alunos/${alunoId}/relatorio/pdf?ano=${ano}&semestre=${semestre}`}
+            nomeArquivo={nomeArquivoRelatorio(dados.aluno.name, ano, semestre)}
+            rotulo="PDF para imprimir"
+          />
         )}
         <button type="button" onClick={() => setVerComoFamilia((v) => !v)} className="ml-auto rounded-md px-3 py-2 text-sm text-indigo-700 hover:underline dark:text-indigo-300">
           {verComoFamilia ? "Fechar prévia" : "Ver como a família vai ver"}

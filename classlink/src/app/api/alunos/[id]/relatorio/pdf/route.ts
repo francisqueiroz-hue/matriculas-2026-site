@@ -8,21 +8,22 @@ import { gerarRelatorioPdf } from "@/lib/relatorio-pdf";
 import { conteudoDoBanco, nomeArquivoRelatorio, type Semestre } from "@/lib/relatorio-infantil";
 
 /**
- * PDF do relatório individual para a família baixar (LGPD, pedido do Francis em 04/12/2026): só
- * a família do próprio aluno, só relatório liberado, gerado na hora e sem cache. Não existe link
- * público nem cópia guardada; a equipe confere o texto na tela do app.
+ * PDF do relatório individual (Francis, 04/12/2026): a família do próprio aluno baixa o relatório
+ * liberado; a direção e a coordenação baixam para imprimir (também o ainda não liberado, para
+ * conferir). Professora, secretaria e auxiliares não baixam (LGPD). Gerado na hora, sem cache,
+ * sem link público nem cópia guardada.
  * ?ano=&semestre=
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio/pdf">) {
   try {
     const { id } = await ctx.params;
     const { papel, aluno } = await acessoRelatorio(id);
-    if (papel !== "FAMILIA") throw new AuthError("O PDF do relatório é baixado só pela família do aluno.", 403);
+    if (papel === "PROFESSORA") throw new AuthError("O PDF do relatório é baixado pela família, pela direção e pela coordenação.", 403);
     const ano = Number(request.nextUrl.searchParams.get("ano"));
     const semestre = Number(request.nextUrl.searchParams.get("semestre"));
     if (!Number.isInteger(ano) || (semestre !== 1 && semestre !== 2)) throw new ErroDeUsuario("Informe o ano e o semestre.");
     const linha = await prisma.relatorioInfantil.findFirst({
-      where: { studentId: id, ano, semestre, liberadoEm: { not: null } },
+      where: { studentId: id, ano, semestre, ...(papel === "FAMILIA" ? { liberadoEm: { not: null } } : {}) },
       select: { conteudo: true },
     });
     if (!linha) throw new ErroDeUsuario("Relatório não encontrado.", 404);

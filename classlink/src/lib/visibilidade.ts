@@ -177,12 +177,12 @@ export const DEFINICOES_AREAS: DefinicaoArea[] = [
     id: "RELATORIO",
     nome: "Relatório individual",
     descricao:
-      "Só Educação Infantil. A direção e a coordenação lançam o relatório de cada aluno (a professora escreve fora do app); a família lê e baixa o PDF do próprio filho depois de liberado.",
+      "Só Educação Infantil. A professora digita o rascunho dos alunos da turma; a direção e a coordenação corrigem, liberam e imprimem; a família lê e baixa o PDF do próprio filho depois de liberado.",
     telas: ["/dashboard/relatorio"],
     celulas: {
       COORDENACAO: sensivel(),
-      PROFESSORES: fixo("Só direção, coordenação e a família"),
-      AUXILIARES: fixo("Só direção, coordenação e a família"),
+      PROFESSORES: sensivel(),
+      AUXILIARES: fixo(SEM_AUXILIARES),
       FAMILIAS: sensivel(),
     },
   },

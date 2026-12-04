@@ -229,8 +229,9 @@ export function getNavLinks(user: Pick<SessionUser, "role" | "isCoordenacao" | "
 
 /**
  * Notas e Boletim só para quem acompanha o Fundamental I; Relatório individual só para quem
- * acompanha a Educação Infantil (Francis, 04/12/2026). O relatório é lançado só pela direção e
- * pela coordenação e lido só pela família (secretaria e professores não veem).
+ * acompanha a Educação Infantil (Francis, 04/12/2026). A professora digita o rascunho; direção e
+ * coordenação corrigem e liberam; a família lê. A secretaria não vê; para auxiliares a área é
+ * fixa como bloqueada.
  */
 function linksDoPerfil(user: Pick<SessionUser, "role" | "isCoordenacao" | "funcao" | "etapas">): NavLink[] {
   const fundamental = user.etapas?.fundamental ?? true;
@@ -251,7 +252,7 @@ function linksDoPerfil(user: Pick<SessionUser, "role" | "isCoordenacao" | "funca
   }
   // Professores veem as notas (só leitura) das próprias turmas do Fundamental I; para auxiliares
   // a área é fixa como bloqueada e some pelo filtro de áreas.
-  if (user.role === "STAFF") return [...baseLinks, ...notas, fichasLink, guiaLink];
+  if (user.role === "STAFF") return [...baseLinks, ...notas, ...(infantil ? [relatorioLink("Pedagógico")] : []), fichasLink, guiaLink];
   return [...baseLinks, guiaLink];
 }
 

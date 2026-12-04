@@ -6,6 +6,7 @@ const prismaMock = vi.hoisted(() => ({
   student: { findFirst: vi.fn(), findMany: vi.fn() },
   visibilidadeArea: { findUnique: vi.fn() },
   user: { findUnique: vi.fn() },
+  classTeacher: { findFirst: vi.fn() },
   relatorioInfantil: {
     findMany: vi.fn(),
     findFirst: vi.fn(),
@@ -93,6 +94,7 @@ beforeEach(() => {
   prismaMock.user.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => PERFIS[where.id] ?? null);
   prismaMock.visibilidadeArea.findUnique.mockResolvedValue(null);
   prismaMock.guardianStudent.findFirst.mockResolvedValue({ id: "v1" });
+  prismaMock.classTeacher.findFirst.mockResolvedValue({ id: "ct1" });
   prismaMock.guardianStudent.findMany.mockResolvedValue([{ guardianId: "g1" }]);
   prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", classId: "t1", class: { name: "Pré I" } });
   prismaMock.relatorioInfantil.findMany.mockResolvedValue([]);
@@ -116,17 +118,44 @@ describe("etapas", () => {
 });
 
 describe("quem acessa o relatório (LGPD)", () => {
-  it("direção e coordenação lançam; secretaria e professora: 403, sem ler nada", async () => {
+  it("direção e coordenação lançam; secretaria: 403, sem ler nada", async () => {
     expect((await GET(req(), ctx)).status).toBe(200);
     sessaoMock.atual = COORDENACAO;
     expect((await GET(req(), ctx)).status).toBe(200);
-    for (const s of [SECRETARIA, PROFESSORA]) {
-      sessaoMock.atual = s;
-      expect((await GET(req(), ctx)).status).toBe(403);
-      expect((await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx)).status).toBe(403);
-      expect((await entrada(new NextRequest("http://t/api/relatorio"))).status).toBe(403);
-    }
+    sessaoMock.atual = SECRETARIA;
+    expect((await GET(req(), ctx)).status).toBe(403);
+    expect((await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx)).status).toBe(403);
+    expect((await entrada(new NextRequest("http://t/api/relatorio"))).status).toBe(403);
     expect(prismaMock.relatorioInfantil.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("professora digita o rascunho só dos alunos da própria turma", async () => {
+    sessaoMock.atual = PROFESSORA;
+    expect((await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx)).status).toBe(200);
+    expect(prismaMock.classTeacher.findFirst.mock.calls[0][0].where).toEqual({ classId: "t1", teacherId: "p1" });
+    prismaMock.classTeacher.findFirst.mockResolvedValue(null);
+    expect((await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx)).status).toBe(403);
+    expect((await GET(req(), ctx)).status).toBe(403);
+    expect(prismaMock.relatorioInfantil.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("professora não libera, não recolhe, não apaga e não corrige o que já foi liberado", async () => {
+    sessaoMock.atual = PROFESSORA;
+    expect((await PATCH(req("PATCH", { ano: ANO, semestre: 2, acao: "LIBERAR" }), ctx)).status).toBe(403);
+    expect((await PATCH(req("PATCH", { ano: ANO, semestre: 2, acao: "RECOLHER" }), ctx)).status).toBe(403);
+    expect((await DELETE(req("DELETE", undefined, `?ano=${ANO}&semestre=2`), ctx)).status).toBe(403);
+    prismaMock.relatorioInfantil.findUnique.mockResolvedValue({ liberadoEm: new Date() });
+    const r = await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx);
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toContain("direção ou pela coordenação");
+    expect(prismaMock.relatorioInfantil.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.relatorioInfantil.update).not.toHaveBeenCalled();
+  });
+
+  it("auxiliar não acessa", async () => {
+    sessaoMock.atual = { sub: "x1", role: "STAFF", schoolId: "s1", name: "Aux" };
+    prismaMock.user.findUnique.mockResolvedValue({ role: "STAFF", funcao: "AUXILIAR", isCoordenacao: false });
+    expect((await GET(req(), ctx)).status).toBe(403);
   });
 
   it("família vê só os liberados do próprio filho; outro aluno: 404", async () => {
@@ -246,8 +275,8 @@ describe("liberar para a família", () => {
   });
 });
 
-describe("PDF só para a família", () => {
-  it("família baixa o liberado; direção e coordenação não baixam", async () => {
+describe("PDF: família, direção e coordenação", () => {
+  it("família baixa só o liberado; direção e coordenação baixam para imprimir; professora e secretaria não", async () => {
     sessaoMock.atual = MAE;
     prismaMock.relatorioInfantil.findFirst.mockResolvedValue({ conteudo: completo() });
     const r = await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx);
@@ -256,7 +285,13 @@ describe("PDF só para a família", () => {
     expect(r.headers.get("Cache-Control")).toBe("private, no-store");
     expect(prismaMock.relatorioInfantil.findFirst.mock.calls[0][0].where).toMatchObject({ liberadoEm: { not: null } });
 
-    for (const s of [DIRECAO, COORDENACAO, SECRETARIA, PROFESSORA]) {
+    for (const s of [DIRECAO, COORDENACAO]) {
+      sessaoMock.atual = s;
+      prismaMock.relatorioInfantil.findFirst.mockClear();
+      expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx)).status).toBe(200);
+      expect(prismaMock.relatorioInfantil.findFirst.mock.calls[0][0].where).not.toHaveProperty("liberadoEm");
+    }
+    for (const s of [SECRETARIA, PROFESSORA]) {
       sessaoMock.atual = s;
       expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx)).status).toBe(403);
     }
@@ -282,10 +317,14 @@ describe("menu", () => {
     );
   });
 
-  it("relatório não aparece para secretaria nem professores", () => {
+  it("relatório: professora da Educação Infantil vê; secretaria e auxiliares não", () => {
     const ambas = { fundamental: true, infantil: true };
     expect(hrefs({ role: "ADMIN", isCoordenacao: false, funcao: "DIRECAO", etapas: ambas })).toContain("/dashboard/relatorio");
     expect(hrefs({ role: "ADMIN", isCoordenacao: false, funcao: "SECRETARIA", etapas: ambas })).not.toContain("/dashboard/relatorio");
-    expect(hrefs({ role: "STAFF", isCoordenacao: false, funcao: "PROFESSOR", etapas: ambas })).not.toContain("/dashboard/relatorio");
+    expect(hrefs({ role: "STAFF", isCoordenacao: false, funcao: "PROFESSOR", etapas: { fundamental: false, infantil: true } })).toContain("/dashboard/relatorio");
+    expect(hrefs({ role: "STAFF", isCoordenacao: false, funcao: "PROFESSOR", etapas: { fundamental: true, infantil: false } })).not.toContain("/dashboard/relatorio");
+    expect(
+      hrefs({ role: "STAFF", isCoordenacao: false, funcao: "AUXILIAR", etapas: ambas, areasBloqueadas: ["RELATORIO", "NOTAS"] }),
+    ).not.toContain("/dashboard/relatorio");
   });
 });

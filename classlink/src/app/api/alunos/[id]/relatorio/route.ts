@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { notifyUsers } from "@/lib/push";
-import { acessoRelatorio, exigirEscola, responsaveisDoAluno } from "@/lib/relatorio-acesso";
+import { acessoRelatorio, exigirEscola, exigirEscreve, responsaveisDoAluno } from "@/lib/relatorio-acesso";
 import {
   ROTULO_SEMESTRE,
   acaoRelatorioSchema,
@@ -44,8 +44,8 @@ async function lerCorpo<T>(request: NextRequest, schema: { safeParse: (v: unknow
 }
 
 /**
- * Relatórios do aluno, do mais recente para o mais antigo. Direção e coordenação veem todos
- * (inclusive os ainda não liberados); a família vê só os liberados do próprio filho.
+ * Relatórios do aluno, do mais recente para o mais antigo. Direção, coordenação e a professora da
+ * turma veem todos (inclusive os ainda não liberados); a família vê só os liberados do próprio filho.
  */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio">) {
   try {
@@ -66,7 +66,8 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/alunos/
 }
 
 /**
- * Lança ou corrige o relatório de UM aluno em um semestre (só direção e coordenação). Não existe
+ * Lança ou corrige o relatório de UM aluno em um semestre. A professora da turma digita o
+ * rascunho (só enquanto não foi liberado); direção e coordenação corrigem a qualquer tempo. Não existe
  * lançamento em grupo: a rota recebe um aluno pelo caminho, o corpo não aceita lista de alunos, e
  * texto igual ao de outro aluno no mesmo semestre é recusado (409).
  */
@@ -74,7 +75,7 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/alunos/[
   try {
     const { id } = await ctx.params;
     const { session, papel, aluno } = await acessoRelatorio(id);
-    exigirEscola(papel);
+    exigirEscreve(papel);
     const { ano, semestre, conteudo } = await lerCorpo(request, salvarRelatorioSchema);
     if (!anoPermitido(ano)) throw new ErroDeUsuario("Ano letivo inválido: lance o relatório do ano atual ou do anterior.");
     if (!relatorioTemTexto(conteudo)) throw new ErroDeUsuario("Escreva ao menos um campo de experiência ou as considerações finais antes de salvar.");
@@ -101,6 +102,9 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/alunos/[
       where: { studentId_ano_semestre: { studentId: id, ano, semestre } },
       select: { liberadoEm: true },
     });
+    if (existente?.liberadoEm && papel !== "ESCOLA") {
+      throw new ErroDeUsuario("Este relatório já foi liberado para a família. Correções agora só pela direção ou pela coordenação.", 403);
+    }
     const faltas = existente?.liberadoEm ? pendenciasParaLiberar(conteudo) : [];
     if (faltas.length) throw new ErroDeUsuario(`Este relatório já está liberado para a família. Preencha: ${faltas.join("; ")}.`);
 

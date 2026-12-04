@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { requireSession } from "@/lib/session";
 import { exigirArea } from "@/lib/visibilidade-server";
-import { exigirLancaRelatorio } from "@/lib/relatorio-acesso";
+import { papelEquipeRelatorio } from "@/lib/relatorio-acesso";
 import { anoAtualNaEscola, semestreAtualNaEscola, turmaDaEducacaoInfantil } from "@/lib/relatorio-infantil";
 
 const SEM_CACHE = { "Cache-Control": "private, no-store" };
@@ -12,7 +12,8 @@ const SEM_CACHE = { "Cache-Control": "private, no-store" };
  * Entrada da tela "Relatório individual":
  * - família: os filhos vinculados da Educação Infantil (os do Fundamental I usam o Boletim);
  * - direção e coordenação: os alunos ativos da Educação Infantil, com a turma, as professoras da
- *   turma (para preencher o cabeçalho) e a situação do relatório no semestre (?ano=&semestre=).
+ *   turma (para preencher o cabeçalho) e a situação do relatório no semestre (?ano=&semestre=);
+ * - professora: o mesmo, só dos alunos das turmas em que leciona.
  * Nenhum texto de relatório sai daqui.
  */
 export async function GET(request: NextRequest) {
@@ -31,14 +32,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ papel: "FAMILIA", alunos }, { headers: SEM_CACHE });
     }
 
-    await exigirLancaRelatorio(session);
+    const papel = await papelEquipeRelatorio(session);
     const anoPedido = Number(request.nextUrl.searchParams.get("ano"));
     const semestrePedido = Number(request.nextUrl.searchParams.get("semestre"));
     const ano = Number.isInteger(anoPedido) && anoPedido > 2000 ? anoPedido : anoAtualNaEscola();
     const semestre = semestrePedido === 1 || semestrePedido === 2 ? semestrePedido : semestreAtualNaEscola();
 
     const todos = await prisma.student.findMany({
-      where: { schoolId: session.schoolId, deletedAt: null },
+      where: {
+        schoolId: session.schoolId,
+        deletedAt: null,
+        ...(papel === "PROFESSORA" ? { class: { teachers: { some: { teacherId: session.sub } } } } : {}),
+      },
       select: {
         id: true,
         name: true,
@@ -59,7 +64,7 @@ export async function GET(request: NextRequest) {
           situacao: !r ? "SEM_RELATORIO" : r.liberadoEm ? "LIBERADO" : "RASCUNHO",
         };
       });
-    return NextResponse.json({ papel: "ESCOLA", ano, semestre, alunos }, { headers: SEM_CACHE });
+    return NextResponse.json({ papel, ano, semestre, alunos }, { headers: SEM_CACHE });
   } catch (error) {
     return handleApiError(error);
   }
