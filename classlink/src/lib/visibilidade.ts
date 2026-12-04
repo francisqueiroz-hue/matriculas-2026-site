@@ -37,6 +37,7 @@ export const AREAS_VISIBILIDADE = [
   "FICHAS",
   "CONSULTA_ALUNOS",
   "ROTINA",
+  "RELATORIO",
 ] as const;
 export type AreaVisibilidade = (typeof AREAS_VISIBILIDADE)[number];
 
@@ -118,7 +119,7 @@ export const DEFINICOES_AREAS: DefinicaoArea[] = [
     id: "NOTAS",
     nome: "Notas e boletim",
     descricao:
-      "Direção e coordenação lançam as notas; professores veem (sem editar) as notas das próprias turmas; a família vê o boletim do filho.",
+      "Só Fundamental I. Direção e coordenação lançam as notas; professores veem (sem editar) as notas das próprias turmas; a família vê o boletim do filho.",
     telas: ["/dashboard/notas", "/dashboard/boletim", "/dashboard/historico"],
     celulas: {
       COORDENACAO: sensivel(),
@@ -169,6 +170,19 @@ export const DEFINICOES_AREAS: DefinicaoArea[] = [
       COORDENACAO: sensivel(),
       PROFESSORES: fixo("Só direção, secretaria e coordenação"),
       AUXILIARES: fixo("Só direção, secretaria e coordenação"),
+      FAMILIAS: sensivel(),
+    },
+  },
+  {
+    id: "RELATORIO",
+    nome: "Relatório individual",
+    descricao:
+      "Só Educação Infantil. A direção e a coordenação lançam o relatório de cada aluno (a professora escreve fora do app); a família lê e baixa o PDF do próprio filho depois de liberado.",
+    telas: ["/dashboard/relatorio"],
+    celulas: {
+      COORDENACAO: sensivel(),
+      PROFESSORES: fixo("Só direção, coordenação e a família"),
+      AUXILIARES: fixo("Só direção, coordenação e a família"),
       FAMILIAS: sensivel(),
     },
   },

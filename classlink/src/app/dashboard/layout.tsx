@@ -13,6 +13,7 @@ import { ContratosPendentesBanner } from "@/components/ContratosPendentesBanner"
 import { AvisosMensagensProvider, ConviteAtivarAvisos } from "@/components/AvisosMensagens";
 import { GuardaVisibilidade } from "@/components/GuardaVisibilidade";
 import { areasBloqueadasDoUsuario } from "@/lib/visibilidade-server";
+import { etapasDoUsuario } from "@/lib/etapas-usuario";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -35,6 +36,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!user) redirect("/login");
   // O que a direção desligou para este perfil (tela Configurações): some do menu e da tela.
   const areasBloqueadas = await areasBloqueadasDoUsuario(user);
+  // Notas/Boletim só no Fundamental I; Relatório individual só na Educação Infantil.
+  const etapas = await etapasDoUsuario(user);
 
   return (
     <UserProvider
@@ -49,6 +52,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         areasBloqueadas,
         funcao: user.funcao,
         senhaProvisoria: user.senhaProvisoria,
+        etapas,
       }}
     >
       <AvisosMensagensProvider>

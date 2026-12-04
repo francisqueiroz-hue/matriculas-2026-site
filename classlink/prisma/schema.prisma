@@ -159,6 +159,7 @@ model School {
   avisosTurmas          AvisoTurmasEnvio[]
   fichasSaude           FichaSaude[]
   rotinasDiarias        RotinaDiaria[]
+  relatoriosInfantis    RelatorioInfantil[]
   pessoasAutorizadas    PessoaAutorizada[]
   mensagensEquipe       MensagemEquipe[]
 }
@@ -386,6 +387,7 @@ model Student {
   fichaSaude             FichaSaude?
   historicoEscolar       HistoricoEscolar?
   rotinasDiarias         RotinaDiaria[]
+  relatoriosInfantis     RelatorioInfantil[]
   pessoasAutorizadas     PessoaAutorizada[]
 
   @@index([schoolId])
@@ -1553,4 +1555,32 @@ model ResultadoProvaFinal {
 
   @@unique([studentId, disciplinaId])
   @@index([studentId])
+}
+
+// ─── Relatório individual da Educação Infantil ───
+// Um relatório por aluno e semestre, no modelo da escola (campos de experiência da BNCC). A
+// professora escreve fora do app; a direção ou a coordenação corrige, lança e libera. Lançamento
+// em grupo não existe: a API recebe um aluno por vez e recusa texto igual ao de outro aluno.
+// Leitura: a família do próprio aluno (só depois de liberado) e quem lança (direção/coordenação).
+model RelatorioInfantil {
+  id               String    @id @default(cuid())
+  schoolId         String
+  studentId        String
+  ano              Int
+  semestre         Int // 1 ou 2
+  // Cabeçalho e textos do relatório (validados por `conteudoRelatorioSchema`).
+  conteudo         Json
+  lancadoPorNome   String
+  liberadoEm       DateTime?
+  liberadoPorNome  String?
+  // Quando a família foi avisada no app (uma vez; correções depois de liberado não avisam de novo).
+  familiaAvisadaEm DateTime?
+  createdAt        DateTime  @default(now())
+  atualizadoEm     DateTime  @updatedAt
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, ano, semestre])
+  @@index([schoolId, ano, semestre])
 }

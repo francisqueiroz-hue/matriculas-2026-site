@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 import { LIMITES } from "@/lib/boletim-modelo";
 import { SELECT_ALUNO_BOLETIM, boletinsPreenchidos, carregarModeloBoletim } from "@/lib/boletim-pdf-server";
 
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest) {
       take: LIMITES.boletinsPorPdf + 1,
     });
     if (alunos.length === 0) throw new ErroDeUsuario(aluno ? "Aluno não encontrado." : "Turma sem alunos ou não encontrada.", 404);
+    exigirAlunosDoFundamental(alunos);
     if (alunos.length > LIMITES.boletinsPorPdf) throw new ErroDeUsuario(`Turma com mais de ${LIMITES.boletinsPorPdf} alunos: gere por aluno.`);
 
     const modelo = await carregarModeloBoletim(session.schoolId);
