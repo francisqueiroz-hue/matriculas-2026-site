@@ -13,6 +13,7 @@ import { filtrarAlunos } from "@/lib/busca-aluno";
 interface ClassOption {
   id: string;
   name: string;
+  year: number;
 }
 
 interface HistoricoItem {
@@ -28,7 +29,7 @@ interface StudentItem {
   id: string;
   name: string;
   codigoInep?: string | null;
-  class: { id: string; name: string };
+  class: { id: string; name: string; year: number };
   guardians: {
     responsavelFinanceiro?: boolean;
     guardian: { id: string; name: string; email: string | null; phone: string | null };
@@ -69,6 +70,12 @@ function AlunosContent() {
   const [historicoAlunoId, setHistoricoAlunoId] = useState<string | null>(null);
   const [historico, setHistorico] = useState<HistoricoItem[] | null>(null);
   const [historicoErro, setHistoricoErro] = useState<string | null>(null);
+  // Troca de turma aberta (um aluno por vez).
+  const [trocaAlunoId, setTrocaAlunoId] = useState<string | null>(null);
+  const [trocaAno, setTrocaAno] = useState(new Date().getFullYear());
+  const [trocaTurmaId, setTrocaTurmaId] = useState("");
+  const [trocaErro, setTrocaErro] = useState<string | null>(null);
+  const [trocando, setTrocando] = useState(false);
   // Aluno cuja resposta é esperada: resposta atrasada de outro aluno é descartada.
   const historicoPedido = useRef<string | null>(null);
   // Termo da busca do alto: filtra também a lista completa, para editar sem rolar.
@@ -303,6 +310,55 @@ function AlunosContent() {
     }
   }
 
+  function toggleTrocaTurma(student: StudentItem) {
+    if (trocaAlunoId === student.id) {
+      setTrocaAlunoId(null);
+      return;
+    }
+    setTrocaAlunoId(student.id);
+    setTrocaAno(student.class.year);
+    setTrocaTurmaId("");
+    setTrocaErro(null);
+  }
+
+  async function handleTrocarTurma(student: StudentItem) {
+    if (!trocaTurmaId || trocaTurmaId === student.class.id) {
+      setTrocaErro("Escolha uma turma diferente da atual.");
+      return;
+    }
+    const destino = classes.find((c) => c.id === trocaTurmaId);
+    if (!destino) {
+      setTrocaErro("Turma não encontrada.");
+      return;
+    }
+    if (
+      !confirm(
+        `Mover ${student.name} de ${student.class.name} (${student.class.year}) para ${destino.name} (${destino.year})?\n\nA troca fica registrada no histórico do cadastro do aluno.`,
+      )
+    ) {
+      return;
+    }
+    setTrocando(true);
+    setTrocaErro(null);
+    try {
+      const res = await apiFetch(`/api/admin/students/${student.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ classId: trocaTurmaId }),
+      });
+      if (!res.ok) {
+        const dados = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(dados.error ?? `Erro ${res.status}`);
+      }
+      setFeedback((prev) => ({ ...prev, [student.id]: `Aluno transferido para ${destino.name} (${destino.year}).` }));
+      setTrocaAlunoId(null);
+      load();
+    } catch (err) {
+      setTrocaErro(err instanceof Error ? err.message : "Erro ao trocar de turma");
+    } finally {
+      setTrocando(false);
+    }
+  }
+
   function billingForm(student: StudentItem) {
     return (
       billingForms[student.id] ?? {
@@ -358,6 +414,9 @@ function AlunosContent() {
   }
 
   const listados = students ? filtrarAlunos(students, busca) : null;
+
+  // Anos letivos das turmas carregadas, do mais recente ao mais antigo (mesmo padrão da página de Turmas).
+  const anos = Array.from(new Set(classes.map((c) => c.year))).sort((a, b) => b - a);
 
   function verCadastro(alunoId: string) {
     setDestacadoId(alunoId);
@@ -435,6 +494,8 @@ function AlunosContent() {
       <ul className="space-y-3">
         {listados?.map((s) => {
           const form = guardianForm(s.id);
+          const turmasDoAno = classes.filter((c) => c.year === trocaAno);
+          const turmasDestino = turmasDoAno.filter((c) => c.id !== s.class.id);
           return (
             <li
               key={s.id}
@@ -494,6 +555,14 @@ function AlunosContent() {
                   >
                     Histórico
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleTrocaTurma(s)}
+                    aria-expanded={trocaAlunoId === s.id}
+                    className="text-xs text-slate-600 hover:underline dark:text-slate-400"
+                  >
+                    Trocar de turma
+                  </button>
                   <Link href={`/dashboard/fichas?aluno=${s.id}`} className="text-xs text-indigo-700 hover:underline">
                     Ficha da matrícula
                   </Link>
@@ -525,6 +594,68 @@ function AlunosContent() {
                       ))}
                     </ul>
                   )}
+                </div>
+              )}
+
+              {trocaAlunoId === s.id && (
+                <div className="mt-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-800">
+                  <p className="font-semibold text-slate-600 dark:text-slate-300">Trocar de turma</p>
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    Turma atual: {s.class.name} ({s.class.year})
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <label className="text-xs text-slate-500">
+                      Ano letivo
+                      <select
+                        value={trocaAno}
+                        onChange={(e) => {
+                          setTrocaAno(Number(e.target.value));
+                          setTrocaTurmaId("");
+                        }}
+                        className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                      >
+                        {anos.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-xs text-slate-500">
+                      Nova turma
+                      <select
+                        value={trocaTurmaId}
+                        onChange={(e) => setTrocaTurmaId(e.target.value)}
+                        className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                      >
+                        <option value="">Selecione</option>
+                        {turmasDestino.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.year})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={trocando || !trocaTurmaId}
+                      onClick={() => handleTrocarTurma(s)}
+                      className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      {trocando ? "Transferindo…" : "Confirmar troca"}
+                    </button>
+                    <button type="button" onClick={() => setTrocaAlunoId(null)} className="text-xs text-slate-500 hover:underline">
+                      Cancelar
+                    </button>
+                  </div>
+                  {turmasDoAno.length === 0 ? (
+                    <p className="mt-1 text-xs text-slate-500">Nenhuma turma em {trocaAno}.</p>
+                  ) : (
+                    turmasDestino.length === 0 && (
+                      <p className="mt-1 text-xs text-slate-500">A única turma de {trocaAno} é a atual.</p>
+                    )
+                  )}
+                  {trocaErro && <p className="mt-1 text-xs text-red-600">{trocaErro}</p>}
                 </div>
               )}
 
