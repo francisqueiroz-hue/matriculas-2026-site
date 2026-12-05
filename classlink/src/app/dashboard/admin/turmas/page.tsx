@@ -17,6 +17,11 @@ function TurmasContent() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [error, setError] = useState<string | null>(null);
 
+  const years = Array.from(
+    new Set([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()]),
+  ).sort((a, b) => b - a);
+  const visibleClasses = classes?.filter((c) => c.year === year) ?? [];
+
   function load() {
     apiJson<{ classes: ClassItem[] }>("/api/admin/classes").then((data) => setClasses(data.classes));
   }
@@ -58,14 +63,18 @@ function TurmasContent() {
         </div>
         <div>
           <label htmlFor="turma-ano" className="mb-1 block text-xs font-medium">Ano letivo</label>
-          <input
+          <select
             id="turma-ano"
-            required
-            type="number"
             value={year}
             onChange={(e) => setYear(Number(e.target.value))}
             className="w-28 rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
-          />
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
         </div>
         <button type="submit" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           Criar turma
@@ -73,8 +82,19 @@ function TurmasContent() {
         {error && <p className="text-sm text-red-600">{error}</p>}
       </form>
 
+      <p className="text-sm text-slate-500">
+        {classes === null
+          ? "Carregando turmas…"
+          : `${visibleClasses.length} turma(s) em ${year}`}
+      </p>
+
       <ul className="space-y-2">
-        {classes?.map((c) => (
+        {classes !== null && visibleClasses.length === 0 && (
+          <li className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            Nenhuma turma em {year}.
+          </li>
+        )}
+        {visibleClasses.map((c) => (
           <li
             key={c.id}
             className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
