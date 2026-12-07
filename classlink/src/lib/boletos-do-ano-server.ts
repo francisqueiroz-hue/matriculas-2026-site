@@ -5,7 +5,8 @@
 // - o Inter está configurado e o aluno está liberado no Inter (lista de piloto, quando existe);
 // - quem pede é o responsável financeiro do aluno, com CPF e endereço completos;
 // - o contrato do ano está completo (renovado) e tem valor de parcela, ou é o contrato da
-//   renovação 2027 assinado em branco, com o valor corrigido (ver condicoesDeCobranca).
+//   renovação 2027 assinado em branco, com o valor corrigido (ver condicoesDeCobranca);
+// - os anos anteriores ao do contrato estão quitados (trava de renovação).
 // Nada é criado para dezembro/2026 ou meses fora do contrato; mês que a escola já lançou com
 // outro valor não é tocado.
 import { prisma } from "@/lib/prisma";
@@ -16,6 +17,8 @@ import { destinosDosAlunos } from "@/lib/contratos-server";
 import { executarComLimite } from "@/lib/concorrencia";
 import { ErroDeUsuario } from "@/lib/erros";
 import { STATUS_CONTRATO_COBRAVEL, condicoesDeCobranca, planoDoAno, type MesDoAno } from "@/lib/boletos-do-ano";
+import { mensagemPendenciaRenovacao, pendenciasRenovacao } from "@/lib/renovacao-pendencia-server";
+import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 
 /** Emissões simultâneas no Inter: o lote de 12 cabe no tempo da função sem forçar o banco. */
 const EMISSOES_SIMULTANEAS = 3;
@@ -86,6 +89,17 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     }),
   ]);
 
+  // Trava de renovação: contrato do ano seguinte assinado não gera boleto enquanto o
+  // ano anterior não estiver quitado.
+  const pendencias = await pendenciasRenovacao(
+    prisma,
+    schoolId,
+    alunos.flatMap((a) => {
+      const contrato = contratos.find((c) => c.studentId === a.id);
+      return contrato && contrato.anoLetivo >= CAMPANHA_REMATRICULA.ano ? [{ studentId: a.id, anoDestino: contrato.anoLetivo }] : [];
+    }),
+  );
+
   const resultado: AnoDoAluno[] = [];
   for (const aluno of alunos) {
     // O contrato mais recente assinado deste ano letivo em diante (o de 2027, hoje).
@@ -97,7 +111,8 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     }
     const destino = destinos.get(aluno.id);
     let bloqueio: string | null = null;
-    if (aluno.bolsista) bloqueio = "Aluno isento de mensalidade: não há boletos a emitir.";
+    if (pendencias.has(aluno.id)) bloqueio = mensagemPendenciaRenovacao(aluno.name, contrato.anoLetivo);
+    else if (aluno.bolsista) bloqueio = "Aluno isento de mensalidade: não há boletos a emitir.";
     else if (!alunoLiberadoNoInter(aluno.id)) bloqueio = "A emissão pelo app ainda não foi liberada para este aluno.";
     else if (destino?.ids[0] !== guardianId) bloqueio = "Só o responsável financeiro do aluno emite os boletos.";
     else if (!responsavel?.active) bloqueio = "Conta desativada.";

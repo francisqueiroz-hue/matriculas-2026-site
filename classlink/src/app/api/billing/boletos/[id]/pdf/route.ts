@@ -30,10 +30,10 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
         where: { guardianId_studentId: { guardianId: session.sub, studentId: boleto.studentId } },
       });
       if (!responsavelVeItem(boleto, !!vinculo, session.sub)) return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
-      // Fechamento do ano anterior: boleto pago/cancelado de ano anterior ao da turma atual
-      // fecha para a família (404, como na lista). Em aberto continua pagável. Direção: igual.
+      // Fechamento do ano anterior: boleto de ano anterior ao da turma atual fecha para a
+      // família em qualquer status (404, como na lista). Direção: inalterado.
       const anoCompetencia = Number(boleto.mesReferencia.slice(0, 4));
-      if (anoCompetencia < boleto.student.class.year && (boleto.status === "PAGO" || boleto.status === "CANCELADO")) {
+      if (anoCompetencia < boleto.student.class.year) {
         return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
       }
     }

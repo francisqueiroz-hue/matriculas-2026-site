@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { ContratoErro, proximoStatus } from "@/lib/contratos";
-import { carregarContratoComAcesso, sha256Hex } from "@/lib/contratos-server";
+import { bloqueioRenovacaoDoContrato, carregarContratoComAcesso, sha256Hex } from "@/lib/contratos-server";
+import { CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO } from "@/lib/renovacao-pendencia-server";
 import { gerarContrato2027 } from "@/lib/contrato-modelo/gerar";
 import { dadosFamiliaSchema } from "@/lib/contrato-modelo/validacao";
 import { resolverResponsavelLegal, sugestaoDadosFamilia } from "@/lib/contrato-modelo/servidor";
@@ -72,6 +73,9 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/contrat
       if (e instanceof ContratoErro) return NextResponse.json({ error: e.message }, { status: 409 });
       throw e;
     }
+
+    const bloqueio = await bloqueioRenovacaoDoContrato(contrato);
+    if (bloqueio) return NextResponse.json({ error: bloqueio, codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO }, { status: 409 });
 
     const lido = dadosFamiliaSchema.parse(await request.json()) as DadosFamilia;
     const familia: DadosFamilia = { ...lido, pedagogico: lido.pedagogicoMesmo ? null : lido.pedagogico, responsavelLegal: resolverResponsavelLegal(lido) };

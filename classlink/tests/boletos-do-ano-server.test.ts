@@ -77,11 +77,11 @@ describe("estadoBoletosDoAno", () => {
     inter.liberados = new Set(["a1", "a2"]);
     destinos.mockResolvedValue(new Map([["a1", { situacao: "UNICO", ids: ["g1"] }], ["a2", { situacao: "UNICO", ids: ["g1"] }]]));
     await estadoBoletosDoAno("g1", "s1", hoje);
-    expect(prismaMock.contrato.findMany.mock.calls[1][0].where.OR).toEqual([
+    expect(prismaMock.contrato.findMany.mock.calls[2][0].where.OR).toEqual([
       { studentId: "a1", anoLetivo: { gte: 2027 } },
       { studentId: "a2", anoLetivo: { gte: 2026 } },
     ]);
-    expect(prismaMock.boleto.findMany.mock.calls[1][0].where.OR).toEqual([
+    expect(prismaMock.boleto.findMany.mock.calls[2][0].where.OR).toEqual([
       { studentId: "a1", mesReferencia: { gte: "2027-01" } },
       { studentId: "a2", mesReferencia: { gte: "2026-01" } },
     ]);
@@ -152,5 +152,24 @@ describe("emitirBoletosDoAno", () => {
     emitir.mockResolvedValueOnce({ ok: false, erro: "CPF inválido" });
     const r = await emitirBoletosDoAno("g1", "s1", "a1", hoje);
     expect(r).toEqual({ emitidos: 11, erros: 1, erro: "CPF inválido" });
+  });
+});
+
+describe("trava de renovação nos boletos do ano", () => {
+  it("ano anterior não quitado: bloqueio no estado e emissão recusada, mesmo com contrato 2027 assinado", async () => {
+    // Leitura inicial (contrato do ano/boletos do ano) x leitura da trava (anos anteriores).
+    prismaMock.contrato.findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      "status" in where
+        ? [{ studentId: "a1", anoLetivo: 2027, condicoes }]
+        : [{ studentId: "a1", anoLetivo: 2026, status: "COMPLETO", createdAt: new Date(2026, 0, 10) }],
+    );
+    prismaMock.boleto.findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      "OR" in where ? [] : [{ studentId: "a1", mesReferencia: "2026-12", status: "VENCIDO" }],
+    );
+    const e = await estadoBoletosDoAno("g1", "s1", hoje);
+    expect(e.alunos[0].bloqueio).toMatch(/quitar o contrato do ano anterior/);
+    await expect(emitirBoletosDoAno("g1", "s1", "a1", hoje)).rejects.toThrow(/quitar o contrato do ano anterior/);
+    expect(prismaMock.boleto.create).not.toHaveBeenCalled();
+    expect(emitir).not.toHaveBeenCalled();
   });
 });

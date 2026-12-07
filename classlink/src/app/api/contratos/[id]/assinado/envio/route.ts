@@ -6,7 +6,8 @@ import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { isBlobConfigured } from "@/lib/blob-storage";
 import { CONTRATO_MAX_BYTES, caminhoContratoValido, podeEnviarAssinado } from "@/lib/contratos";
-import { carregarContratoComAcesso } from "@/lib/contratos-server";
+import { bloqueioRenovacaoDoContrato, carregarContratoComAcesso } from "@/lib/contratos-server";
+import { CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO } from "@/lib/renovacao-pendencia-server";
 import { exigirArea } from "@/lib/visibilidade-server";
 
 /**
@@ -24,6 +25,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/contrat
     const contrato = await carregarContratoComAcesso(id, session);
     if (!contrato) return NextResponse.json({ error: "Contrato não encontrado" }, { status: 404 });
     if (!podeEnviarAssinado(contrato.status)) throw new ErroDeUsuario("Este contrato não está aguardando envio da família.", 409);
+    const bloqueio = await bloqueioRenovacaoDoContrato(contrato);
+    if (bloqueio) return NextResponse.json({ error: bloqueio, codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO }, { status: 409 });
     if (!isBlobConfigured()) {
       throw new ErroDeUsuario("Arquivos acima de 4 MB ainda não podem ser recebidos. Fale com a secretaria da escola.", 400);
     }

@@ -21,6 +21,12 @@ import { avisadosDoContrato, destinoDoAluno, lerPdfDoBlob, sha256Hex } from "@/l
 import { apagarDoBlob } from "@/lib/blob-storage";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { notifyUsers } from "@/lib/push";
+import {
+  CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+  mensagemPendenciaRenovacao,
+  pendenciaRenovacaoAluno,
+} from "@/lib/renovacao-pendencia-server";
+import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 
 const CAMPOS = ["studentId", "contratoId", "anoLetivo", "titulo", "metodo", "originalNaEscola", "dataAssinatura", "observacao", "declaracao", "semPdf"] as const;
 
@@ -129,6 +135,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Trava de renovação: confirmar a renovação (criar/completar o contrato do ano)
+    // exige o ano anterior quitado. Anexar/substituir o PDF de contrato já COMPLETO
+    // não renova de novo: continua livre.
+    const anoDestino = existente?.anoLetivo ?? dados.anoLetivo;
+    if (existente?.status !== "COMPLETO" && anoDestino >= CAMPANHA_REMATRICULA.ano) {
+      const pendencia = await pendenciaRenovacaoAluno(prisma, session.schoolId, aluno.id, anoDestino);
+      if (pendencia) {
+        throw new ErroRecusa(mensagemPendenciaRenovacao(aluno.name, anoDestino), 409, CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO);
+      }
+    }
+
     if (semPdf) {
       const recusa = recusaConfirmacaoSemPdf(existente?.status ?? null, dados.metodo, dados.originalNaEscola);
       if (recusa) throw new ErroRecusa(recusa, 400);
@@ -234,7 +251,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     // Nada registrado: não deixa o PDF solto no armazenamento.
     if (blobPath) await apagarDoBlob(blobPath).catch(() => undefined);
-    if (error instanceof ErroRecusa) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof ErroRecusa) return NextResponse.json({ error: error.message, ...(error.codigo ? { codigo: error.codigo } : {}) }, { status: error.status });
     if (error instanceof ContratoErro) return NextResponse.json({ error: error.message }, { status: 400 });
     return handleApiError(error);
   }
@@ -253,6 +270,7 @@ class ErroRecusa extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly codigo?: string,
   ) {
     super(message);
   }

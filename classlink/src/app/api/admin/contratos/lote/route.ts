@@ -18,6 +18,7 @@ import {
   type CondicoesContrato,
   type ReajusteContrato,
 } from "@/lib/contrato-modelo/tipos";
+import { mensagemPendenciaRenovacao, pendenciasRenovacao } from "@/lib/renovacao-pendencia-server";
 
 // Um PDF por aluno (~0,3 s cada): folga para a turma inteira de uma vez.
 export const maxDuration = 60;
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
     const [alunos, existentes] = await Promise.all([
       prisma.student.findMany({
         where: { id: { in: ids }, schoolId: session.schoolId, deletedAt: null },
-        select: { id: true, name: true, mensalidadeValor: true, bolsista: true, class: { select: { name: true } } },
+        select: { id: true, name: true, mensalidadeValor: true, bolsista: true, class: { select: { name: true, year: true } } },
       }),
       prisma.contrato.findMany({
         where: { schoolId: session.schoolId, anoLetivo: body.anoLetivo, modelo: MODELO_CONTRATO_2027, studentId: { in: ids } },
@@ -54,6 +55,13 @@ export async function POST(request: NextRequest) {
       }),
     ]);
     const destinos = await destinosDosAlunos(alunos.map((a) => a.id));
+    // Trava de renovação: quem ainda está em turma de ano anterior e não quitou o
+    // contrato anterior fica fora do lote, com o motivo (os demais seguem).
+    const pendencias = await pendenciasRenovacao(
+      prisma,
+      session.schoolId,
+      alunos.filter((a) => a.class.year < body.anoLetivo).map((a) => ({ studentId: a.id, anoDestino: body.anoLetivo })),
+    );
     const porId = new Map(alunos.map((a) => [a.id, a]));
     const jaTem = new Set(existentes.map((e) => e.studentId));
     const ipOrigem = getClientIp(request);
@@ -68,6 +76,10 @@ export async function POST(request: NextRequest) {
       const aluno = porId.get(item.studentId);
       if (!aluno) {
         ignorados.push({ studentId: item.studentId, nome: "—", motivo: "Aluno não encontrado" });
+        continue;
+      }
+      if (pendencias.has(aluno.id)) {
+        ignorados.push({ studentId: aluno.id, nome: aluno.name, motivo: mensagemPendenciaRenovacao(aluno.name, body.anoLetivo) });
         continue;
       }
       if (jaTem.has(aluno.id)) {

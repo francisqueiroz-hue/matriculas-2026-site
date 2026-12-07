@@ -20,7 +20,8 @@ const banco = vi.hoisted(() => {
   return {
     tx,
     prisma: {
-      contrato: { findFirst: vi.fn() },
+      contrato: { findFirst: vi.fn(), findMany: vi.fn(async () => []) },
+      boleto: { findMany: vi.fn(async () => [] as unknown[]) },
       guardianStudent: { findUnique: vi.fn() },
       contratoArquivo: { findFirst: vi.fn() },
       student: { findUnique: vi.fn(async () => ({ name: "Ana Souza" })) },
@@ -222,5 +223,16 @@ describe("download do contrato guardado no armazenamento", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(blob.get).toHaveBeenCalledWith(CAMINHO, { access: "private" });
     expect((await res.arrayBuffer()).byteLength).toBe(6 * 1024 * 1024);
+  });
+});
+
+describe("trava de renovação no envio da família", () => {
+  it("boleto do ano anterior em aberto: não autoriza o envio do contrato 2027", async () => {
+    banco.prisma.boleto.findMany.mockResolvedValueOnce([{ studentId: "a1", mesReferencia: "2026-12", status: "PENDENTE" }]);
+    const corpo = { type: "blob.generate-presigned-url", payload: { pathname: CAMINHO, clientPayload: null, multipart: false } };
+    const res = await autorizar(json("/api/contratos/c1/assinado/envio", corpo), ctx());
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/quitar o contrato do ano anterior/);
+    expect(blob.issueSignedToken).not.toHaveBeenCalled();
   });
 });

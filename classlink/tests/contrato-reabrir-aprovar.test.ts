@@ -11,7 +11,8 @@ const banco = vi.hoisted(() => {
   return {
     tx,
     prisma: {
-      contrato: { findFirst: vi.fn() },
+      contrato: { findFirst: vi.fn(), findMany: vi.fn(async () => []) },
+      boleto: { findMany: vi.fn(async () => [] as unknown[]) },
       contratoArquivo: { findFirst: vi.fn(), count: vi.fn(), findMany: vi.fn(async () => []) },
       guardianStudent: { findMany: vi.fn(async () => [{ studentId: "a1", guardianId: "resp1", responsavelFinanceiro: false, guardian: { active: true, deletedAt: null, role: "GUARDIAN", cpf: null } }]) },
       $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
@@ -47,7 +48,7 @@ beforeEach(() => {
 
 describe("aprovar envio gov.br", () => {
   beforeEach(() => {
-    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", status: "EM_CONFERENCIA", metodoAssinatura: "GOVBR", student: { name: "Ravi" } });
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", anoLetivo: 2027, status: "EM_CONFERENCIA", metodoAssinatura: "GOVBR", student: { name: "Ravi" } });
   });
 
   it("sem assinatura digital no PDF: recusa e pede confirmação", async () => {
@@ -65,7 +66,7 @@ describe("aprovar envio gov.br", () => {
   });
 
   it("assinatura à mão não passa pela pré-conferência", async () => {
-    banco.prisma.contrato.findFirst.mockResolvedValueOnce({ id: "c1", studentId: "a1", status: "EM_CONFERENCIA", metodoAssinatura: "MANUSCRITA", student: { name: "Ravi" } });
+    banco.prisma.contrato.findFirst.mockResolvedValueOnce({ id: "c1", studentId: "a1", anoLetivo: 2027, status: "EM_CONFERENCIA", metodoAssinatura: "MANUSCRITA", student: { name: "Ravi" } });
     expect((await PATCH(req({ acao: "APROVAR" }), ctx)).status).toBe(200);
     expect(banco.prisma.contratoArquivo.findFirst).not.toHaveBeenCalled();
   });
@@ -73,7 +74,7 @@ describe("aprovar envio gov.br", () => {
 
 describe("reabrir contrato aprovado", () => {
   it("completo volta a devolvido com motivo, avisa a família e limpa o 'anexado pela escola'", async () => {
-    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", status: "COMPLETO", metodoAssinatura: "GOVBR", student: { name: "Ravi" } });
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", anoLetivo: 2027, status: "COMPLETO", metodoAssinatura: "GOVBR", student: { name: "Ravi" } });
     const res = await PATCH(req({ acao: "REABRIR", motivo: "o PDF não tem assinatura" }), ctx);
     expect(res.status).toBe(200);
     expect(banco.tx.contrato.updateMany).toHaveBeenCalledWith({
@@ -86,16 +87,37 @@ describe("reabrir contrato aprovado", () => {
   });
 
   it("não reabre contrato que não foi aprovado", async () => {
-    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", status: "AGUARDANDO_ASSINATURA", metodoAssinatura: null, student: { name: "Ravi" } });
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", anoLetivo: 2027, status: "AGUARDANDO_ASSINATURA", metodoAssinatura: null, student: { name: "Ravi" } });
     expect((await PATCH(req({ acao: "REABRIR", motivo: "teste" }), ctx)).status).toBe(409);
   });
 
   it("não reabre contrato registrado pela escola sem modelo (a família não teria como reenviar)", async () => {
-    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", status: "COMPLETO", metodoAssinatura: "MANUSCRITA", student: { name: "Ravi" } });
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", anoLetivo: 2027, status: "COMPLETO", metodoAssinatura: "MANUSCRITA", student: { name: "Ravi" } });
     banco.prisma.contratoArquivo.count.mockResolvedValue(0);
     const res = await PATCH(req({ acao: "REABRIR", motivo: "teste" }), ctx);
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/Anexar\/substituir/);
     expect(banco.tx.contrato.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("trava de renovação na conferência", () => {
+  beforeEach(() => {
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", studentId: "a1", anoLetivo: 2027, status: "EM_CONFERENCIA", metodoAssinatura: "MANUSCRITA", student: { name: "Ravi" } });
+    banco.prisma.boleto.findMany.mockResolvedValue([{ studentId: "a1", mesReferencia: "2026-12", status: "VENCIDO" }]);
+  });
+
+  it("aprovar com ano anterior não quitado: recusa com o motivo e não conclui", async () => {
+    const res = await PATCH(req({ acao: "APROVAR" }), ctx);
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.error).toMatch(/quitar o contrato do ano anterior/);
+    expect(json.codigo).toBe("CONTRATO_ANTERIOR_NAO_QUITADO");
+    expect(banco.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("devolver continua livre com pendência anterior", async () => {
+    const res = await PATCH(req({ acao: "DEVOLVER", motivo: "assinatura ilegível" }), ctx);
+    expect(res.status).toBe(200);
   });
 });

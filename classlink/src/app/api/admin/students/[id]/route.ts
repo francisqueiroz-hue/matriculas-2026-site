@@ -5,6 +5,11 @@ import { excluirAluno } from "@/lib/exclusao";
 import { handleApiError } from "@/lib/http";
 import { updateStudentSchema } from "@/lib/validators";
 import { alteracoesAluno } from "@/lib/historico-cadastro";
+import {
+  CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+  mensagemPendenciaRenovacao,
+  pendenciaRenovacaoAluno,
+} from "@/lib/renovacao-pendencia-server";
 
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/students/[id]">) {
   try {
@@ -27,6 +32,13 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
         include: { class: { select: { id: true, name: true, year: true } } },
       });
       if (!existing) return null;
+
+      // Trava de renovação: passar o aluno para turma de ano seguinte é renovar. Sem o
+      // contrato do ano anterior quitado, não passa (mesmo ano/ano anterior: livre).
+      if (novaTurma && novaTurma.year > existing.class.year) {
+        const pendencia = await pendenciaRenovacaoAluno(tx, session.schoolId, id, novaTurma.year);
+        if (pendencia) return { bloqueio: mensagemPendenciaRenovacao(existing.name, novaTurma.year) };
+      }
 
       const novoNascimento = body.birthDate ? new Date(body.birthDate) : existing.birthDate;
       const novoInep = body.codigoInep === undefined ? existing.codigoInep : body.codigoInep || null;
@@ -59,6 +71,9 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       return atualizado;
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    if ("bloqueio" in student) {
+      return NextResponse.json({ error: student.bloqueio, codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO }, { status: 409 });
+    }
     return NextResponse.json({ student });
   } catch (error) {
     return handleApiError(error);
