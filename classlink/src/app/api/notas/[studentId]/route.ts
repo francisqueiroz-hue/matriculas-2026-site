@@ -16,14 +16,16 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/[
 
     const student = await prisma.student.findFirst({
       where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, name: true, class: { select: { id: true, name: true } } },
+      select: { id: true, name: true, class: { select: { id: true, name: true, year: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
     exigirAlunosDoFundamental([student]);
 
     await exigirPodeVerAluno(session, studentId, "ao boletim");
 
-    const boletim = await montarBoletim(session.schoolId, studentId);
+    // Boletim do ano da turma atual do aluno, para a família e para a equipe: o ano anterior
+    // fecha para a família e não se mistura com o novo no lançamento da equipe.
+    const boletim = await montarBoletim(session.schoolId, studentId, student.class?.year);
 
     return NextResponse.json({ student, boletim });
   } catch (error) {
@@ -43,7 +45,7 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/notas/[s
 
     const student = await prisma.student.findFirst({
       where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, class: { select: { name: true } } },
+      select: { id: true, class: { select: { name: true, year: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
     exigirAlunosDoFundamental([student]);
@@ -51,12 +53,15 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/notas/[s
     const disciplina = await prisma.disciplina.findFirst({ where: { id: disciplinaId, schoolId: session.schoolId } });
     if (!disciplina) return NextResponse.json({ error: "Disciplina não encontrada" }, { status: 404 });
 
+    // A nota é do ano da turma atual do aluno: lançar na turma de 2027 não sobrescreve 2026.
+    const anoLetivo = student.class.year;
     const nota = await prisma.nota.upsert({
-      where: { studentId_disciplinaId_trimestre: { studentId, disciplinaId, trimestre: body.trimestre } },
+      where: { studentId_disciplinaId_trimestre_anoLetivo: { studentId, disciplinaId, trimestre: body.trimestre, anoLetivo } },
       create: {
         studentId,
         disciplinaId,
         trimestre: body.trimestre,
+        anoLetivo,
         trabalho: body.trabalho ?? null,
         teste: body.teste ?? null,
         prova: body.prova ?? null,

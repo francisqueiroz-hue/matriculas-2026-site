@@ -35,7 +35,10 @@ const SELECT_ROTINA = {
 
 /**
  * Rotinas do aluno nos últimos `dias` dias (padrão 14, máximo 62), da mais recente para a mais
- * antiga. Direção, secretaria, coordenação e a família do aluno (somente leitura).
+ * antiga. Direção, secretaria, coordenação e a família do aluno (somente leitura). Para a
+ * família, a janela não atravessa a virada do ano letivo: só rotina de 1º de janeiro do ano da
+ * turma atual do aluno em diante (a do ano anterior fecha; rotina futura não existe). A escola
+ * vê a janela inteira. Sem ano da turma (defensivo), a família recebe a lista vazia.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/rotina">) {
   try {
@@ -43,11 +46,21 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/alunos/[
     const { papel, aluno } = await acessoRotina(id);
     const pedido = Number(request.nextUrl.searchParams.get("dias"));
     const dias = Number.isInteger(pedido) && pedido > 0 ? Math.min(pedido, DIAS_MAXIMO) : DIAS_PADRAO;
-    const linhas = await prisma.rotinaDiaria.findMany({
-      where: { studentId: id, data: { gte: dataParaBanco(inicioDaJanela(dias)) } },
-      orderBy: { data: "desc" },
-      select: SELECT_ROTINA,
-    });
+    // RotinaDiaria.data é só-data à meia-noite UTC: o corte é 01/01 do ano da turma, em UTC.
+    const anoTurma = aluno.class?.year;
+    const inicioJanela = dataParaBanco(inicioDaJanela(dias));
+    const corteFamilia = papel === "FAMILIA" ? (anoTurma ? new Date(Date.UTC(anoTurma, 0, 1)) : null) : undefined;
+    const linhas =
+      corteFamilia === null
+        ? []
+        : await prisma.rotinaDiaria.findMany({
+            where: {
+              studentId: id,
+              data: { gte: corteFamilia && corteFamilia > inicioJanela ? corteFamilia : inicioJanela },
+            },
+            orderBy: { data: "desc" },
+            select: SELECT_ROTINA,
+          });
     return NextResponse.json(
       {
         papel,

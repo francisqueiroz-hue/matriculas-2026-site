@@ -6,6 +6,7 @@ import { getPublicoAlvo } from "@/lib/comunicados";
 import { registrarAbertura, separarAbertura } from "@/lib/comunicado-leitura";
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { visibilidadePorPublico } from "@/lib/escopo-acesso";
 
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/comunicados/[id]">) {
   try {
@@ -13,8 +14,13 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/comunic
     await exigirArea(session, "COMUNICADOS");
     const { id } = await ctx.params;
 
+    // Família só abre comunicado visível para ela (mesmas condições da lista, com o
+    // fechamento do ano anterior): fora do público é 404, como se não existisse.
+    // Equipe segue vendo qualquer comunicado da escola, como antes.
+    const { condicoes } =
+      session.role === "GUARDIAN" ? await visibilidadePorPublico(session) : { condicoes: undefined };
     const comunicado = await prisma.comunicado.findFirst({
-      where: { id, schoolId: session.schoolId },
+      where: { id, schoolId: session.schoolId, ...(condicoes ? { OR: condicoes } : {}) },
       include: {
         class: { select: { id: true, name: true } },
         aluno: { select: { id: true, name: true } },

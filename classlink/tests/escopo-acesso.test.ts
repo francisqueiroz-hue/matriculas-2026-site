@@ -8,7 +8,7 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@prisma/client", () => ({ Prisma: {} }));
 
-import { alunosDaFamilia, turmasDaFamilia, turmasQueAcompanha, visibilidadePorPublico } from "@/lib/escopo-acesso";
+import { alunosDaFamilia, anosDaFamilia, inicioDoAnoLetivo, turmasDaFamilia, turmasQueAcompanha, visibilidadePorPublico } from "@/lib/escopo-acesso";
 
 const familia = { sub: "g1", role: "GUARDIAN" };
 const professor = { sub: "p1", role: "STAFF" };
@@ -17,9 +17,9 @@ const direcao = { sub: "d1", role: "ADMIN" };
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.guardianStudent.findMany.mockResolvedValue([
-    { studentId: "a1", student: { classId: "5ano" } },
-    { studentId: "a2", student: { classId: "5ano" } },
-    { studentId: "a3", student: { classId: "2ano" } },
+    { studentId: "a1", student: { classId: "5ano", class: { year: 2027 } } },
+    { studentId: "a2", student: { classId: "5ano", class: { year: 2027 } } },
+    { studentId: "a3", student: { classId: "2ano", class: { year: 2026 } } },
   ]);
   prismaMock.classTeacher.findMany.mockResolvedValue([{ classId: "3ano" }, { classId: "3ano" }, { classId: "4ano" }]);
   // Coordenação é lida do banco: c1 é coordenadora; os demais não.
@@ -40,9 +40,9 @@ describe("coordenação acompanha a escola toda, como a direção", () => {
 describe("alunos e turmas da família", () => {
   it("só considera filhos não excluídos e devolve a turma de cada um", async () => {
     expect(await alunosDaFamilia("g1")).toEqual([
-      { studentId: "a1", classId: "5ano" },
-      { studentId: "a2", classId: "5ano" },
-      { studentId: "a3", classId: "2ano" },
+      { studentId: "a1", classId: "5ano", anoTurma: 2027 },
+      { studentId: "a2", classId: "5ano", anoTurma: 2027 },
+      { studentId: "a3", classId: "2ano", anoTurma: 2026 },
     ]);
     expect(prismaMock.guardianStudent.findMany.mock.calls[0][0].where).toEqual({
       guardianId: "g1",
@@ -52,6 +52,10 @@ describe("alunos e turmas da família", () => {
 
   it("turmas da família saem sem repetição", async () => {
     expect(await turmasDaFamilia("g1")).toEqual(["5ano", "2ano"]);
+  });
+
+  it("anos da família saem sem repetição e em ordem", async () => {
+    expect(await anosDaFamilia("g1")).toEqual([2026, 2027]);
   });
 });
 
@@ -64,14 +68,30 @@ describe("turmasQueAcompanha (Mural e Agenda)", () => {
 });
 
 describe("visibilidadePorPublico (comunicados e enquetes)", () => {
-  it("família vê escola, turmas dos filhos e só os individuais dos próprios filhos", async () => {
+  it("família vê escola, turmas dos filhos e só os individuais dos próprios filhos, fechando o ano anterior", async () => {
     const { condicoes, vinculos } = await visibilidadePorPublico(familia);
+    const individual = (alunoId: string, ano: number) => ({
+      audience: "STUDENT",
+      alunoId,
+      OR: [{ class: { year: { gte: ano } } }, { classId: null, dataCriacao: { gte: inicioDoAnoLetivo(ano) } }],
+    });
     expect(condicoes).toEqual([
-      { audience: "SCHOOL" },
+      // Escola toda: a partir do ano da turma mais antiga dos filhos (2026, do a3).
+      { audience: "SCHOOL", dataCriacao: { gte: inicioDoAnoLetivo(2026) } },
       { audience: "CLASS", classId: { in: ["5ano", "2ano"] } },
-      { audience: "STUDENT", alunoId: { in: ["a1", "a2", "a3"] } },
+      // Individuais: cada filho fecha o ano anterior ao da própria turma.
+      individual("a1", 2027),
+      individual("a2", 2027),
+      individual("a3", 2026),
     ]);
     expect(vinculos).toHaveLength(3);
+  });
+
+  it("família sem filho ativo não vê nada, nem item da escola toda", async () => {
+    prismaMock.guardianStudent.findMany.mockResolvedValue([]);
+    const { condicoes, vinculos } = await visibilidadePorPublico(familia);
+    expect(vinculos).toEqual([]);
+    expect(condicoes).toEqual([{ audience: "CLASS", classId: { in: [] } }]);
   });
 
   it("professor vê escola, suas turmas e individuais de alunos dessas turmas", async () => {

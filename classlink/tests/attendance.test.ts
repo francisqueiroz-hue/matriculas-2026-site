@@ -1,4 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const prismaMock = vi.hoisted(() => ({
+  student: { findFirst: vi.fn() },
+  attendance: { findMany: vi.fn() },
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
+vi.mock("@/lib/turmas-acesso", () => ({ exigirPodeVerAluno: async () => {} }));
+const sessaoMock = vi.hoisted(() => ({ atual: { sub: "g1", role: "GUARDIAN", schoolId: "s1" } }));
+vi.mock("@/lib/session", () => {
+  class AuthError extends Error {
+    constructor(
+      message: string,
+      readonly status = 401,
+    ) {
+      super(message);
+    }
+  }
+  return { AuthError, requireSession: vi.fn(async () => sessaoMock.atual) };
+});
+
+import { GET as frequenciaDoAluno } from "@/app/api/attendance/[studentId]/route";
 import {
   calcResumoFrequencia,
   abaixoDoMinimoLegal,
@@ -86,5 +109,45 @@ describe("dataParaMeiaNoiteUtc", () => {
     expect(() => dataParaMeiaNoiteUtc("15/02/2026")).toThrow(/inválida/);
     expect(() => dataParaMeiaNoiteUtc("2026-02-30")).not.toThrow(); // Date aceita e normaliza (comportamento do JS Date)
     expect(() => dataParaMeiaNoiteUtc("não é uma data")).toThrow(/inválida/);
+  });
+});
+
+describe("GET /api/attendance/[studentId]: fechamento do ano anterior para a família", () => {
+  const ctx = { params: Promise.resolve({ studentId: "al1" }) } as never;
+  const get = (mes: string) => frequenciaDoAluno(new NextRequest(`http://t/api/attendance/al1?mes=${mes}`), ctx);
+  const registro = { date: new Date("2026-11-10T00:00:00Z"), status: "PRESENT" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessaoMock.atual = { sub: "g1", role: "GUARDIAN", schoolId: "s1" };
+    // Aluno já na turma de 2027: a frequência de 2026 fechou para a família.
+    prismaMock.student.findFirst.mockResolvedValue({ id: "al1", name: "Lia", class: { id: "t27", name: "2º Ano A", year: 2027 } });
+    prismaMock.attendance.findMany.mockResolvedValue([registro]);
+  });
+
+  it("família com turma de 2027 não vê mês de 2026: registros vazios e resumo zerado, sem consultar", async () => {
+    const r = await get("2026-11");
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.registros).toEqual([]);
+    expect(j.resumo).toEqual({ total: 0, presentes: 0, atrasos: 0, faltas: 0, justificadas: 0, percentual: null });
+    expect(j.abaixoDoMinimo).toBe(false);
+    expect(prismaMock.attendance.findMany).not.toHaveBeenCalled();
+  });
+
+  it("família vê mês do ano da turma atual (2027)", async () => {
+    const r = await get("2027-02");
+    expect(r.status).toBe(200);
+    expect((await r.json()).registros).toHaveLength(1);
+    expect(prismaMock.attendance.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("equipe continua vendo mês do ano anterior", async () => {
+    sessaoMock.atual = { sub: "d1", role: "ADMIN", schoolId: "s1" };
+    const r = await get("2026-11");
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.registros).toHaveLength(1);
+    expect(j.resumo.total).toBe(1);
   });
 });

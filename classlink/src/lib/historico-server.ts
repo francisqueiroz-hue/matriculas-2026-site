@@ -87,11 +87,15 @@ function filiacaoDe(aluno: Aluno): string {
 }
 
 /**
- * Médias finais do ano em curso (só as dos componentes com os 3 trimestres lançados), por nome
- * do componente normalizado.
+ * Médias finais do ano letivo pedido (o ano da turma atual do aluno; só as dos componentes com
+ * os 3 trimestres lançados naquele ano), por nome do componente normalizado. Nota de ano
+ * anterior não entra na coluna do ano em curso do histórico.
  */
-export async function mediasDoAno(schoolId: string, studentId: string): Promise<Map<string, { nome: string; media: string }>> {
-  const [disciplinas, notas] = await Promise.all([disciplinasDaEscola(schoolId), prisma.nota.findMany({ where: { studentId } })]);
+export async function mediasDoAno(schoolId: string, studentId: string, anoLetivo: number): Promise<Map<string, { nome: string; media: string }>> {
+  const [disciplinas, notas] = await Promise.all([
+    disciplinasDaEscola(schoolId),
+    prisma.nota.findMany({ where: { studentId, anoLetivo } }),
+  ]);
   const mapa = new Map<string, { nome: string; media: string }>();
   for (const l of linhasDoBoletim(disciplinas, notas)) {
     if (l.mediaFinal !== null) mapa.set(normalizarNome(l.nome), { nome: l.nome, media: formatarNumero(l.mediaFinal) });
@@ -127,7 +131,7 @@ export async function historicoInicial(schoolId: string, aluno: Aluno, modelo: M
     observacoes: "",
     localData: localDataHistorico(modelo.cidade, agora),
   };
-  return aplicarMedias(base, coluna, await mediasDoAno(schoolId, aluno.id)).historico;
+  return aplicarMedias(base, coluna, await mediasDoAno(schoolId, aluno.id, aluno.class.year)).historico;
 }
 
 /** Histórico salvo do aluno (com a data de hoje), ou o inicial se ainda não foi salvo. */

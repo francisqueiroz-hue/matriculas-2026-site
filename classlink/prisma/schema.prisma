@@ -707,6 +707,8 @@ model Disciplina {
 // próprio professor da turma nem pelo responsável.
 // Média do trimestre = (trabalho*3 + teste*7 + prova*10) / 20 (pesos definidos pela escola).
 // Média final = média das 3 médias trimestrais. Aprovado quando média final >= 6.
+// anoLetivo = ano da turma do aluno no lançamento: a nota de 2027 não sobrescreve a de 2026
+// e o boletim mostra só as notas do ano da turma atual (fechamento do ano anterior, 07/12/2026).
 model Nota {
   id           String     @id @default(cuid())
   student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -714,6 +716,7 @@ model Nota {
   disciplina   Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
   disciplinaId String
   trimestre    Trimestre
+  anoLetivo    Int
 
   trabalho Decimal? @db.Decimal(4, 2)
   teste    Decimal? @db.Decimal(4, 2)
@@ -725,7 +728,7 @@ model Nota {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([studentId, disciplinaId, trimestre])
+  @@unique([studentId, disciplinaId, trimestre, anoLetivo])
   @@index([studentId])
   @@index([disciplinaId])
 }
@@ -1540,12 +1543,15 @@ model HistoricoEscolar {
 
 /// Aprovação lançada pela direção/coordenação depois da prova final (média final abaixo de 6).
 /// Só existe para "Aprovado": apagar o registro volta a situação para "Prova final".
+/// anoLetivo = ano da turma do aluno no lançamento (como em Nota): o resultado de um ano não
+/// vale para o boletim do ano seguinte.
 model ResultadoProvaFinal {
   id           String     @id @default(cuid())
   student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   studentId    String
   disciplina   Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
   disciplinaId String
+  anoLetivo    Int
 
   lancadoPor   User   @relation("ProvaFinalLancadaPor", fields: [lancadoPorId], references: [id], onDelete: Cascade)
   lancadoPorId String
@@ -1553,7 +1559,7 @@ model ResultadoProvaFinal {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([studentId, disciplinaId])
+  @@unique([studentId, disciplinaId, anoLetivo])
   @@index([studentId])
 }
 

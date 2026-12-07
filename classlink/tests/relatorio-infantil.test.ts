@@ -96,7 +96,7 @@ beforeEach(() => {
   prismaMock.guardianStudent.findFirst.mockResolvedValue({ id: "v1" });
   prismaMock.classTeacher.findFirst.mockResolvedValue({ id: "ct1" });
   prismaMock.guardianStudent.findMany.mockResolvedValue([{ guardianId: "g1" }]);
-  prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", classId: "t1", class: { name: "Pré I" } });
+  prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", classId: "t1", class: { name: "Pré I", year: ANO } });
   prismaMock.relatorioInfantil.findMany.mockResolvedValue([]);
   prismaMock.relatorioInfantil.findUnique.mockResolvedValue(null);
   prismaMock.relatorioInfantil.upsert.mockResolvedValue(linha());
@@ -161,7 +161,7 @@ describe("quem acessa o relatório (LGPD)", () => {
   it("família vê só os liberados do próprio filho; outro aluno: 404", async () => {
     sessaoMock.atual = MAE;
     expect((await GET(req(), ctx)).status).toBe(200);
-    expect(prismaMock.relatorioInfantil.findMany.mock.calls[0][0].where).toEqual({ studentId: "a1", liberadoEm: { not: null } });
+    expect(prismaMock.relatorioInfantil.findMany.mock.calls[0][0].where).toEqual({ studentId: "a1", liberadoEm: { not: null }, ano: ANO });
     prismaMock.guardianStudent.findFirst.mockResolvedValue(null);
     expect((await GET(req(), ctx)).status).toBe(404);
   });
@@ -326,5 +326,41 @@ describe("menu", () => {
     expect(
       hrefs({ role: "STAFF", isCoordenacao: false, funcao: "AUXILIAR", etapas: ambas, areasBloqueadas: ["RELATORIO", "NOTAS"] }),
     ).not.toContain("/dashboard/relatorio");
+  });
+});
+
+describe("fechamento do ano anterior para a família (Francis, 07/12/2026)", () => {
+  const aluno2027 = { id: "a1", name: "Lia Souza", classId: "t27", class: { name: "Pré I", year: 2027 } };
+
+  it("família com turma de 2027: a lista só pede relatório de 2027; a equipe continua vendo todos os anos", async () => {
+    prismaMock.student.findFirst.mockResolvedValue(aluno2027);
+    sessaoMock.atual = MAE;
+    expect((await GET(req(), ctx)).status).toBe(200);
+    expect(prismaMock.relatorioInfantil.findMany.mock.calls.at(-1)![0].where).toEqual({
+      studentId: "a1",
+      liberadoEm: { not: null },
+      ano: 2027,
+    });
+
+    sessaoMock.atual = DIRECAO;
+    expect((await GET(req(), ctx)).status).toBe(200);
+    expect(prismaMock.relatorioInfantil.findMany.mock.calls.at(-1)![0].where).toEqual({ studentId: "a1" });
+  });
+
+  it("PDF: família com turma de 2027 não baixa o relatório de 2026 (404 de inexistente); equipe baixa", async () => {
+    prismaMock.student.findFirst.mockResolvedValue(aluno2027);
+    prismaMock.relatorioInfantil.findFirst.mockResolvedValue({ conteudo: completo() });
+
+    sessaoMock.atual = MAE;
+    const r = await pdf(new NextRequest("http://t/api/alunos/a1/relatorio/pdf?ano=2026&semestre=2"), ctx);
+    expect(r.status).toBe(404);
+    expect((await r.json()).error).toBe("Relatório não encontrado.");
+    expect(prismaMock.relatorioInfantil.findFirst).not.toHaveBeenCalled();
+
+    // No ano da turma atual, a família baixa normalmente.
+    expect((await pdf(new NextRequest("http://t/api/alunos/a1/relatorio/pdf?ano=2027&semestre=2"), ctx)).status).toBe(200);
+
+    sessaoMock.atual = DIRECAO;
+    expect((await pdf(new NextRequest("http://t/api/alunos/a1/relatorio/pdf?ano=2026&semestre=2"), ctx)).status).toBe(200);
   });
 });

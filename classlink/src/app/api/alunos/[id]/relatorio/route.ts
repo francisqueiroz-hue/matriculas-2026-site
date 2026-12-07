@@ -45,14 +45,19 @@ async function lerCorpo<T>(request: NextRequest, schema: { safeParse: (v: unknow
 
 /**
  * Relatórios do aluno, do mais recente para o mais antigo. Direção, coordenação e a professora da
- * turma veem todos (inclusive os ainda não liberados); a família vê só os liberados do próprio filho.
+ * turma veem todos (inclusive os ainda não liberados); a família vê só os liberados do próprio
+ * filho e só os do ano letivo da turma atual dele — o relatório do ano anterior fecha ao passar
+ * de turma. Sem ano da turma (defensivo), a família recebe a lista vazia.
  */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio">) {
   try {
     const { id } = await ctx.params;
     const { papel, aluno } = await acessoRelatorio(id);
     const linhas = await prisma.relatorioInfantil.findMany({
-      where: { studentId: id, ...(papel === "FAMILIA" ? { liberadoEm: { not: null } } : {}) },
+      where: {
+        studentId: id,
+        ...(papel === "FAMILIA" ? { liberadoEm: { not: null }, ano: aluno.class?.year ?? -1 } : {}),
+      },
       orderBy: [{ ano: "desc" }, { semestre: "desc" }],
       select: SELECT_RELATORIO,
     });

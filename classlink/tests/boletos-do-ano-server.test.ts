@@ -40,7 +40,7 @@ beforeEach(() => {
   prismaMock.school.findUnique.mockResolvedValue({ familiaEmiteBoletosAno: true });
   prismaMock.user.findUnique.mockResolvedValue({ cpf: "12345678909", enderecoCobranca: endereco, active: true });
   prismaMock.user.findUniqueOrThrow.mockResolvedValue({ name: "Resp", cpf: "12345678909", enderecoCobranca: endereco });
-  prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Ana", bolsista: false } }]);
+  prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Ana", bolsista: false, class: { year: 2026 } } }]);
   prismaMock.contrato.findMany.mockResolvedValue([{ studentId: "a1", anoLetivo: 2027, condicoes }]);
   prismaMock.boleto.findMany.mockResolvedValue([]);
   prismaMock.boleto.findUnique.mockResolvedValue(null);
@@ -64,10 +64,33 @@ describe("estadoBoletosDoAno", () => {
     expect(e.alunos[0].meses).toHaveLength(12);
   });
 
+  it("corte pelo ano da turma de cada aluno: contrato 2027 emitível com turma 2026; turma 2027 não lê contrato 2026", async () => {
+    await estadoBoletosDoAno("g1", "s1", hoje);
+    expect(prismaMock.contrato.findMany.mock.calls[0][0].where.OR).toEqual([{ studentId: "a1", anoLetivo: { gte: 2026 } }]);
+    expect(prismaMock.boleto.findMany.mock.calls[0][0].where.OR).toEqual([{ studentId: "a1", mesReferencia: { gte: "2026-01" } }]);
+
+    // Irmãos em anos distintos: cada um com o seu corte, sem vazamento cruzado.
+    prismaMock.guardianStudent.findMany.mockResolvedValue([
+      { student: { id: "a1", name: "Ana", bolsista: false, class: { year: 2027 } } },
+      { student: { id: "a2", name: "Beto", bolsista: false, class: { year: 2026 } } },
+    ]);
+    inter.liberados = new Set(["a1", "a2"]);
+    destinos.mockResolvedValue(new Map([["a1", { situacao: "UNICO", ids: ["g1"] }], ["a2", { situacao: "UNICO", ids: ["g1"] }]]));
+    await estadoBoletosDoAno("g1", "s1", hoje);
+    expect(prismaMock.contrato.findMany.mock.calls[1][0].where.OR).toEqual([
+      { studentId: "a1", anoLetivo: { gte: 2027 } },
+      { studentId: "a2", anoLetivo: { gte: 2026 } },
+    ]);
+    expect(prismaMock.boleto.findMany.mock.calls[1][0].where.OR).toEqual([
+      { studentId: "a1", mesReferencia: { gte: "2027-01" } },
+      { studentId: "a2", mesReferencia: { gte: "2026-01" } },
+    ]);
+  });
+
   it("só lê contrato completo; contrato da renovação assinado em branco emite com o valor corrigido", async () => {
     await estadoBoletosDoAno("g1", "s1", hoje);
     expect(prismaMock.contrato.findMany.mock.calls[0][0].where).toMatchObject({ status: "COMPLETO" });
-    prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Ana", bolsista: false, mensalidadeValor: 2074 } }]);
+    prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Ana", bolsista: false, mensalidadeValor: 2074, class: { year: 2026 } } }]);
     prismaMock.contrato.findMany.mockResolvedValue([
       { studentId: "a1", anoLetivo: 2027, modelo: "ESPACO_KIDS_2027", condicoes: { parcelaBruta: 0, parcelaLiquida: 0, config: { parcelas: { quantidade: 12, vencimentoDia: 10, primeiroUltimo: "" } } } },
     ]);

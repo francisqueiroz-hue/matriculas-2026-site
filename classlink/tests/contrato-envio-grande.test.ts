@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   sessao.role = "GUARDIAN";
   process.env.BLOB_STORE_ID = "store_teste";
-  banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", schoolId: "escola1", studentId: "a1", status: "AGUARDANDO_ASSINATURA" });
+  banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", schoolId: "escola1", studentId: "a1", anoLetivo: 2027, status: "AGUARDANDO_ASSINATURA", student: { class: { year: 2026 } } });
   banco.prisma.guardianStudent.findUnique.mockResolvedValue({ guardianId: "resp1", studentId: "a1" });
   banco.tx.contrato.updateMany.mockResolvedValue({ count: 1 });
   blob.issueSignedToken.mockResolvedValue({ delegationToken: "d", clientSigningToken: "c", validUntil: Date.now() + 1000 });
@@ -133,7 +133,7 @@ describe("autorização do envio direto do contrato", () => {
 
     expect((await autorizar(json("/x", corpo(`classlink/escola1/contratos/c9/${UUID}.pdf`)), ctx())).status).toBe(400);
 
-    banco.prisma.contrato.findFirst.mockResolvedValueOnce({ id: "c1", schoolId: "escola1", studentId: "a1", status: "EM_CONFERENCIA" });
+    banco.prisma.contrato.findFirst.mockResolvedValueOnce({ id: "c1", schoolId: "escola1", studentId: "a1", anoLetivo: 2027, status: "EM_CONFERENCIA", student: { class: { year: 2026 } } });
     expect((await autorizar(json("/x", corpo(CAMINHO)), ctx())).status).toBe(409);
 
     sessao.role = "STAFF";

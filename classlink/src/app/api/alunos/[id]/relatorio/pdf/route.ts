@@ -13,6 +13,8 @@ import { conteudoDoBanco, nomeArquivoRelatorio, type Semestre } from "@/lib/rela
  * conferir). Professora, secretaria e auxiliares não baixam (LGPD). Gerado na hora, sem cache,
  * sem link público nem cópia guardada.
  * ?ano=&semestre=
+ * Para a família, só o ano letivo da turma atual do aluno: ano diferente responde o mesmo 404
+ * de relatório inexistente (o do ano anterior fecha ao passar de turma).
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio/pdf">) {
   try {
@@ -22,6 +24,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/alunos/[
     const ano = Number(request.nextUrl.searchParams.get("ano"));
     const semestre = Number(request.nextUrl.searchParams.get("semestre"));
     if (!Number.isInteger(ano) || (semestre !== 1 && semestre !== 2)) throw new ErroDeUsuario("Informe o ano e o semestre.");
+    if (papel === "FAMILIA" && ano !== aluno.class?.year) throw new ErroDeUsuario("Relatório não encontrado.", 404);
     const linha = await prisma.relatorioInfantil.findFirst({
       where: { studentId: id, ano, semestre, ...(papel === "FAMILIA" ? { liberadoEm: { not: null } } : {}) },
       select: { conteudo: true },

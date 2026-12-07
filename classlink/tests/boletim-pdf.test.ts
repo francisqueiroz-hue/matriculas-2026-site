@@ -72,7 +72,7 @@ beforeEach(() => {
   prismaMock.school.findUnique.mockResolvedValue({ name: "Escola Fokus" });
   prismaMock.disciplina.findMany.mockResolvedValue([{ id: "d1", nome: "Matemática" }, { id: "d2", nome: "Português" }]);
   prismaMock.nota.findMany.mockResolvedValue([
-    { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", trabalho: 2.5, teste: 6, prova: 8 },
+    { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", anoLetivo: 2026, trabalho: 2.5, teste: 6, prova: 8 },
   ]);
 });
 
@@ -277,6 +277,25 @@ describe("boletim editável antes do PDF", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("Content-Disposition")).toContain("boletim-2026-joao-conceicao.pdf");
     expect(prismaMock.student.findMany.mock.calls.at(-1)![0].where).toMatchObject({ schoolId: "s1", deletedAt: null });
+  });
+
+  it("boletim preenchido só com notas do ano da turma atual de cada aluno (2026 não entra na turma de 2027)", async () => {
+    prismaMock.student.findMany.mockResolvedValue([{ id: "al1", name: "Maria Ávila", classId: "t27", class: { name: "2º Ano A", year: 2027 } }]);
+    // Banco simulado com nota de 2026 e de 2027: a consulta e o filtro por aluno separam os anos.
+    const notas = [
+      { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", anoLetivo: 2026, trabalho: 3, teste: 7, prova: 10 },
+      { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", anoLetivo: 2027, trabalho: 2.5, teste: 6, prova: 8 },
+    ];
+    prismaMock.nota.findMany.mockImplementation(async ({ where }: { where: { anoLetivo: { in: number[] } } }) =>
+      notas.filter((n) => where.anoLetivo.in.includes(n.anoLetivo)),
+    );
+    const r = await editavel(reqEditavel("aluno=al1"));
+    expect(r.status).toBe(200);
+    const d = await r.json();
+    // Média de 2027 (8,25), não a de 2026 (10).
+    expect(d.boletins[0].linhas[0].trimestres[0]).toEqual({ nota: "8,25", faltas: "" });
+    expect(prismaMock.nota.findMany.mock.calls.at(-1)![0].where).toMatchObject({ anoLetivo: { in: [2027] } });
+    expect(prismaMock.resultadoProvaFinal.findMany.mock.calls.at(-1)![0].where).toMatchObject({ anoLetivo: { in: [2027] } });
   });
 
   it("aluno de outra escola: 404; nota inválida: 400 com a mensagem", async () => {

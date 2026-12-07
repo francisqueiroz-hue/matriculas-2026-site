@@ -20,16 +20,22 @@ export function sha256Hex(bytes: Uint8Array): string {
 /**
  * Carrega o contrato garantindo o acesso: direção (ADMIN) vê os da própria escola;
  * responsável só vê contratos de alunos vinculados a ele e, nos contratos da regra do
- * responsável financeiro, só se for o destinatário. Retorna null quando não há acesso — a rota
- * responde 404 para não revelar que o contrato existe.
+ * responsável financeiro, só se for o destinatário. Fechamento do ano anterior: para a
+ * família, contrato COMPLETO de ano letivo anterior ao da turma atual do aluno fecha
+ * (inclusive o download do arquivo assinado); contrato anterior ainda pendente continua
+ * acessível até completar, e ano futuro (rematrícula) não fecha. Retorna null quando não há
+ * acesso — a rota responde 404 para não revelar que o contrato existe.
  */
 export async function carregarContratoComAcesso(contratoId: string, session: AccessTokenPayload) {
-  const contrato = await prisma.contrato.findFirst({
+  const achado = await prisma.contrato.findFirst({
     where: { id: contratoId, schoolId: session.schoolId, student: { deletedAt: null } },
+    include: { student: { select: { class: { select: { year: true } } } } },
   });
-  if (!contrato) return null;
+  if (!achado) return null;
+  const { student, ...contrato } = achado;
   if (session.role === "ADMIN") return contrato;
   if (session.role === "GUARDIAN") {
+    if (contrato.anoLetivo < student.class.year && contrato.status === "COMPLETO") return null;
     const vinculo = await prisma.guardianStudent.findUnique({
       where: { guardianId_studentId: { guardianId: session.sub, studentId: contrato.studentId } },
     });

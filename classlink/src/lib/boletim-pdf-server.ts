@@ -24,10 +24,16 @@ export async function carregarModeloBoletim(schoolId: string): Promise<ModeloBol
 export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim[], modelo: ModeloBoletim, agora = new Date()): Promise<BoletimParaImpressao[]> {
   const classIds = [...new Set(alunos.map((a) => a.classId))];
   const ids = alunos.map((a) => a.id);
+  // Só as notas do ano da turma atual de cada aluno (a lista pode misturar turmas de anos
+  // diferentes): a nota de 2026 não entra no boletim impresso da turma de 2027.
+  const anos = [...new Set(alunos.map((a) => a.class.year))];
   const [disciplinas, notas, provaFinal, professores] = await Promise.all([
     disciplinasDaEscola(schoolId),
-    prisma.nota.findMany({ where: { studentId: { in: ids } } }),
-    prisma.resultadoProvaFinal.findMany({ where: { studentId: { in: ids } }, select: { studentId: true, disciplinaId: true } }),
+    prisma.nota.findMany({ where: { studentId: { in: ids }, anoLetivo: { in: anos } } }),
+    prisma.resultadoProvaFinal.findMany({
+      where: { studentId: { in: ids }, anoLetivo: { in: anos } },
+      select: { studentId: true, disciplinaId: true, anoLetivo: true },
+    }),
     prisma.classTeacher.findMany({
       where: { classId: { in: classIds }, teacher: { active: true, deletedAt: null } },
       select: { classId: true, teacher: { select: { name: true } } },
@@ -36,8 +42,12 @@ export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim
   ]);
   const localData = localDataPadrao(modelo.cidade, agora);
   return alunos.map((a) => {
-    const aprovados = provaFinal.filter((r) => r.studentId === a.id).map((r) => r.disciplinaId);
-    const linhas = linhasDoBoletim(disciplinas, notas.filter((n) => n.studentId === a.id), aprovados);
+    const aprovados = provaFinal.filter((r) => r.studentId === a.id && r.anoLetivo === a.class.year).map((r) => r.disciplinaId);
+    const linhas = linhasDoBoletim(
+      disciplinas,
+      notas.filter((n) => n.studentId === a.id && n.anoLetivo === a.class.year),
+      aprovados,
+    );
     return {
       studentId: a.id,
       aluno: a.name,

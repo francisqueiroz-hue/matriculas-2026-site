@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/http";
 import { responderComunicadoSchema } from "@/lib/validators";
 import { RESPOSTAS_PERMITIDAS } from "@/lib/comunicados";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { visibilidadePorPublico } from "@/lib/escopo-acesso";
 
 function getClientIp(request: NextRequest) {
   const forwardedFor = request.headers.get("x-forwarded-for");
@@ -20,8 +21,12 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/comunic
     const { id: comunicadoId } = await ctx.params;
     const body = responderComunicadoSchema.parse(await request.json());
 
+    // Só responde comunicado visível para a família (mesmas condições da lista, com o
+    // fechamento do ano anterior): comunicado antigo da escola toda ou individual de
+    // ano anterior não é respondível e sai como 404.
+    const { condicoes } = await visibilidadePorPublico(session);
     const comunicado = await prisma.comunicado.findFirst({
-      where: { id: comunicadoId, schoolId: session.schoolId },
+      where: { id: comunicadoId, schoolId: session.schoolId, ...(condicoes ? { OR: condicoes } : {}) },
     });
     if (!comunicado) return NextResponse.json({ error: "Comunicado não encontrado" }, { status: 404 });
 

@@ -257,6 +257,7 @@ async function main() {
         studentId: ALUNO_EF_ID,
         disciplinaId: disc.id,
         trimestre,
+        anoLetivo: ano, // ano da turma de demonstração
         trabalho: 2.5 - i * 0.5,
         teste: 2.5,
         prova: 4 + i * 0.5,

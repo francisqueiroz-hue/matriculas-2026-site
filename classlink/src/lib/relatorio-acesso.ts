@@ -58,6 +58,8 @@ export async function papelEquipeRelatorio(session: Sessao): Promise<"ESCOLA" | 
  * - professora: só alunos das turmas em que leciona;
  * - demais: 403.
  * Aluno do Fundamental I: 400 (lá vale a aba Notas).
+ * O ano da turma vem junto (`aluno.class.year`): as rotas fecham para a família o relatório de
+ * ano diferente do da turma atual do aluno (Francis, 07/12/2026).
  */
 export async function acessoRelatorio(studentId: string) {
   const session = await requireSession();
@@ -75,7 +77,7 @@ export async function acessoRelatorio(studentId: string) {
   }
   const aluno = await prisma.student.findFirst({
     where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-    select: { id: true, name: true, classId: true, class: { select: { name: true } } },
+    select: { id: true, name: true, classId: true, class: { select: { name: true, year: true } } },
   });
   if (!aluno) throw new AuthError("Aluno não encontrado", 404);
   if (papel === "PROFESSORA") {

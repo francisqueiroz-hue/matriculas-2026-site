@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
-import { filtroDeVisibilidade, turmasVisiveisNoMural } from "@/lib/visibilidade-posts";
+import { filtroDeVisibilidadeMural } from "@/lib/visibilidade-posts";
 import { exigirArea } from "@/lib/visibilidade-server";
 
 /** Confirma a leitura do aviso pelo usuário atual (idempotente). */
@@ -13,9 +13,10 @@ export async function POST(_request: NextRequest, ctx: RouteContext<"/api/posts/
     await exigirArea(session, "MURAL");
     const { id: postId } = await ctx.params;
 
-    // Só avisos que a pessoa pode ver: confirmar leitura de aviso de outra turma é 404.
-    const turmas = await turmasVisiveisNoMural(session);
-    const post = await prisma.post.findFirst({ where: { id: postId, schoolId: session.schoolId, ...filtroDeVisibilidade(turmas) } });
+    // Só avisos que a pessoa pode ver: confirmar leitura de aviso de outra turma (ou da
+    // escola toda de ano anterior ao da turma do filho, para a família) é 404.
+    const filtro = await filtroDeVisibilidadeMural(session);
+    const post = await prisma.post.findFirst({ where: { id: postId, schoolId: session.schoolId, ...filtro } });
     if (!post) return NextResponse.json({ error: "Aviso não encontrado" }, { status: 404 });
 
     try {
