@@ -3,8 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { notifyUsers } from "@/lib/push";
-import { acessoRelatorio, exigirEscola, exigirEscreve, responsaveisDoAluno } from "@/lib/relatorio-acesso";
+import { acessoRelatorio, exigirEscola, exigirEscreve, podeGravarTextoIgual, responsaveisDoAluno } from "@/lib/relatorio-acesso";
 import {
+  CODIGO_TEXTO_IGUAL_CONFIRMAVEL,
   ROTULO_SEMESTRE,
   acaoRelatorioSchema,
   anoPermitido,
@@ -69,14 +70,15 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/alunos/
  * Lança ou corrige o relatório de UM aluno em um semestre. A professora da turma digita o
  * rascunho (só enquanto não foi liberado); direção e coordenação corrigem a qualquer tempo. Não existe
  * lançamento em grupo: a rota recebe um aluno pelo caminho, o corpo não aceita lista de alunos, e
- * texto igual ao de outro aluno no mesmo semestre é recusado (409).
+ * texto igual ao de outro aluno no mesmo semestre é recusado (409). Exceção (Francis, 07/12/2026):
+ * a direção pode gravar mesmo assim, confirmando na tela (`confirmarTextoIgual`).
  */
 export async function PUT(request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio">) {
   try {
     const { id } = await ctx.params;
     const { session, papel, aluno } = await acessoRelatorio(id);
     exigirEscreve(papel);
-    const { ano, semestre, conteudo } = await lerCorpo(request, salvarRelatorioSchema);
+    const { ano, semestre, conteudo, confirmarTextoIgual } = await lerCorpo(request, salvarRelatorioSchema);
     if (!anoPermitido(ano)) throw new ErroDeUsuario("Ano letivo inválido: lance o relatório do ano atual ou do anterior.");
     if (!relatorioTemTexto(conteudo)) throw new ErroDeUsuario("Escreva ao menos um campo de experiência ou as considerações finais antes de salvar.");
 
@@ -90,10 +92,15 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/alunos/[
         { nome: outro.student.name, conteudo: conteudoDoBanco(outro.conteudo) },
       );
       if (repetidos.length) {
-        throw new ErroDeUsuario(
-          `O texto de "${repetidos[0]}" é igual ao do relatório de ${outro.student.name}. O relatório é individual: escreva o texto de cada criança.`,
-          409,
-        );
+        const mensagem = `O texto de "${repetidos[0]}" é igual ao do relatório de ${outro.student.name}.`;
+        if (await podeGravarTextoIgual(session)) {
+          if (confirmarTextoIgual) break;
+          return NextResponse.json(
+            { error: `${mensagem} Gravar mesmo assim?`, codigo: CODIGO_TEXTO_IGUAL_CONFIRMAVEL },
+            { status: 409, headers: SEM_CACHE },
+          );
+        }
+        throw new ErroDeUsuario(`${mensagem} O relatório é individual: escreva o texto de cada criança.`, 409);
       }
     }
 

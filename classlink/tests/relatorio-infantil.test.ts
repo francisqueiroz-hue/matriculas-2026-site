@@ -210,6 +210,30 @@ describe("lançamento individual, sem lançamento em grupo", () => {
     expect(prismaMock.relatorioInfantil.upsert).not.toHaveBeenCalled();
   });
 
+  it("exceção de 07/12/2026: a direção grava texto igual só confirmando; coordenação e professora não", async () => {
+    prismaMock.relatorioInfantil.findMany.mockResolvedValue([{ conteudo: completo("Bia"), student: { name: "Bia Lima" } }]);
+    const semConfirmar = await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo("Lia") }), ctx);
+    expect(semConfirmar.status).toBe(409);
+    expect((await semConfirmar.json()).codigo).toBe("TEXTO_IGUAL_CONFIRMAVEL");
+    expect(prismaMock.relatorioInfantil.upsert).not.toHaveBeenCalled();
+
+    const confirmado = await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo("Lia"), confirmarTextoIgual: true }), ctx);
+    expect(confirmado.status).toBe(200);
+    expect(prismaMock.relatorioInfantil.upsert).toHaveBeenCalledTimes(1);
+    // Entra como rascunho: a gravação não libera para a família.
+    const gravado = prismaMock.relatorioInfantil.upsert.mock.calls[0][0];
+    expect(gravado.create.liberadoEm).toBeUndefined();
+    expect(gravado.update.liberadoEm).toBeUndefined();
+
+    for (const s of [COORDENACAO, PROFESSORA, SECRETARIA]) {
+      sessaoMock.atual = s;
+      const r = await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo("Lia"), confirmarTextoIgual: true }), ctx);
+      expect(r.status).toBe(s === SECRETARIA ? 403 : 409);
+      expect((await r.json()).codigo).toBeUndefined();
+    }
+    expect(prismaMock.relatorioInfantil.upsert).toHaveBeenCalledTimes(1);
+  });
+
   it("nome composto trocado por nome simples também é cópia", () => {
     const a = completo("Maria Clara");
     const b = completo("Bento");

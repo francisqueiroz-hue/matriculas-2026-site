@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCurrentUser } from "@/components/UserContext";
 import { RelatorioVisualizacao } from "@/components/RelatorioVisualizacao";
@@ -9,6 +9,7 @@ import { apiFetch, apiJson } from "@/lib/api-client";
 import { ehCoordenacao, ehDirecao, perfilAcessoDe } from "@/lib/equipe";
 import {
   CAMPOS_EXPERIENCIA,
+  CODIGO_TEXTO_IGUAL_CONFIRMAVEL,
   LIMITES_RELATORIO,
   ROTULO_SEMESTRE,
   SEMESTRES,
@@ -21,6 +22,15 @@ import {
   type RelatorioSalvo,
   type Semestre,
 } from "@/lib/relatorio-infantil";
+import {
+  ErroImportacao,
+  MIME_DOCX,
+  aplicarImportacao,
+  lerRelatorioDocx,
+  nomeConfere,
+  problemaNoArquivo,
+  resumoImportacao,
+} from "@/lib/relatorio-docx";
 
 type Situacao = "SEM_RELATORIO" | "RASCUNHO" | "LIBERADO";
 
@@ -278,6 +288,8 @@ function EditorRelatorio({
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [verComoFamilia, setVerComoFamilia] = useState(false);
+  const [importacao, setImportacao] = useState<{ arquivo: string; resumo: string; avisos: string[] } | null>(null);
+  const seletorArquivo = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(() => {
     apiJson<RespostaRelatorios>(`/api/alunos/${alunoId}/relatorio`)
@@ -318,6 +330,44 @@ function EditorRelatorio({
     setAlterado(true);
     setAviso(null);
   };
+  /**
+   * Importa o .docx escolhido no computador ou no celular: lê no próprio aparelho, confere o
+   * nome e o semestre e preenche a tela. Nada é gravado até clicar em Salvar.
+   */
+  async function importarArquivo(arquivo: File) {
+    setErro(null);
+    setAviso(null);
+    setImportacao(null);
+    const problema = problemaNoArquivo(arquivo);
+    if (problema) {
+      setErro(problema);
+      return;
+    }
+    let lido;
+    try {
+      lido = lerRelatorioDocx(new Uint8Array(await arquivo.arrayBuffer()), ano);
+    } catch (e) {
+      setErro(e instanceof ErroImportacao ? e.message : "Não foi possível ler o arquivo. Confira se é um documento do Word (.docx).");
+      return;
+    }
+    const nomeAluno = dados!.aluno.name;
+    if (lido.semestre && lido.semestre !== semestre) {
+      setErro(
+        `O arquivo é do ${ROTULO_SEMESTRE[lido.semestre]}, e a tela está no ${ROTULO_SEMESTRE[semestre]}. Troque o semestre lá em cima e importe de novo.`,
+      );
+      return;
+    }
+    if (!lido.nome) {
+      if (!window.confirm(`O arquivo não traz o nome do aluno. Importar mesmo assim para ${nomeAluno}?`)) return;
+    } else if (!nomeConfere(lido.nome, nomeAluno)) {
+      if (!window.confirm(`O nome no arquivo é "${lido.nome}", e o relatório aberto é de ${nomeAluno}. É a mesma criança? Importar mesmo assim?`)) return;
+    }
+    if ((salvo || alterado) && !window.confirm("Substituir o texto da tela pelo do arquivo? Nada é gravado até você clicar em Salvar.")) return;
+    setConteudo(aplicarImportacao(conteudo!, lido.conteudo));
+    setAlterado(true);
+    setImportacao({ arquivo: arquivo.name, resumo: resumoImportacao(lido), avisos: lido.avisos });
+  }
+
   const mudarCampo = (chave: keyof ConteudoRelatorio["campos"], valor: string) => mudar({ campos: { ...conteudo.campos, [chave]: valor } });
 
   async function enviar(metodo: "PUT" | "PATCH" | "DELETE", corpo?: unknown, qs = "") {
@@ -329,7 +379,12 @@ function EditorRelatorio({
         method: metodo,
         ...(corpo !== undefined && { body: JSON.stringify(corpo) }),
       });
-      const json = (await resp.json().catch(() => ({}))) as { error?: string; familiaAvisada?: boolean };
+      const json = (await resp.json().catch(() => ({}))) as { error?: string; codigo?: string; familiaAvisada?: boolean };
+      // Só a direção recebe este código: pode confirmar e gravar texto igual ao de outro aluno.
+      if (resp.status === 409 && json.codigo === CODIGO_TEXTO_IGUAL_CONFIRMAVEL && metodo === "PUT" && corpo && typeof corpo === "object") {
+        if (!window.confirm(`${json.error}\n\nO relatório deveria ser individual. Só a direção pode gravar texto igual.`)) return null;
+        return await enviar(metodo, { ...(corpo as object), confirmarTextoIgual: true }, qs);
+      }
       if (!resp.ok) throw new Error(json.error ?? "Não foi possível concluir. Tente de novo.");
       return json;
     } catch (e) {
@@ -343,6 +398,7 @@ function EditorRelatorio({
   async function salvar() {
     const r = await enviar("PUT", { ano, semestre, conteudo });
     if (!r) return;
+    setImportacao(null);
     setAviso(
       liberado
         ? "Correção salva. A família já vê a versão nova."
@@ -412,7 +468,7 @@ function EditorRelatorio({
           <strong className="mb-1 block">Liberado para a família: correções agora só pela direção ou pela coordenação.</strong>
         )}
         Lançamento individual: este relatório é só de {dados.aluno.name}. Não há lançamento em grupo, e um texto igual ao de outro
-        aluno no mesmo semestre é recusado.
+        aluno no mesmo semestre é recusado{gestao ? " (só a direção pode gravar mesmo assim, confirmando)" : ""}.
         {salvo && (
           <span className="mt-1 block text-xs">
             Lançado por {salvo.lancadoPorNome}
@@ -430,6 +486,51 @@ function EditorRelatorio({
         <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">
           {erro}
         </p>
+      )}
+
+      {!somenteLeitura && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={seletorArquivo}
+            type="file"
+            accept={`.docx,${MIME_DOCX}`}
+            className="sr-only"
+            tabIndex={-1}
+            aria-label="Arquivo do relatório no Word (.docx)"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void importarArquivo(f);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => seletorArquivo.current?.click()}
+            disabled={ocupado}
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+            Importar arquivo do Word (.docx)
+          </button>
+          <span className="text-xs text-slate-500">Preenche a tela com o relatório no modelo da escola. Você confere e salva.</span>
+        </div>
+      )}
+
+      {importacao && (
+        <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          <strong className="block">Arquivo &quot;{importacao.arquivo}&quot; importado. Ainda não foi salvo.</strong>
+          <span className="block">{importacao.resumo} Confira o texto abaixo e clique em {liberado ? "Salvar correção" : gestao ? "Salvar" : "Salvar rascunho"}.</span>
+          {!liberado && <span className="block">Ao salvar, entra como rascunho: a família só vê depois que a direção ou a coordenação liberar.</span>}
+          {importacao.avisos.length > 0 && (
+            <ul className="mt-1 list-disc pl-5">
+              {importacao.avisos.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       <fieldset className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 dark:border-slate-700">
@@ -477,9 +578,9 @@ function EditorRelatorio({
       </fieldset>
 
       {area("Apresentação", conteudo.introducao, (v) => mudar({ introducao: v }), LIMITES_RELATORIO.introducao, 4)}
-      {CAMPOS_EXPERIENCIA.map(({ chave, titulo }) =>
-        area(`Campo de Experiência: ${titulo}`, conteudo.campos[chave], (v) => mudarCampo(chave, v), LIMITES_RELATORIO.campo),
-      )}
+      {CAMPOS_EXPERIENCIA.map(({ chave, titulo }) => (
+        <div key={chave}>{area(`Campo de Experiência: ${titulo}`, conteudo.campos[chave], (v) => mudarCampo(chave, v), LIMITES_RELATORIO.campo)}</div>
+      ))}
       {area("Considerações finais", conteudo.consideracoes, (v) => mudar({ consideracoes: v }), LIMITES_RELATORIO.consideracoes, 10, "(um parágrafo por linha)")}
       {area("Assinatura", conteudo.assinatura, (v) => mudar({ assinatura: v }), LIMITES_RELATORIO.assinatura, 2, '(ex.: "Com carinho," e o nome da professora)')}
 
