@@ -132,9 +132,17 @@ function HistoricoFrequencia({ studentId }: { studentId: string }) {
   );
 }
 
-/** Tela de marcação de frequência (ADMIN/STAFF): escolhe turma + dia e marca o status de cada aluno. */
-function MarcacaoFrequencia() {
-  const [classes, setClasses] = useState<ClassOption[]>([]);
+/** Tela de marcação de frequência (ADMIN/STAFF): escolhe turma + dia e marca o status de cada aluno.
+ * Recebe só as turmas do ano letivo selecionado no seletor da página. */
+function MarcacaoFrequencia({
+  classes,
+  year,
+  estadoTurmas,
+}: {
+  classes: ClassOption[];
+  year: number;
+  estadoTurmas: EstadoTurmas;
+}) {
   const [classId, setClassId] = useState("");
   const [date, setDate] = useState(hojeISO());
   const [students, setStudents] = useState<StudentOption[]>([]);
@@ -152,18 +160,29 @@ function MarcacaoFrequencia() {
   // próximo render, e dois cliques rápidos podem chegar antes dele.
   const enviando = useRef(false);
 
-  useEffect(() => {
-    apiJson<{ classes: ClassOption[] }>("/api/attendance/classes")
-      .then((data) => setClasses(data.classes))
-      .catch((err) => setErro(err instanceof Error ? err.message : "Erro ao carregar turmas"));
-  }, []);
+  // Ao trocar o ano letivo, limpa turma e chamada carregada para não lançar
+  // frequência em turma do ano errado (a data escolhida é mantida). Reset durante
+  // a renderização, sem useEffect (padrão recomendado do React).
+  const [prevYear, setPrevYear] = useState(year);
+  if (prevYear !== year) {
+    setPrevYear(year);
+    setClassId("");
+    setStudents([]);
+    setMarks({});
+    setJaLancada(false);
+    setCarregando(false);
+    setErro(null);
+    setSucesso(null);
+  }
 
   useEffect(() => {
     if (!classId || !date) return;
+    let cancelado = false;
     apiJson<{ students: StudentOption[]; records: { studentId: string; status: AttendanceStatus }[] }>(
       `/api/attendance?classId=${classId}&date=${date}`,
     )
       .then((data) => {
+        if (cancelado) return;
         setStudents(data.students);
         const marcados: Record<string, AttendanceStatus> = {};
         for (const s of data.students) {
@@ -173,8 +192,15 @@ function MarcacaoFrequencia() {
         setMarks(marcados);
         setJaLancada(data.records.length > 0);
       })
-      .catch((err) => setErro(err instanceof Error ? err.message : "Erro ao carregar turma"))
-      .finally(() => setCarregando(false));
+      .catch((err) => {
+        if (!cancelado) setErro(err instanceof Error ? err.message : "Erro ao carregar turma");
+      })
+      .finally(() => {
+        if (!cancelado) setCarregando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
   }, [classId, date, recarregar]);
 
   async function handleSalvar() {
@@ -258,11 +284,13 @@ function MarcacaoFrequencia() {
         </div>
       </div>
 
-      {classes.length === 0 && (
+      {estadoTurmas === "nenhuma" && (
         <p className="text-sm text-slate-500">
-          Nenhuma turma disponível para marcar frequência{" "}
-          {classes.length === 0 ? "(nenhuma turma cadastrada, ou você não leciona em nenhuma)." : ""}
+          Nenhuma turma disponível para marcar frequência (nenhuma turma cadastrada, ou você não leciona em nenhuma).
         </p>
+      )}
+      {estadoTurmas === "semNoAno" && (
+        <p className="text-sm text-slate-500">Nenhuma turma em {year} disponível para marcar frequência.</p>
       )}
       {erro && <p className="text-sm text-red-600">{erro}</p>}
       {sucesso && <p className="text-sm text-green-700">{sucesso}</p>}
@@ -326,22 +354,40 @@ function MarcacaoFrequencia() {
   );
 }
 
-/** Consulta de histórico (ADMIN/STAFF): escolhe turma + aluno para ver o resumo de frequência. */
-function ConsultaFrequencia() {
-  const [classes, setClasses] = useState<ClassOption[]>([]);
+/** Consulta de histórico (ADMIN/STAFF): escolhe turma + aluno para ver o resumo de frequência.
+ * Recebe só as turmas do ano letivo selecionado no seletor da página. */
+function ConsultaFrequencia({
+  classes,
+  year,
+  estadoTurmas,
+}: {
+  classes: ClassOption[];
+  year: number;
+  estadoTurmas: EstadoTurmas;
+}) {
   const [classId, setClassId] = useState("");
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
 
-  useEffect(() => {
-    apiJson<{ classes: ClassOption[] }>("/api/attendance/classes").then((data) => setClasses(data.classes));
-  }, []);
+  // Ao trocar o ano letivo, limpa turma e aluno selecionados. Reset durante a
+  // renderização, sem useEffect (padrão recomendado do React).
+  const [prevYear, setPrevYear] = useState(year);
+  if (prevYear !== year) {
+    setPrevYear(year);
+    setClassId("");
+    setStudents([]);
+    setStudentId("");
+  }
 
   useEffect(() => {
     if (!classId) return;
-    apiJson<{ students: StudentOption[] }>(`/api/attendance?classId=${classId}&date=${hojeISO()}`).then((data) =>
-      setStudents(data.students),
-    );
+    let cancelado = false;
+    apiJson<{ students: StudentOption[] }>(`/api/attendance?classId=${classId}&date=${hojeISO()}`).then((data) => {
+      if (!cancelado) setStudents(data.students);
+    });
+    return () => {
+      cancelado = true;
+    };
   }, [classId]);
 
   return (
@@ -386,6 +432,8 @@ function ConsultaFrequencia() {
           </select>
         </div>
       </div>
+
+      {estadoTurmas === "semNoAno" && <p className="text-sm text-slate-500">Nenhuma turma em {year}.</p>}
 
       {studentId ? <HistoricoFrequencia key={studentId} studentId={studentId} /> : (
         <p className="text-sm text-slate-500">Selecione uma turma e um aluno para ver o histórico.</p>
@@ -435,6 +483,55 @@ function FrequenciaResponsavel() {
   );
 }
 
+type EstadoTurmas = "carregando" | "nenhuma" | "semNoAno" | "ok";
+
+/** Tela da equipe (ADMIN/STAFF): seletor de ano letivo — mesmo padrão da página de Turmas
+ * (anos distintos das turmas + ano atual, padrão ano atual) — filtrando os dropdowns de
+ * Turma das duas seções pelo campo year da turma, nunca pelo nome. */
+function FrequenciaEquipe() {
+  const [classes, setClasses] = useState<ClassOption[] | null>(null);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiJson<{ classes: ClassOption[] }>("/api/attendance/classes")
+      .then((data) => setClasses(data.classes))
+      .catch((err) => setErro(err instanceof Error ? err.message : "Erro ao carregar turmas"));
+  }, []);
+
+  const years = Array.from(new Set([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()])).sort(
+    (a, b) => b - a,
+  );
+  const classesDoAno = classes?.filter((c) => c.year === year) ?? [];
+  const estadoTurmas: EstadoTurmas =
+    classes === null ? "carregando" : classes.length === 0 ? "nenhuma" : classesDoAno.length === 0 ? "semNoAno" : "ok";
+
+  return (
+    <>
+      <div>
+        <label htmlFor="freq-ano" className="mb-1 block text-xs font-medium">Ano letivo</label>
+        <select
+          id="freq-ano"
+          value={year}
+          onChange={(e) => setYear(Number(e.target.value))}
+          className="w-28 rounded-md border border-slate-300 px-2 py-2 text-sm"
+        >
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {erro && <p className="text-sm text-red-600">{erro}</p>}
+
+      <MarcacaoFrequencia classes={classesDoAno} year={year} estadoTurmas={estadoTurmas} />
+      <ConsultaFrequencia classes={classesDoAno} year={year} estadoTurmas={estadoTurmas} />
+    </>
+  );
+}
+
 export default function FrequenciaPage() {
   const user = useCurrentUser();
   const podeMarcar = useMemo(() => user.role === "ADMIN" || user.role === "STAFF", [user.role]);
@@ -448,14 +545,7 @@ export default function FrequenciaPage() {
         </p>
       </div>
 
-      {podeMarcar ? (
-        <>
-          <MarcacaoFrequencia />
-          <ConsultaFrequencia />
-        </>
-      ) : (
-        <FrequenciaResponsavel />
-      )}
+      {podeMarcar ? <FrequenciaEquipe /> : <FrequenciaResponsavel />}
     </div>
   );
 }
