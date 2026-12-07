@@ -52,7 +52,7 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     prisma.user.findUnique({ where: { id: guardianId }, select: { cpf: true, enderecoCobranca: true, active: true } }),
     prisma.guardianStudent.findMany({
       where: { guardianId, student: { schoolId, deletedAt: null } },
-      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true } } },
+      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true, class: { select: { year: true } } } } },
     }),
   ]);
   const alunos = vinculos.map((v) => v.student);
@@ -66,15 +66,22 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
 
   const ids = alunos.map((a) => a.id);
   const anoAtual = hoje.getFullYear();
+  // Fechamento do ano anterior: o corte é o ano da turma atual de cada aluno, não o
+  // ano-calendário. Contrato futuro continua emitível (2027 >= turma 2026, rematrícula);
+  // contrato de ano anterior ao da turma não gera mais boletos para a família.
   const [destinos, contratos, boletos] = await Promise.all([
     destinosDosAlunos(ids),
     prisma.contrato.findMany({
-      where: { studentId: { in: ids }, status: STATUS_CONTRATO_COBRAVEL, anoLetivo: { gte: anoAtual }, modelo: { not: null } },
+      where: {
+        status: STATUS_CONTRATO_COBRAVEL,
+        modelo: { not: null },
+        OR: alunos.map((a) => ({ studentId: a.id, anoLetivo: { gte: a.class.year } })),
+      },
       orderBy: [{ anoLetivo: "desc" }, { updatedAt: "desc" }],
       select: { studentId: true, anoLetivo: true, modelo: true, condicoes: true },
     }),
     prisma.boleto.findMany({
-      where: { studentId: { in: ids }, mesReferencia: { gte: `${anoAtual}-01` } },
+      where: { OR: alunos.map((a) => ({ studentId: a.id, mesReferencia: { gte: `${a.class.year}-01` } })) },
       select: { studentId: true, mesReferencia: true, valor: true, status: true, codigoSolicitacao: true, porResponsavelFinanceiro: true, destinatarioId: true },
     }),
   ]);
@@ -85,7 +92,7 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     const contrato = contratos.find((c) => c.studentId === aluno.id);
     const vazio = { studentId: aluno.id, alunoNome: aluno.name, parcela: null, meses: [] as MesDoAno[] };
     if (!contrato) {
-      resultado.push({ ...vazio, anoLetivo: anoAtual + 1, bloqueio: "O contrato do próximo ano ainda não está assinado." });
+      resultado.push({ ...vazio, anoLetivo: Math.max(aluno.class.year, anoAtual + 1), bloqueio: "O contrato do próximo ano ainda não está assinado." });
       continue;
     }
     const destino = destinos.get(aluno.id);

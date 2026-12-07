@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     const aluno = await alunoDaEscola(session.schoolId, id);
     const modelo = await carregarModeloHistorico(session.schoolId);
     if (request.nextUrl.searchParams.get("medias") === "1") {
-      const medias = await mediasDoAno(session.schoolId, aluno.id);
+      const medias = await mediasDoAno(session.schoolId, aluno.id, aluno.class.year);
       return NextResponse.json({ ano: aluno.class.year, turma: aluno.class.name, medias: [...medias.values()] }, { headers: SEM_CACHE });
     }
     const { historico, salvoEm } = await historicoDoAluno(session.schoolId, aluno, modelo);

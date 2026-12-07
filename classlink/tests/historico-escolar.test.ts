@@ -190,6 +190,8 @@ describe("histórico preenchido com o que o app sabe", () => {
     // Componente do app que não está na lista padrão entra no fim.
     expect(h.disciplinas.at(-1)).toEqual({ nome: "Robótica", notas: ["", "", "", "7,0", ""] });
     expect(d.salvoEm).toBeNull();
+    // Médias só das notas do ano da turma atual do aluno (2026), sem misturar ano anterior.
+    expect(prismaMock.nota.findMany).toHaveBeenCalledWith({ where: { studentId: "al1", anoLetivo: 2026 } });
   });
 
   it("histórico salvo volta como foi salvo (com a data de hoje)", async () => {

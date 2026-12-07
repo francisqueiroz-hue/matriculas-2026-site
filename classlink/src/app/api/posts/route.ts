@@ -6,7 +6,7 @@ import { handleApiError } from "@/lib/http";
 import { createPostSchema } from "@/lib/validators";
 import { notifyUsers } from "@/lib/push";
 import { getSignedMediaUrl } from "@/lib/firebase-storage";
-import { filtroDeVisibilidade, turmasVisiveisNoMural } from "@/lib/visibilidade-posts";
+import { filtroDeVisibilidadeMural } from "@/lib/visibilidade-posts";
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirTurmaPublicavel } from "@/lib/turmas-acesso";
 import { exigirArea } from "@/lib/visibilidade-server";
@@ -33,13 +33,15 @@ export async function GET(request: NextRequest) {
     const cursor = request.nextUrl.searchParams.get("cursor") ?? undefined;
     const classIdFilter = request.nextUrl.searchParams.get("classId") ?? undefined;
 
-    const visibleClassIds = await turmasVisiveisNoMural(session);
+    // Família: turmas atuais dos filhos + escola toda só do ano da turma mais antiga em diante
+    // (fechamento do ano anterior); equipe como antes.
+    const filtro = await filtroDeVisibilidadeMural(session);
 
     const posts = await prisma.post.findMany({
       where: {
         schoolId: session.schoolId,
         ...(classIdFilter ? { classId: classIdFilter } : {}),
-        ...filtroDeVisibilidade(visibleClassIds),
+        ...filtro,
       },
       include: {
         author: { select: SELECT_PESSOA },

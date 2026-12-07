@@ -50,12 +50,19 @@ export function disciplinasDaEscola(schoolId: string) {
   return prisma.disciplina.findMany({ where: { schoolId }, orderBy: { nome: "asc" }, select: { id: true, nome: true } });
 }
 
-/** Boletim de um aluno (a permissão de quem vê é conferida na rota). */
-export async function montarBoletim(schoolId: string, studentId: string): Promise<LinhaBoletim[]> {
+/**
+ * Boletim de um aluno no ano letivo pedido (o ano da turma atual dele — a permissão de quem vê
+ * é conferida na rota). Só entram notas e prova final daquele ano: ao passar para a turma de
+ * 2027, o boletim de 2026 fecha para a família e não mistura com o novo (Francis, 07/12/2026).
+ * Sem ano (defensivo: a turma é obrigatória no cadastro), o boletim vem sem notas.
+ */
+export async function montarBoletim(schoolId: string, studentId: string, anoLetivo: number | null | undefined): Promise<LinhaBoletim[]> {
   const [disciplinas, notas, provaFinal] = await Promise.all([
     disciplinasDaEscola(schoolId),
-    prisma.nota.findMany({ where: { studentId } }),
-    prisma.resultadoProvaFinal.findMany({ where: { studentId }, select: { disciplinaId: true } }),
+    anoLetivo ? prisma.nota.findMany({ where: { studentId, anoLetivo } }) : Promise.resolve([]),
+    anoLetivo
+      ? prisma.resultadoProvaFinal.findMany({ where: { studentId, anoLetivo }, select: { disciplinaId: true } })
+      : Promise.resolve([]),
   ]);
   return linhasDoBoletim(disciplinas, notas, provaFinal.map((r) => r.disciplinaId));
 }

@@ -17,7 +17,10 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
     await exigirDirecaoSeAdmin(session);
     const { id } = await ctx.params;
 
-    const boleto = await prisma.boleto.findFirst({ where: { id, schoolId: session.schoolId } });
+    const boleto = await prisma.boleto.findFirst({
+      where: { id, schoolId: session.schoolId },
+      include: { student: { select: { class: { select: { year: true } } } } },
+    });
     if (!boleto || !boleto.codigoSolicitacao) {
       return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
     }
@@ -27,6 +30,12 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
         where: { guardianId_studentId: { guardianId: session.sub, studentId: boleto.studentId } },
       });
       if (!responsavelVeItem(boleto, !!vinculo, session.sub)) return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
+      // Fechamento do ano anterior: boleto pago/cancelado de ano anterior ao da turma atual
+      // fecha para a família (404, como na lista). Em aberto continua pagável. Direção: igual.
+      const anoCompetencia = Number(boleto.mesReferencia.slice(0, 4));
+      if (anoCompetencia < boleto.student.class.year && (boleto.status === "PAGO" || boleto.status === "CANCELADO")) {
+        return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
+      }
     }
 
     // Conta de demonstração: o boleto é fictício e nunca existiu no Inter.

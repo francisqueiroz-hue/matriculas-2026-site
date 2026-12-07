@@ -7,9 +7,10 @@ const perfis = vi.hoisted(() => new Map<string, { role: string; funcao: string |
 vi.mock("@/lib/session", () => ({
   perfilDaSessao: vi.fn(async (s: { sub: string }) => perfis.get(s.sub)),
 }));
-vi.mock("@/lib/escopo-acesso", () => ({
-  visibilidadePorPublico: vi.fn(async () => ({ condicoes: [{ audience: "SCHOOL" }], vinculos: [] })),
-}));
+const visibilidadeMock = vi.hoisted(() =>
+  vi.fn(async () => ({ condicoes: [{ audience: "SCHOOL" }] as unknown[], vinculos: [] as unknown[] })),
+);
+vi.mock("@/lib/escopo-acesso", () => ({ visibilidadePorPublico: visibilidadeMock }));
 
 import { carregarEnqueteVisivel, filtroDeVisibilidadeEnquetes, publicoDaEnquete, respondeEstaEnquete } from "@/lib/enquetes-acesso";
 
@@ -17,6 +18,7 @@ const s = (sub: string, role: string) => ({ sub, role, schoolId: "s1" }) as neve
 
 beforeEach(() => {
   vi.clearAllMocks();
+  visibilidadeMock.mockResolvedValue({ condicoes: [{ audience: "SCHOOL" }], vinculos: [] });
   perfis.clear();
   perfis.set("dir", { role: "ADMIN", funcao: "DIRECAO", isCoordenacao: false });
   perfis.set("sec", { role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false });
@@ -39,6 +41,30 @@ describe("quem vê quais enquetes", () => {
     expect(await filtroDeVisibilidadeEnquetes(s("dir", "ADMIN"))).toEqual({});
     expect(await filtroDeVisibilidadeEnquetes(s("sec", "ADMIN"))).toEqual({});
     expect(await filtroDeVisibilidadeEnquetes(s("coord", "STAFF"))).toEqual({});
+  });
+
+  it("família com filho na turma de 2027: o fechamento do ano anterior passa pelo filtro (lista, detalhe e responder)", async () => {
+    // Condições como visibilidadePorPublico devolve para turma de 2027: escola toda só de
+    // 2027 em diante — enquete da escola toda de 2026 fica fora da lista e do detalhe.
+    const condicoes = [
+      { audience: "SCHOOL", dataCriacao: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } },
+      { audience: "CLASS", classId: { in: ["2ano"] } },
+    ];
+    visibilidadeMock.mockResolvedValue({ condicoes, vinculos: [] });
+    expect(await filtroDeVisibilidadeEnquetes(s("g1", "GUARDIAN"))).toEqual({ interna: false, OR: condicoes });
+    prismaMock.enquete.findFirst.mockResolvedValue(null);
+    expect(await carregarEnqueteVisivel(s("g1", "GUARDIAN"), "e2026")).toBeNull();
+    expect(prismaMock.enquete.findFirst.mock.calls[0][0].where).toEqual({
+      AND: [{ id: "e2026", schoolId: "s1" }, { interna: false, OR: condicoes }],
+    });
+  });
+
+  it("família sem filho ativo não vê enquete nenhuma, nem da escola toda", async () => {
+    visibilidadeMock.mockResolvedValue({ condicoes: [{ audience: "CLASS", classId: { in: [] } }], vinculos: [] });
+    expect(await filtroDeVisibilidadeEnquetes(s("g1", "GUARDIAN"))).toEqual({
+      interna: false,
+      OR: [{ audience: "CLASS", classId: { in: [] } }],
+    });
   });
 
   it("a consulta da enquete aplica o filtro junto com a escola", async () => {

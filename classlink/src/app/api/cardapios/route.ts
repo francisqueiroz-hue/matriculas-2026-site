@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { dataParaDate, publicarCardapiosDevidos, salvarCardapioSchema, segundaAtual, somarDias } from "@/lib/cardapios";
-import { exigirGestaoCardapio, paraTela, turmasVisiveis } from "@/lib/cardapios-acesso";
+import { escopoVisivelCardapios, exigirGestaoCardapio, paraTela } from "@/lib/cardapios-acesso";
 import { perfilDoUsuario } from "@/lib/permissoes-mensagens";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -22,7 +22,10 @@ export async function GET() {
 
     const podeEditar = (await perfilDoUsuario(session.sub)) === "gestao";
     const semana = segundaAtual();
-    const turmas = await turmasVisiveis(session);
+    // Família: turmas atuais dos filhos + escola toda só do ano da turma mais antiga em
+    // diante (fechamento do ano anterior); sem filho ativo, nenhum cardápio.
+    const { turmas, desdeEscola, semFilhoAtivo } = await escopoVisivelCardapios(session);
+    if (semFilhoAtivo) return NextResponse.json({ podeEditar, segundaAtual: semana, cardapios: [] });
 
     const cardapios = await prisma.cardapio.findMany({
       where: {
@@ -30,7 +33,14 @@ export async function GET() {
         ...(podeEditar
           ? { semanaInicio: { gte: dataParaDate(somarDias(semana, -28)) } }
           : { status: "PUBLICADO", semanaInicio: { gte: dataParaDate(somarDias(semana, -21)) } }),
-        ...(turmas === null ? {} : { OR: [{ classId: null }, { classId: { in: turmas } }] }),
+        ...(turmas === null
+          ? {}
+          : {
+              OR: [
+                { classId: null, ...(desdeEscola ? { semanaInicio: { gte: desdeEscola } } : {}) },
+                { classId: { in: turmas } },
+              ],
+            }),
       },
       include: INCLUDE,
       orderBy: [{ semanaInicio: "desc" }, { classId: "asc" }],

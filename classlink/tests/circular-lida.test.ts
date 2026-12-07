@@ -89,14 +89,16 @@ beforeEach(() => {
 describe("GET /api/comunicados", () => {
   it("família recebe lidoEm da própria abertura e a lista sai como lida", async () => {
     prismaMock.guardianStudent.findMany.mockResolvedValue([
-      { studentId: "a1", student: { classId: "t1" } },
-      { studentId: "a2", student: { classId: "t2" } },
+      { studentId: "a1", student: { classId: "t1", class: { year: 2027 } } },
+      { studentId: "a2", student: { classId: "t2", class: { year: 2027 } } },
     ]);
     const quando = new Date("2026-10-21T10:00:00Z");
     prismaMock.comunicado.findMany.mockResolvedValue([{ ...base, id: "c1", tipo: "CIRCULAR", leituras: [{ userId: "g1", lidoEm: quando }] }]);
 
     const json = await (await GET()).json();
     const args = prismaMock.comunicado.findMany.mock.calls[0][0];
+    // Fechamento do ano anterior: filhos na turma de 2027, comunicado da escola toda só de 2027 em diante.
+    expect(args.where.OR[0]).toEqual({ audience: "SCHOOL", dataCriacao: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } });
     expect(args.include.leituras).toEqual({ where: { userId: "g1" }, select: { userId: true, lidoEm: true } });
     expect(json.comunicados[0].lidoEm).toBe(quando.toISOString());
     expect(json.comunicados[0].leituras).toBeUndefined();

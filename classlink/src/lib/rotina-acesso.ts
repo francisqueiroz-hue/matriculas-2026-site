@@ -15,6 +15,8 @@ const RESTRITO = "Rotina restrita à direção, à secretaria, à coordenação 
  *   escola, se a direção não desligou a área "Rotina diária" para a coordenação em Configurações;
  * - professores e demais: 403.
  * Escrever (preencher, corrigir, apagar) é só da escola: `exigirEscola`.
+ * O ano da turma vem junto (`aluno.class.year`): a rota fecha para a família a rotina de ano
+ * anterior ao da turma atual do aluno (Francis, 07/12/2026).
  */
 export async function acessoRotina(studentId: string) {
   const session = await requireSession();
@@ -35,7 +37,7 @@ export async function acessoRotina(studentId: string) {
   }
   const aluno = await prisma.student.findFirst({
     where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-    select: { id: true, name: true, class: { select: { name: true } } },
+    select: { id: true, name: true, class: { select: { name: true, year: true } } },
   });
   if (!aluno) throw new AuthError("Aluno não encontrado", 404);
   return { session, papel, aluno };

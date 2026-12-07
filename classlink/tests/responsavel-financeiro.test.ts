@@ -188,6 +188,7 @@ describe("contratos na tela da família", () => {
 
   it("o pedagógico não vê o contrato novo enviado ao financeiro; o anterior continua visível", async () => {
     banco.contrato.findMany.mockResolvedValue([contrato("novo", true, "mae"), contrato("antigo", false, null)]);
+    banco.guardianStudent.findMany.mockResolvedValue([{ studentId: "a1", student: { classId: "t1", class: { year: 2026 } } }]);
     sessao.atual = { sub: "pai", role: "GUARDIAN", schoolId: "s1", name: "João" };
     const pai = await (await listarContratos(new NextRequest("http://t/api/contratos"))).json();
     expect(pai.contratos.map((c: { id: string }) => c.id)).toEqual(["antigo"]);
