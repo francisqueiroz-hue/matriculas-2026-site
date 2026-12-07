@@ -21,7 +21,7 @@ const banco = vi.hoisted(() => {
     tx,
     prisma: {
       contrato: { findFirst: vi.fn(), findMany: vi.fn(async () => []) },
-      boleto: { findMany: vi.fn(async () => []) },
+      boleto: { findMany: vi.fn(async () => [] as unknown[]) },
       guardianStudent: { findUnique: vi.fn() },
       contratoArquivo: { findFirst: vi.fn() },
       student: { findUnique: vi.fn(async () => ({ name: "Ana Souza" })) },
