@@ -82,15 +82,14 @@ export async function GET(request: NextRequest) {
         where: {
           schoolId: session.schoolId,
           student: { deletedAt: null, guardians: { some: { guardianId: session.sub } } },
-          // Fechamento do ano anterior, por aluno: contrato completo de ano anterior ao da
-          // turma atual some; o ainda pendente (aguardando assinatura/conferência/original
-          // ou devolvido) continua acessível até completar. Ano futuro não fecha.
+          // Fechamento do ano anterior, por aluno: contrato de ano anterior ao da turma
+          // atual some em qualquer status (completo ou pendente). Ano futuro não fecha.
           ...(filhos.length === 0
             ? { studentId: { in: [] } }
             : {
                 OR: filhos.map((f) => ({
                   studentId: f.studentId,
-                  OR: [{ anoLetivo: { gte: f.anoTurma } }, { status: { not: "COMPLETO" as const } }],
+                  anoLetivo: { gte: f.anoTurma },
                 })),
               }),
         },

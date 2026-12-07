@@ -3,6 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { atualizarSolicitacaoSchema } from "@/lib/solicitacoes-matricula";
+import {
+  CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+  mensagemPendenciaRenovacao,
+  pendenciasRenovacao,
+} from "@/lib/renovacao-pendencia-server";
 
 /** Atualiza o status do atendimento e/ou as anotações internas de uma solicitação. */
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/matriculas/[id]">) {
@@ -13,6 +18,33 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
 
     const existente = await prisma.solicitacaoMatricula.findFirst({ where: { id, schoolId: session.schoolId } });
     if (!existente) return NextResponse.json({ error: "Solicitação não encontrada" }, { status: 404 });
+
+    // Trava de renovação: rematrícula de responsável conhecido não vira "Matriculado"
+    // com contrato do ano anterior não quitado. Solicitação pública (sem responsável
+    // vinculado) não identifica o aluno: a trava vale nos demais pontos (contrato,
+    // troca de turma), não por nome/telefone aqui.
+    if (body.status === "MATRICULADO" && existente.tipo === "REMATRICULA" && existente.responsavelId) {
+      const vinculos = await prisma.guardianStudent.findMany({
+        where: { guardianId: existente.responsavelId, student: { schoolId: session.schoolId, deletedAt: null } },
+        select: { student: { select: { id: true, name: true, class: { select: { year: true } } } } },
+      });
+      const aRenovar = vinculos.map((v) => v.student).filter((a) => a.class.year < existente.anoLetivo);
+      const pendencias = await pendenciasRenovacao(
+        prisma,
+        session.schoolId,
+        aRenovar.map((a) => ({ studentId: a.id, anoDestino: existente.anoLetivo })),
+      );
+      const bloqueados = aRenovar.filter((a) => pendencias.has(a.id));
+      if (bloqueados.length > 0) {
+        return NextResponse.json(
+          {
+            error: mensagemPendenciaRenovacao(bloqueados.map((a) => a.name).join(", "), existente.anoLetivo),
+            codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+          },
+          { status: 409 },
+        );
+      }
+    }
 
     // 1º retorno: só quando sai de "Nova". Solicitações já atendidas antes desta medição ficam
     // sem o momento (fora da mediana), em vez de receber uma data inventada.

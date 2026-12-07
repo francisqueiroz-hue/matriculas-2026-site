@@ -11,6 +11,8 @@ import {
   type ItemComDestinatario,
   type VinculoResponsavel,
 } from "@/lib/responsavel-financeiro";
+import { mensagemPendenciaRenovacao, pendenciaRenovacaoAluno } from "@/lib/renovacao-pendencia-server";
+import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 
 /** Impressão digital SHA-256 (hex) do arquivo — comprova que o PDF guardado é o mesmo que foi enviado. */
 export function sha256Hex(bytes: Uint8Array): string {
@@ -21,9 +23,9 @@ export function sha256Hex(bytes: Uint8Array): string {
  * Carrega o contrato garantindo o acesso: direção (ADMIN) vê os da própria escola;
  * responsável só vê contratos de alunos vinculados a ele e, nos contratos da regra do
  * responsável financeiro, só se for o destinatário. Fechamento do ano anterior: para a
- * família, contrato COMPLETO de ano letivo anterior ao da turma atual do aluno fecha
- * (inclusive o download do arquivo assinado); contrato anterior ainda pendente continua
- * acessível até completar, e ano futuro (rematrícula) não fecha. Retorna null quando não há
+ * família, contrato de ano letivo anterior ao da turma atual do aluno fecha em qualquer
+ * status (inclusive o download do arquivo assinado e o envio de pendências); ano futuro
+ * (rematrícula) não fecha. Retorna null quando não há
  * acesso — a rota responde 404 para não revelar que o contrato existe.
  */
 export async function carregarContratoComAcesso(contratoId: string, session: AccessTokenPayload) {
@@ -35,13 +37,32 @@ export async function carregarContratoComAcesso(contratoId: string, session: Acc
   const { student, ...contrato } = achado;
   if (session.role === "ADMIN") return contrato;
   if (session.role === "GUARDIAN") {
-    if (contrato.anoLetivo < student.class.year && contrato.status === "COMPLETO") return null;
+    if (contrato.anoLetivo < student.class.year) return null;
     const vinculo = await prisma.guardianStudent.findUnique({
       where: { guardianId_studentId: { guardianId: session.sub, studentId: contrato.studentId } },
     });
     return responsavelVeItem(contrato, !!vinculo, session.sub) ? contrato : null;
   }
   return null;
+}
+
+/**
+ * Trava de renovação sobre um contrato já carregado: se os anos anteriores ao ano do
+ * contrato não estão quitados, devolve a mensagem de bloqueio; senão, null. Usada nos
+ * envios da família (dados/assinado) — o contrato do ano seguinte continua visível,
+ * mas não anda enquanto o anterior não quitar. Contrato de ano anterior ao da campanha
+ * (o do ano corrente, por exemplo) não é renovação: concluí-lo faz parte da quitação.
+ */
+export async function bloqueioRenovacaoDoContrato(contrato: {
+  schoolId: string;
+  studentId: string;
+  anoLetivo: number;
+}): Promise<string | null> {
+  if (contrato.anoLetivo < CAMPANHA_REMATRICULA.ano) return null;
+  const pendencia = await pendenciaRenovacaoAluno(prisma, contrato.schoolId, contrato.studentId, contrato.anoLetivo);
+  if (!pendencia) return null;
+  const aluno = await prisma.student.findUnique({ where: { id: contrato.studentId }, select: { name: true } });
+  return mensagemPendenciaRenovacao(aluno?.name, contrato.anoLetivo);
 }
 
 const vinculoSelect = {

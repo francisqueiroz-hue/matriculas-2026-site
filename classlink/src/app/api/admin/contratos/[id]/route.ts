@@ -8,6 +8,12 @@ import { avisadosDoContrato, lerPdfDoBlob } from "@/lib/contratos-server";
 import { conferirAssinaturasPdf } from "@/lib/assinatura-pdf";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { notifyUsers } from "@/lib/push";
+import {
+  CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+  mensagemPendenciaRenovacao,
+  pendenciaRenovacaoAluno,
+} from "@/lib/renovacao-pendencia-server";
+import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 
 const EVENTO_POR_ACAO = { APROVAR: "CONFERIDO", DEVOLVER: "DEVOLVIDO", ORIGINAL_RECEBIDO: "ORIGINAL_RECEBIDO", REABRIR: "DEVOLVIDO" } as const;
 
@@ -64,6 +70,18 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
         { error: "Este contrato foi registrado pela escola, sem modelo para a família assinar. Use \"Anexar/substituir o contrato assinado\"." },
         { status: 409 },
       );
+    }
+
+    // Trava de renovação: concluir o contrato do ano (aprovar / via original recebida)
+    // exige o ano anterior quitado. Devolver/reabrir continua livre.
+    if ((body.acao === "APROVAR" || body.acao === "ORIGINAL_RECEBIDO") && contrato.anoLetivo >= CAMPANHA_REMATRICULA.ano) {
+      const pendencia = await pendenciaRenovacaoAluno(prisma, session.schoolId, contrato.studentId, contrato.anoLetivo);
+      if (pendencia) {
+        return NextResponse.json(
+          { error: mensagemPendenciaRenovacao(contrato.student.name, contrato.anoLetivo), codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO },
+          { status: 409 },
+        );
+      }
     }
 
     if (body.acao === "APROVAR" && contrato.metodoAssinatura === "GOVBR" && !body.confirmarSemAssinatura) {

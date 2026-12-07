@@ -2,9 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Fechamento do ano anterior para a família no Financeiro/Contratos (Francis, 07/12/2026):
-// fecha histórico concluído de ano anterior ao da turma atual de cada filho (boleto
-// pago/cancelado, contrato completo), mas NÃO fecha obrigação pendente (boleto em aberto
-// continua pagável; contrato pendente continua acessível até completar). Ano futuro
+// contrato e boleto de ano anterior ao da turma atual de cada filho ficam bloqueados em
+// qualquer status (inclusive boleto em aberto e contrato pendente). Ano futuro
 // (rematrícula) não fecha e a equipe (ADMIN) não é afetada. Filtro sempre por aluno.
 
 const prismaMock = vi.hoisted(() => ({
@@ -53,36 +52,24 @@ beforeEach(() => {
 });
 
 describe("GET /api/billing/boletos (lista da família)", () => {
-  it("filtro por aluno: ano da turma em diante, ou ano anterior ainda em aberto", async () => {
+  it("filtro por aluno: só ano da turma em diante, sem exceção para boleto em aberto", async () => {
     await listarBoletos();
     const where = prismaMock.boleto.findMany.mock.calls[0][0].where;
     expect(where.status).toEqual({ not: "CANCELADO" });
     expect(where.OR).toEqual([
-      {
-        studentId: "a1",
-        OR: [
-          { mesReferencia: { gte: "2027-01" } },
-          { mesReferencia: { lt: "2027-01" }, status: { in: ["PENDENTE", "VENCIDO", "ERRO"] } },
-        ],
-      },
-      {
-        studentId: "a2",
-        OR: [
-          { mesReferencia: { gte: "2026-01" } },
-          { mesReferencia: { lt: "2026-01" }, status: { in: ["PENDENTE", "VENCIDO", "ERRO"] } },
-        ],
-      },
+      { studentId: "a1", mesReferencia: { gte: "2027-01" } },
+      { studentId: "a2", mesReferencia: { gte: "2026-01" } },
     ]);
   });
 });
 
 describe("GET /api/contratos (lista da família)", () => {
-  it("filtro por aluno: ano da turma em diante, ou contrato ainda pendente", async () => {
+  it("filtro por aluno: só ano da turma em diante, sem exceção para contrato pendente", async () => {
     await listarContratos(new NextRequest("http://t/api/contratos"));
     const where = prismaMock.contrato.findMany.mock.calls[0][0].where;
     expect(where.OR).toEqual([
-      { studentId: "a1", OR: [{ anoLetivo: { gte: 2027 } }, { status: { not: "COMPLETO" } }] },
-      { studentId: "a2", OR: [{ anoLetivo: { gte: 2026 } }, { status: { not: "COMPLETO" } }] },
+      { studentId: "a1", anoLetivo: { gte: 2027 } },
+      { studentId: "a2", anoLetivo: { gte: 2026 } },
     ]);
   });
 });
@@ -103,19 +90,17 @@ describe("GET /api/billing/boletos/[id]/pdf", () => {
     student: { class: { year: anoTurma } },
   });
 
-  it("boleto 2026 pago ou cancelado com turma 2027: 404 para a família, sem buscar o PDF", async () => {
-    prismaMock.boleto.findFirst.mockResolvedValue(boleto("2026-12", "PAGO", 2027));
-    expect((await pedir()).status).toBe(404);
-    prismaMock.boleto.findFirst.mockResolvedValue(boleto("2026-12", "CANCELADO", 2027));
-    expect((await pedir()).status).toBe(404);
+  it("boleto 2026 com turma 2027: 404 para a família em qualquer status, sem buscar o PDF", async () => {
+    for (const status of ["PAGO", "CANCELADO", "PENDENTE", "VENCIDO", "ERRO"]) {
+      prismaMock.boleto.findFirst.mockResolvedValue(boleto("2026-12", status, 2027));
+      expect((await pedir()).status).toBe(404);
+    }
     expect(baixarPdf).not.toHaveBeenCalled();
   });
 
-  it("boleto 2026 em aberto com turma 2027: continua pagável (PDF sai)", async () => {
-    for (const status of ["PENDENTE", "VENCIDO", "ERRO"]) {
-      prismaMock.boleto.findFirst.mockResolvedValue(boleto("2026-12", status, 2027));
-      expect((await pedir()).status).toBe(200);
-    }
+  it("boleto 2026 em aberto com turma 2026: acesso normal continua", async () => {
+    prismaMock.boleto.findFirst.mockResolvedValue(boleto("2026-12", "PENDENTE", 2026));
+    expect((await pedir()).status).toBe(200);
   });
 
   it("boleto 2027 pago com turma 2026 (rematrícula): acessível", async () => {
@@ -144,16 +129,16 @@ describe("carregarContratoComAcesso (download/dados/assinado/envio)", () => {
   const familia = { sub: "g1", role: "GUARDIAN", schoolId: "s1" } as never;
   const direcao = { sub: "adm1", role: "ADMIN", schoolId: "s1" } as never;
 
-  it("contrato 2026 completo com turma 2027: fecha para a família (null → 404 nas rotas)", async () => {
-    prismaMock.contrato.findFirst.mockResolvedValue(contrato(2026, "COMPLETO", 2027));
-    expect(await carregarContratoComAcesso("c1", familia)).toBeNull();
+  it("contrato 2026 com turma 2027: fecha para a família em qualquer status (null → 404 nas rotas)", async () => {
+    for (const status of ["COMPLETO", "AGUARDANDO_ASSINATURA", "DEVOLVIDO", "EM_CONFERENCIA", "AGUARDANDO_ORIGINAL"]) {
+      prismaMock.contrato.findFirst.mockResolvedValue(contrato(2026, status, 2027));
+      expect(await carregarContratoComAcesso("c1", familia)).toBeNull();
+    }
   });
 
-  it("contrato 2026 ainda pendente com turma 2027: continua acessível até completar", async () => {
-    for (const status of ["AGUARDANDO_ASSINATURA", "DEVOLVIDO", "EM_CONFERENCIA", "AGUARDANDO_ORIGINAL"]) {
-      prismaMock.contrato.findFirst.mockResolvedValue(contrato(2026, status, 2027));
-      expect(await carregarContratoComAcesso("c1", familia)).toMatchObject({ id: "c1", status });
-    }
+  it("contrato 2026 pendente com turma 2026: acesso normal continua", async () => {
+    prismaMock.contrato.findFirst.mockResolvedValue(contrato(2026, "AGUARDANDO_ASSINATURA", 2026));
+    expect(await carregarContratoComAcesso("c1", familia)).toMatchObject({ id: "c1", anoLetivo: 2026 });
   });
 
   it("contrato 2027 completo com turma 2026 (rematrícula): acessível", async () => {

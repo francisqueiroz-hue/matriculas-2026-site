@@ -10,6 +10,7 @@ const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn(),
   student: { findMany: vi.fn() },
   contrato: { findMany: vi.fn() },
+  boleto: { findMany: vi.fn() },
   contratoConfig: { findUnique: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -52,9 +53,10 @@ beforeEach(() => {
   vi.mocked(notifyUsers).mockReset().mockResolvedValue(undefined as never);
   prismaMock.contratoConfig.findUnique.mockResolvedValue(null);
   prismaMock.contrato.findMany.mockResolvedValue([]);
+  prismaMock.boleto.findMany.mockResolvedValue([]);
   prismaMock.student.findMany.mockResolvedValue([
-    { id: "a1", name: "Lia", mensalidadeValor: "2500.00", bolsista: false, class: { name: "Maternal" } },
-    { id: "a2", name: "Rui", mensalidadeValor: null, bolsista: false, class: { name: "Maternal" } },
+    { id: "a1", name: "Lia", mensalidadeValor: "2500.00", bolsista: false, class: { name: "Maternal", year: 2026 } },
+    { id: "a2", name: "Rui", mensalidadeValor: null, bolsista: false, class: { name: "Maternal", year: 2026 } },
   ]);
   prismaMock.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
   tx.contrato.create.mockResolvedValue({ id: "c1" });
@@ -76,7 +78,7 @@ describe("envio da renovação com correção", () => {
   });
 
   it("bolsista não bloqueia: contrato sem parcelas e com a isenção", async () => {
-    prismaMock.student.findMany.mockResolvedValue([{ id: "a2", name: "Rui", mensalidadeValor: null, bolsista: true, class: { name: "Maternal" } }]);
+    prismaMock.student.findMany.mockResolvedValue([{ id: "a2", name: "Rui", mensalidadeValor: null, bolsista: true, class: { name: "Maternal", year: 2026 } }]);
     const res = await POST(req({ ...corpo, itens: [{ studentId: "a2", etapa: "EI" }] }));
     const json = await res.json();
     expect(json.ignorados).toEqual([]);
@@ -104,8 +106,8 @@ describe("aviso às famílias no envio em lote", () => {
 
   it("falha no aviso não derruba os demais", async () => {
     prismaMock.student.findMany.mockResolvedValue([
-      { id: "a1", name: "Lia", mensalidadeValor: "2500.00", bolsista: false, class: { name: "Maternal" } },
-      { id: "a3", name: "Bia", mensalidadeValor: "2500.00", bolsista: false, class: { name: "Maternal" } },
+      { id: "a1", name: "Lia", mensalidadeValor: "2500.00", bolsista: false, class: { name: "Maternal", year: 2026 } },
+      { id: "a3", name: "Bia", mensalidadeValor: "2500.00", bolsista: false, class: { name: "Maternal", year: 2026 } },
     ]);
     vi.mocked(notifyUsers).mockRejectedValueOnce(new Error("firebase fora")).mockResolvedValueOnce(undefined as never);
     const erro = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -134,5 +136,19 @@ describe("envio em lote com mais de um responsável", () => {
     await POST(req({ ...corpo, itens: [{ studentId: "a1", etapa: "EI" }] }));
     for (const t of afterTarefas.splice(0)) await t();
     expect(vi.mocked(notifyUsers).mock.calls[0][0]).toEqual(["mae"]);
+  });
+});
+
+describe("trava de renovação no lote", () => {
+  it("aluno com boleto do ano anterior em aberto fica fora, com o motivo; os demais seguem a regra normal", async () => {
+    prismaMock.boleto.findMany.mockResolvedValue([{ studentId: "a1", mesReferencia: "2026-12", status: "PENDENTE" }]);
+    const res = await POST(req(corpo));
+    const json = await res.json();
+    expect(json.criados).toEqual([]);
+    expect(json.ignorados).toEqual([
+      { studentId: "a1", nome: "Lia", motivo: expect.stringMatching(/quitar o contrato do ano anterior/) },
+      { studentId: "a2", nome: "Rui", motivo: "Mensalidade não cadastrada — preencha no cadastro do aluno antes de enviar" },
+    ]);
+    expect(tx.contrato.create).not.toHaveBeenCalled();
   });
 });

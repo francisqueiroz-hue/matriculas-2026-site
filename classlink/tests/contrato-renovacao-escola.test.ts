@@ -17,7 +17,8 @@ const banco = vi.hoisted(() => {
   return {
     tx,
     prisma: {
-      contrato: { findFirst: vi.fn() },
+      contrato: { findFirst: vi.fn(), findMany: vi.fn(async () => []) },
+      boleto: { findMany: vi.fn(async () => []) },
       student: { findFirst: vi.fn() },
       guardianStudent: { findMany: vi.fn(async () => [{ studentId: "a1", guardianId: "resp1", responsavelFinanceiro: false, guardian: { active: true, deletedAt: null, role: "GUARDIAN", cpf: null } }]) },
       contratoArquivo: { findMany: vi.fn(async () => []) },
@@ -376,5 +377,27 @@ describe("assinado em papel: confirmar sem o PDF e anexar depois", () => {
     expect(res.status).toBe(201);
     expect(banco.tx.contrato.create.mock.calls[0][0].data.pdfAssinadoPendente).toBe(false);
     expect(banco.tx.contratoArquivo.create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("trava de renovação na confirmação pela escola", () => {
+  it("contrato do ano anterior não completo: não confirma a renovação 2027", async () => {
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", status: "AGUARDANDO_ASSINATURA", anoLetivo: 2027, titulo: "Contrato 2027", _count: { arquivos: 0 } });
+    banco.prisma.contrato.findMany.mockResolvedValueOnce([
+      { studentId: "a1", anoLetivo: 2026, status: "AGUARDANDO_ASSINATURA", createdAt: new Date(2026, 0, 10) },
+    ]);
+    const res = await confirmar(formulario({ ...base, contratoId: "c1" }));
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.error).toMatch(/quitar o contrato do ano anterior/);
+    expect(json.codigo).toBe("CONTRATO_ANTERIOR_NAO_QUITADO");
+    expect(banco.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("contrato 2027 já completo: anexar o PDF continua livre mesmo com pendência anterior", async () => {
+    banco.prisma.contrato.findFirst.mockResolvedValue({ id: "c1", status: "COMPLETO", anoLetivo: 2027, titulo: "x", _count: { arquivos: 0 } });
+    banco.prisma.boleto.findMany.mockResolvedValueOnce([{ studentId: "a1", mesReferencia: "2026-12", status: "PENDENTE" }]);
+    const res = await confirmar(formulario({ ...base, contratoId: "c1" }));
+    expect(res.status).toBe(201);
   });
 });
