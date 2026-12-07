@@ -161,8 +161,11 @@ function MarcacaoFrequencia({
   const enviando = useRef(false);
 
   // Ao trocar o ano letivo, limpa turma e chamada carregada para não lançar
-  // frequência em turma do ano errado (a data escolhida é mantida).
-  useEffect(() => {
+  // frequência em turma do ano errado (a data escolhida é mantida). Reset durante
+  // a renderização, sem useEffect (padrão recomendado do React).
+  const [prevYear, setPrevYear] = useState(year);
+  if (prevYear !== year) {
+    setPrevYear(year);
     setClassId("");
     setStudents([]);
     setMarks({});
@@ -170,7 +173,7 @@ function MarcacaoFrequencia({
     setCarregando(false);
     setErro(null);
     setSucesso(null);
-  }, [year]);
+  }
 
   useEffect(() => {
     if (!classId || !date) return;
@@ -366,12 +369,15 @@ function ConsultaFrequencia({
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
 
-  // Ao trocar o ano letivo, limpa turma e aluno selecionados.
-  useEffect(() => {
+  // Ao trocar o ano letivo, limpa turma e aluno selecionados. Reset durante a
+  // renderização, sem useEffect (padrão recomendado do React).
+  const [prevYear, setPrevYear] = useState(year);
+  if (prevYear !== year) {
+    setPrevYear(year);
     setClassId("");
     setStudents([]);
     setStudentId("");
-  }, [year]);
+  }
 
   useEffect(() => {
     if (!classId) return;
