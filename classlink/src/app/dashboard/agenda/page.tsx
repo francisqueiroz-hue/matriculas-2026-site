@@ -10,6 +10,7 @@ import { separarEventos } from "@/lib/agenda";
 interface ClassOption {
   id: string;
   name: string;
+  year: number;
 }
 
 interface EventItem {
@@ -70,6 +71,9 @@ export default function AgendaPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startsAt, setStartsAt] = useState("");
+  // Ano letivo: filtra o seletor de turma do evento pelo campo year (os nomes
+  // se repetem entre os anos) — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [classId, setClassId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
@@ -120,6 +124,8 @@ export default function AgendaPage() {
     load();
   }
 
+  const years = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const classesDoAno = classes.filter((c) => c.year === year);
   const canCreate = podePublicar(perfilAcessoDe(user));
   const { proximos, anteriores } = separarEventos(events ?? []);
 
@@ -168,19 +174,38 @@ export default function AgendaPage() {
               className="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
             />
             <select
+              aria-label="Ano letivo da turma do evento"
+              value={year}
+              onChange={(e) => {
+                setYear(Number(e.target.value));
+                // Limpa a turma escolhida: ela pode ser do outro ano.
+                setClassId("");
+              }}
+              className="w-28 rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <select
               aria-label="Turma do evento"
               value={classId}
               onChange={(e) => setClassId(e.target.value)}
               className="rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
             >
               <option value="">Toda a escola</option>
-              {classes.map((c) => (
+              {classesDoAno.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
           </div>
+          {classes.length > 0 && classesDoAno.length === 0 && (
+            <p className="text-sm text-slate-500">Nenhuma turma em {year} — o evento fica para toda a escola.</p>
+          )}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button type="submit" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
             Criar evento

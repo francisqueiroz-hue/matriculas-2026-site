@@ -12,6 +12,7 @@ import { turmaDoFundamentalI } from "@/lib/relatorio-infantil";
 interface ClassOption {
   id: string;
   name: string;
+  year: number;
 }
 interface StudentOption {
   id: string;
@@ -59,6 +60,9 @@ const SITUACAO_LABEL: Record<BoletimLinha["situacao"], string> = {
  */
 function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeExportar: boolean }) {
   const [classes, setClasses] = useState<ClassOption[]>([]);
+  // Ano letivo: filtra o seletor de turma pelo campo year (os nomes se repetem
+  // entre os anos) — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [classId, setClassId] = useState("");
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [studentId, setStudentId] = useState("");
@@ -67,6 +71,22 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
   const [salvando, setSalvando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
+  const years = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const classesDoAno = classes.filter((c) => c.year === year);
+
+  // Ao trocar o ano letivo, limpa turma, aluno e boletim carregado para não
+  // lançar nota em turma do ano errado. Reset durante a renderização, sem
+  // useEffect (padrão recomendado do React; o lint reprova setState em efeito).
+  const [prevYear, setPrevYear] = useState(year);
+  if (prevYear !== year) {
+    setPrevYear(year);
+    setClassId("");
+    setStudents([]);
+    setStudentId("");
+    setBoletim(null);
+    setErro(null);
+  }
+
   useEffect(() => {
     // Notas só no Fundamental I: as turmas da Educação Infantil usam o Relatório individual.
     apiJson<{ classes: ClassOption[] }>("/api/admin/classes").then((data) => setClasses(data.classes.filter((c) => turmaDoFundamentalI(c.name))));
@@ -74,7 +94,13 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
 
   useEffect(() => {
     if (!classId) return;
-    apiJson<{ students: StudentOption[] }>(`/api/admin/students?classId=${classId}`).then((data) => setStudents(data.students));
+    let cancelado = false;
+    apiJson<{ students: StudentOption[] }>(`/api/admin/students?classId=${classId}`).then((data) => {
+      if (!cancelado) setStudents(data.students);
+    });
+    return () => {
+      cancelado = true;
+    };
   }, [classId]);
 
   function loadBoletim(id: string) {
@@ -183,6 +209,21 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
 
       <div className="flex flex-wrap gap-3">
         <div>
+          <label htmlFor="notas-ano" className="mb-1 block text-xs font-medium">Ano letivo</label>
+          <select
+            id="notas-ano"
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+            className="w-28 rounded-md border border-slate-300 px-2 py-2 text-sm"
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
           <label htmlFor="notas-turma" className="mb-1 block text-xs font-medium">Turma</label>
           <select
             id="notas-turma"
@@ -196,7 +237,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
             className="rounded-md border border-slate-300 px-2 py-2 text-sm"
           >
             <option value="">Selecione</option>
-            {classes.map((c) => (
+            {classesDoAno.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -224,6 +265,10 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
           </select>
         </div>
       </div>
+
+      {classes.length > 0 && classesDoAno.length === 0 && (
+        <p className="text-sm text-slate-500">Nenhuma turma do Fundamental I em {year}.</p>
+      )}
 
       {podeExportar && classId && (
         <div className="flex flex-wrap items-start gap-2">

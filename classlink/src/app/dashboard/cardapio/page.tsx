@@ -38,6 +38,7 @@ interface Dados {
 interface Turma {
   id: string;
   name: string;
+  year: number;
 }
 
 function somarDias(iso: string, dias: number) {
@@ -121,10 +122,15 @@ function Editor({
   onCancelar: () => void;
 }) {
   const [f, setF] = useState<Formulario>(inicial);
+  // Ano letivo: filtra o seletor de turma pelo campo year (os nomes se repetem
+  // entre os anos) — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [salvando, setSalvando] = useState(false);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const editando = f.id !== null;
+  const years = Array.from(new Set([...turmas.map((t) => t.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const turmasDoAno = turmas.filter((t) => t.year === year);
 
   function setItem(dia: Dia, r: number, valor: string) {
     setF((atual) => ({
@@ -214,7 +220,7 @@ function Editor({
     <form onSubmit={salvar} className="space-y-4 rounded-xl border border-indigo-200 bg-white p-4 dark:border-indigo-900 dark:bg-slate-900">
       <h2 className="font-semibold">{editando ? `Editar cardápio — semana ${rotuloSemana(f.semanaInicio)}` : "Novo cardápio"}</h2>
       {!editando && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm">
             <span className="mb-1 block font-medium">Semana</span>
             <select
@@ -231,6 +237,24 @@ function Editor({
             </select>
           </label>
           <label className="text-sm">
+            <span className="mb-1 block font-medium">Ano letivo</span>
+            <select
+              value={year}
+              onChange={(e) => {
+                setYear(Number(e.target.value));
+                // Limpa a turma escolhida: ela pode ser do outro ano.
+                setF((a) => ({ ...a, classId: "" }));
+              }}
+              className="w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
             <span className="mb-1 block font-medium">Para</span>
             <select
               value={f.classId}
@@ -238,7 +262,7 @@ function Editor({
               className="w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"
             >
               <option value="">Toda a escola</option>
-              {turmas.map((t) => (
+              {turmasDoAno.map((t) => (
                 <option key={t.id} value={t.id}>
                   Turma {t.name}
                 </option>
@@ -246,6 +270,9 @@ function Editor({
             </select>
           </label>
         </div>
+      )}
+      {!editando && turmas.length > 0 && turmasDoAno.length === 0 && (
+        <p className="text-sm text-slate-500">Nenhuma turma em {year} — o cardápio fica para toda a escola.</p>
       )}
 
       <div>

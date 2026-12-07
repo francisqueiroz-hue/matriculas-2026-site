@@ -47,6 +47,9 @@ function AlunosContent() {
   const [students, setStudents] = useState<StudentItem[] | null>(null);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [name, setName] = useState("");
+  // Ano letivo do cadastro de novo aluno: filtra o seletor de turma para não
+  // matricular na turma do ano errado (os nomes se repetem entre os anos).
+  const [cadastroAno, setCadastroAno] = useState(new Date().getFullYear());
   const [classId, setClassId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guardianForms, setGuardianForms] = useState<
@@ -415,8 +418,10 @@ function AlunosContent() {
 
   const listados = students ? filtrarAlunos(students, busca) : null;
 
-  // Anos letivos das turmas carregadas, do mais recente ao mais antigo (mesmo padrão da página de Turmas).
-  const anos = Array.from(new Set(classes.map((c) => c.year))).sort((a, b) => b - a);
+  // Anos letivos das turmas carregadas + ano atual, do mais recente ao mais antigo
+  // (mesmo padrão da página de Turmas).
+  const anos = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const turmasCadastro = classes.filter((c) => c.year === cadastroAno);
 
   function verCadastro(alunoId: string) {
     setDestacadoId(alunoId);
@@ -441,6 +446,24 @@ function AlunosContent() {
           />
         </div>
         <div>
+          <label htmlFor="aluno-novo-ano" className="mb-1 block text-xs font-medium">Ano letivo</label>
+          <select
+            id="aluno-novo-ano"
+            value={cadastroAno}
+            onChange={(e) => {
+              setCadastroAno(Number(e.target.value));
+              setClassId("");
+            }}
+            className="w-28 rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            {anos.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
           <label htmlFor="aluno-nova-turma" className="mb-1 block text-xs font-medium">Turma</label>
           <select
             id="aluno-nova-turma"
@@ -450,7 +473,7 @@ function AlunosContent() {
             className="rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
           >
             <option value="">Selecione</option>
-            {classes.map((c) => (
+            {turmasCadastro.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -460,6 +483,9 @@ function AlunosContent() {
         <button type="submit" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           Cadastrar aluno
         </button>
+        {classes.length > 0 && turmasCadastro.length === 0 && (
+          <p className="text-sm text-slate-500">Nenhuma turma em {cadastroAno}.</p>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
       </form>
 
@@ -540,7 +566,7 @@ function AlunosContent() {
               ) : (
               <div className="flex items-center justify-between">
                 <span className="font-medium">
-                  {s.name} <span className="text-xs text-slate-500">({s.class.name})</span>
+                  {s.name} <span className="text-xs text-slate-500">({s.class.name} · {s.class.year})</span>
                   {s.codigoInep && <span className="ml-2 text-xs text-slate-500">INEP {s.codigoInep}</span>}
                 </span>
                 <span className="flex items-center gap-3">
