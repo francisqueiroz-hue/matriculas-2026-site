@@ -158,12 +158,13 @@ describe("quem vê e quem preenche", () => {
   });
 
   it("entrada: escola recebe os alunos com turma; família só os filhos", async () => {
+    prismaMock.student.findMany.mockResolvedValue([{ id: "a1", name: "Lia Souza", class: { name: "Berçário", year: 2026 } }]);
     const e = await (await entrada()).json();
-    expect(e).toEqual({ papel: "ESCOLA", alunos: [{ id: "a1", name: "Lia Souza", turma: "Berçário" }] });
+    expect(e).toEqual({ papel: "ESCOLA", alunos: [{ id: "a1", name: "Lia Souza", turma: "Berçário", ano: 2026 }] });
     sessaoMock.atual = MAE;
     prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Lia Souza", class: null } }]);
     const f = await (await entrada()).json();
-    expect(f).toEqual({ papel: "FAMILIA", alunos: [{ id: "a1", name: "Lia Souza", turma: null }] });
+    expect(f).toEqual({ papel: "FAMILIA", alunos: [{ id: "a1", name: "Lia Souza", turma: null, ano: null }] });
   });
 });
 
