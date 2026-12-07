@@ -30,6 +30,7 @@ const FUNCAO_DICA: Record<Funcao, string> = {
 interface ClassOption {
   id: string;
   name: string;
+  year: number;
 }
 
 interface UserItem {
@@ -71,23 +72,58 @@ function textoAcesso(prefixo: string, data: RespostaAcesso) {
   return `${prefixo} ${motivo} Senha provisória: ${data.temporaryPassword} — entregue pessoalmente ou tente de novo em Acessos.`;
 }
 
+/**
+ * Caixas de turmas com seletor de ano letivo (filtro pelo campo year, nunca pelo
+ * nome — os nomes se repetem entre os anos). O filtro é só visual: `value` guarda
+ * os ids de TODOS os anos e marcar/desmarcar só mexe na turma clicada, então
+ * vínculos do outro ano nunca são desmarcados nem perdidos ao salvar.
+ */
 function SeletorTurmas({ classes, value, onChange }: { classes: ClassOption[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const [year, setYear] = useState(new Date().getFullYear());
   if (classes.length === 0) return null;
+  const years = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const classesDoAno = classes.filter((c) => c.year === year);
+  const marcadasOutroAno = classes.filter((c) => c.year !== year && value.includes(c.id)).length;
   return (
     <div>
-      <p className="mb-1 text-xs font-medium">Turmas em que atua</p>
-      <div className="flex flex-wrap gap-3">
-        {classes.map((c) => (
-          <label key={c.id} className="flex items-center gap-1 text-xs">
-            <input
-              type="checkbox"
-              checked={value.includes(c.id)}
-              onChange={(e) => onChange(e.target.checked ? [...value, c.id] : value.filter((id) => id !== c.id))}
-            />
-            {c.name}
-          </label>
-        ))}
+      <div className="mb-1 flex flex-wrap items-end gap-3">
+        <p className="text-xs font-medium">Turmas em que atua</p>
+        <label className="text-xs text-slate-500">
+          Ano letivo
+          <select
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+            className="ml-2 w-24 rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+      {classesDoAno.length === 0 ? (
+        <p className="text-xs text-slate-500">Nenhuma turma em {year}.</p>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          {classesDoAno.map((c) => (
+            <label key={c.id} className="flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={value.includes(c.id)}
+                onChange={(e) => onChange(e.target.checked ? [...value, c.id] : value.filter((id) => id !== c.id))}
+              />
+              {c.name}
+            </label>
+          ))}
+        </div>
+      )}
+      {marcadasOutroAno > 0 && (
+        <p className="mt-1 text-xs text-slate-500">
+          {marcadasOutroAno} turma(s) marcada(s) em outro ano — troque o ano letivo para ver. Elas continuam vinculadas ao salvar.
+        </p>
+      )}
     </div>
   );
 }

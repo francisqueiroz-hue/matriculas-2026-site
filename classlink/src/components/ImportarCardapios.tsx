@@ -24,6 +24,7 @@ interface Pacote {
 interface Turma {
   id: string;
   name: string;
+  year: number;
 }
 
 /** Pacotes que já vêm no ClassLink (cardápios enviados pela escola). */
@@ -46,8 +47,9 @@ const normalizar = (t: string) =>
     .replace(/\s+/g, " ")
     .toLowerCase();
 
-/** Sugere o segmento de cada turma pelo nome (a gestão confere e ajusta antes de importar). */
-export function sugerirTurmas(pacote: Pacote, turmas: Turma[]): Record<number, string[]> {
+/** Sugere o segmento de cada turma pelo nome (a gestão confere e ajusta antes de importar).
+ * Recebe só as turmas do ano letivo selecionado: os nomes se repetem entre os anos. */
+export function sugerirTurmas(pacote: Pacote, turmas: { id: string; name: string }[]): Record<number, string[]> {
   const usadas = new Set<string>();
   const mapa: Record<number, string[]> = {};
   pacote.segmentos.forEach((seg, i) => {
@@ -81,11 +83,23 @@ export function ImportarCardapios({
   const [erro, setErro] = useState<string | null>(null);
   const [importando, setImportando] = useState(false);
   const [verSegmento, setVerSegmento] = useState<number | null>(null);
+  // Ano letivo: as caixas de turmas mostram só as do ano selecionado (filtro pelo
+  // campo year, nunca pelo nome) — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
+  const years = Array.from(new Set([...turmas.map((t) => t.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const turmasDoAno = turmas.filter((t) => t.year === year);
 
   function escolher(p: Pacote) {
     setPacote(p);
-    setDestinos(sugerirTurmas(p, turmas));
+    setDestinos(sugerirTurmas(p, turmasDoAno));
     setErro(null);
+  }
+
+  function trocarAno(novoAno: number) {
+    setYear(novoAno);
+    // Recalcula a sugestão só com as turmas do novo ano: nenhuma turma do outro
+    // ano fica marcada (nem invisível) para importar.
+    if (pacote) setDestinos(sugerirTurmas(pacote, turmas.filter((t) => t.year === novoAno)));
   }
 
   async function lerArquivo(arquivo: File) {
@@ -102,7 +116,7 @@ export function ImportarCardapios({
   const semanasPassadas = (pacote?.semanas.length ?? 0) - semanasFuturas.length;
   const turmasMarcadas = Object.values(destinos).flat();
   const repetidas = turmasMarcadas.filter((id, i) => turmasMarcadas.indexOf(id) !== i);
-  const semDestino = turmas.filter((t) => !turmasMarcadas.includes(t.id));
+  const semDestino = turmasDoAno.filter((t) => !turmasMarcadas.includes(t.id));
   const total = semanasFuturas.length * turmasMarcadas.length;
 
   function alternar(seg: number, turmaId: string) {
@@ -186,7 +200,26 @@ export function ImportarCardapios({
           </p>
 
           <div className="space-y-3">
-            <p className="font-medium">Quais turmas recebem cada cardápio?</p>
+            <div className="flex flex-wrap items-end gap-3">
+              <p className="font-medium">Quais turmas recebem cada cardápio?</p>
+              <label className="text-xs text-slate-500">
+                Ano letivo
+                <select
+                  value={year}
+                  onChange={(e) => trocarAno(Number(e.target.value))}
+                  className="mt-1 block w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                >
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {turmas.length > 0 && turmasDoAno.length === 0 && (
+              <p className="text-xs text-slate-500">Nenhuma turma em {year}.</p>
+            )}
             {pacote.segmentos.map((seg, i) => (
               <div key={seg.nome} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -225,7 +258,7 @@ export function ImportarCardapios({
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {turmas.length === 0 && <span className="text-xs text-slate-500">Nenhuma turma cadastrada.</span>}
-                  {turmas.map((t) => {
+                  {turmasDoAno.map((t) => {
                     const marcada = destinos[i]?.includes(t.id) ?? false;
                     const emOutro = !marcada && turmasMarcadas.includes(t.id);
                     return (
