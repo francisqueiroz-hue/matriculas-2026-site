@@ -25,7 +25,7 @@ const entrada = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm d
 const celula = "w-16 rounded border border-slate-300 px-1 py-1 text-center text-sm dark:border-slate-700 dark:bg-slate-800";
 const botaoSecundario = "rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:hover:bg-slate-800";
 
-type AlunoLista = { id: string; nome: string; turma: string; codigoInep: string; salvoEm: string | null };
+type AlunoLista = { id: string; nome: string; turma: string; ano: number; codigoInep: string; salvoEm: string | null };
 
 export default function HistoricoEscolarPage() {
   const user = useCurrentUser();
@@ -57,6 +57,9 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
   const router = useRouter();
   const [alunos, setAlunos] = useState<AlunoLista[] | null>(null);
   const [busca, setBusca] = useState("");
+  // Ano letivo: os nomes das turmas se repetem entre os anos, então a lista é
+  // filtrada pelo ano — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [turma, setTurma] = useState("");
   const [escolhido, setEscolhido] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -68,18 +71,23 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
       .catch((err) => setErro(err instanceof Error ? err.message : "Não foi possível carregar os alunos."));
   }, []);
 
-  const turmas = useMemo(() => [...new Set((alunos ?? []).map((a) => a.turma))].sort((x, y) => x.localeCompare(y, "pt-BR", { numeric: true })), [alunos]);
-  const daTurma = useMemo(() => (alunos ?? []).filter((a) => !turma || a.turma === turma), [alunos, turma]);
+  const anos = useMemo(
+    () => Array.from(new Set([...(alunos ?? []).map((a) => a.ano), new Date().getFullYear()])).sort((a, b) => b - a),
+    [alunos],
+  );
+  const alunosDoAno = useMemo(() => (alunos ?? []).filter((a) => a.ano === year), [alunos, year]);
+  const turmas = useMemo(() => [...new Set(alunosDoAno.map((a) => a.turma))].sort((x, y) => x.localeCompare(y, "pt-BR", { numeric: true })), [alunosDoAno]);
+  const daTurma = useMemo(() => alunosDoAno.filter((a) => !turma || a.turma === turma), [alunosDoAno, turma]);
 
   const filtrados = useMemo(() => {
     if (!alunos) return [];
     const termos = normalizarBusca(busca).split(" ").filter(Boolean);
-    if (!termos.length) return alunos;
-    return alunos.filter((a) => {
+    if (!termos.length) return alunosDoAno;
+    return alunosDoAno.filter((a) => {
       const palavras = normalizarBusca(`${a.nome} ${a.turma} ${a.codigoInep}`).split(" ");
       return termos.every((t) => palavras.some((p) => p.startsWith(t)));
     });
-  }, [alunos, busca]);
+  }, [alunos, alunosDoAno, busca]);
 
   const abrir = (id: string) => router.push(`/dashboard/historico?aluno=${encodeURIComponent(id)}`);
 
@@ -115,6 +123,24 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
         }}
       >
         <div>
+          <label htmlFor="historico-ano" className="mb-1 block text-xs font-medium">Ano letivo</label>
+          <select
+            id="historico-ano"
+            value={year}
+            onChange={(e) => {
+              setYear(Number(e.target.value));
+              // Limpa a turma e o aluno escolhidos: podem ser do outro ano.
+              setTurma("");
+              setEscolhido("");
+            }}
+            className={campo}
+          >
+            {anos.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+        </div>
+        <div>
           <label htmlFor="historico-turma" className="mb-1 block text-xs font-medium">Turma</label>
           <select
             id="historico-turma"
@@ -149,7 +175,7 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
       {!alunos && !erro && <p className="text-sm text-slate-500">Carregando alunos...</p>}
       {busca.trim() && alunos && (
         <p className="text-sm text-slate-500" role="status">
-          Lista abaixo filtrada pela busca: {filtrados.length} de {alunos.length} aluno(s).
+          Lista abaixo filtrada pela busca: {filtrados.length} de {alunosDoAno.length} aluno(s) de {year}.
         </p>
       )}
 
@@ -158,7 +184,7 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
           <li key={a.id} className={cartao}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium">
-                {a.nome} <span className="text-xs text-slate-500">({a.turma})</span>
+                {a.nome} <span className="text-xs text-slate-500">({a.turma} · {a.ano})</span>
                 {a.codigoInep ? (
                   <span className="ml-2 text-xs text-slate-500">INEP {a.codigoInep}</span>
                 ) : (

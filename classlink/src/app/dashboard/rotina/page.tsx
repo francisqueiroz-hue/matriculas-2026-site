@@ -12,6 +12,7 @@ interface AlunoLista {
   id: string;
   name: string;
   turma: string | null;
+  ano: number | null;
 }
 
 interface RespostaRotinas {
@@ -42,6 +43,9 @@ function RotinaConteudo() {
   const escola = user.role === "ADMIN" || (user.role === "STAFF" && user.isCoordenacao);
   const [alunos, setAlunos] = useState<AlunoLista[] | null>(null);
   const [erroLista, setErroLista] = useState<string | null>(null);
+  // Ano letivo: os nomes das turmas se repetem entre os anos, então a lista de
+  // turmas e de alunos é filtrada pelo ano — mesmo padrão de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [turma, setTurma] = useState("");
 
   useEffect(() => {
@@ -51,10 +55,15 @@ function RotinaConteudo() {
       .catch((e) => setErroLista(e instanceof Error ? e.message : "Não foi possível carregar os alunos"));
   }, [familia, escola]);
 
-  const turmas = useMemo(() => [...new Set((alunos ?? []).map((a) => a.turma ?? "Sem turma"))].sort(), [alunos]);
+  const anos = useMemo(
+    () => Array.from(new Set([...(alunos ?? []).map((a) => a.ano).filter((a): a is number => a !== null), new Date().getFullYear()])).sort((a, b) => b - a),
+    [alunos],
+  );
+  const alunosDoAno = useMemo(() => (alunos ?? []).filter((a) => a.ano === year || a.ano === null), [alunos, year]);
+  const turmas = useMemo(() => [...new Set(alunosDoAno.map((a) => a.turma ?? "Sem turma"))].sort(), [alunosDoAno]);
   const doAlunoParam = alunos?.find((a) => a.id === alunoParam);
-  const turmaAtual = turma || (doAlunoParam ? (doAlunoParam.turma ?? "Sem turma") : "");
-  const daTurma = (alunos ?? []).filter((a) => (a.turma ?? "Sem turma") === turmaAtual);
+  const turmaAtual = turma || (doAlunoParam && (doAlunoParam.ano === year || doAlunoParam.ano === null) ? (doAlunoParam.turma ?? "Sem turma") : "");
+  const daTurma = alunosDoAno.filter((a) => (a.turma ?? "Sem turma") === turmaAtual);
 
   const abrir = (id: string) => router.replace(`${pathname}?aluno=${id}`, { scroll: false });
 
@@ -82,7 +91,26 @@ function RotinaConteudo() {
       )}
 
       {escola && alunos && (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="text-sm">
+            <span className="text-slate-500">Ano letivo</span>
+            <select
+              value={year}
+              onChange={(e) => {
+                setYear(Number(e.target.value));
+                // Limpa a turma e o aluno abertos: podem ser do outro ano.
+                setTurma("");
+                if (alunoParam) router.replace(pathname, { scroll: false });
+              }}
+              className="mt-1 w-full rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+            >
+              {anos.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="text-sm">
             <span className="text-slate-500">Turma</span>
             <select

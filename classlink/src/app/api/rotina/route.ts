@@ -20,22 +20,22 @@ export async function GET() {
       await exigirArea(session, "ROTINA");
       const links = await prisma.guardianStudent.findMany({
         where: { guardianId: session.sub, student: { schoolId: session.schoolId, deletedAt: null } },
-        select: { student: { select: { id: true, name: true, class: { select: { name: true } } } } },
+        select: { student: { select: { id: true, name: true, class: { select: { name: true, year: true } } } } },
         orderBy: { student: { name: "asc" } },
       });
       return NextResponse.json(
-        { papel: "FAMILIA", alunos: links.map((l) => ({ id: l.student.id, name: l.student.name, turma: l.student.class?.name ?? null })) },
+        { papel: "FAMILIA", alunos: links.map((l) => ({ id: l.student.id, name: l.student.name, turma: l.student.class?.name ?? null, ano: l.student.class?.year ?? null })) },
         { headers: SEM_CACHE },
       );
     }
     if (session.role !== "ADMIN") await exigirCoordenacao(session);
     const alunos = await prisma.student.findMany({
       where: { schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, name: true, class: { select: { name: true } } },
+      select: { id: true, name: true, class: { select: { name: true, year: true } } },
       orderBy: { name: "asc" },
     });
     return NextResponse.json(
-      { papel: "ESCOLA", alunos: alunos.map((a) => ({ id: a.id, name: a.name, turma: a.class?.name ?? null })) },
+      { papel: "ESCOLA", alunos: alunos.map((a) => ({ id: a.id, name: a.name, turma: a.class?.name ?? null, ano: a.class?.year ?? null })) },
       { headers: SEM_CACHE },
     );
   } catch (error) {

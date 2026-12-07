@@ -12,6 +12,7 @@ import type { PostItem } from "@/components/PostCard";
 interface ClassOption {
   id: string;
   name: string;
+  year: number;
 }
 
 export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => void }) {
@@ -22,6 +23,9 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState<"SCHOOL" | "CLASS">(!gestao ? "CLASS" : "SCHOOL");
+  // Ano letivo: filtra o seletor de turma pelo campo year (os nomes se repetem
+  // entre os anos) — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [classId, setClassId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
@@ -48,7 +52,13 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
     apiJson<{ classes: ClassOption[] }>("/api/admin/classes")
       .then((data) => {
         setClasses(data.classes);
-        if (data.classes.length && !gestao) setClassId(data.classes[0].id);
+        if (data.classes.length && !gestao) {
+          // A lista vem do ano mais novo para o mais antigo; sem gestão, a turma
+          // inicial é a primeira do ano atual, não a do ano seguinte.
+          const inicial = data.classes.find((c) => c.year === new Date().getFullYear()) ?? data.classes[0];
+          setYear(inicial.year);
+          setClassId(inicial.id);
+        }
       })
       .catch(() => setError("Não foi possível carregar as turmas. Atualize a página para tentar de novo."));
   }, [gestao]);
@@ -175,6 +185,27 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
 
         {audience === "CLASS" && (
           <select
+            aria-label="Ano letivo da turma"
+            value={year}
+            onChange={(e) => {
+              setYear(Number(e.target.value));
+              // Limpa a turma escolhida: ela pode ser do outro ano.
+              setClassId("");
+            }}
+            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            {Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()]))
+              .sort((a, b) => b - a)
+              .map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+          </select>
+        )}
+
+        {audience === "CLASS" && (
+          <select
             required
             aria-label="Turma"
             value={classId}
@@ -182,11 +213,13 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
           >
             <option value="">Selecione a turma</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            {classes
+              .filter((c) => c.year === year)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
           </select>
         )}
 
