@@ -10,6 +10,7 @@ import { LIMITES, avulsoParaEditavel, avisosDoBoletimAvulso, calcularLinhas, err
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 import {
   TAMANHO_MAXIMO_ARQUIVO,
+  alinharRascunhoAoApp,
   alunoEmBranco,
   lerArquivoAvulso,
   linhaVazia,
@@ -30,11 +31,19 @@ import {
  */
 
 type Celula = CelulaAvulso;
+// Mesmos rótulos da tela de Notas do app.
 const CAMPOS = [
-  { campo: "trabalho", rotulo: "Trab." },
+  { campo: "trabalho", rotulo: "Trabalho" },
   { campo: "teste", rotulo: "Teste" },
   { campo: "prova", rotulo: "Prova" },
 ] as const;
+
+// Situação com as mesmas cores e nomes da tela de Notas do app.
+const SITUACAO_STYLE: Record<string, string> = {
+  Aprovado: "bg-green-100 text-green-700",
+  "Prova final": "bg-amber-100 text-amber-800",
+  "Em andamento": "bg-slate-100 text-slate-500",
+};
 type Aluno = AlunoAvulso;
 type Comum = ComumAvulso;
 type Rascunho = RascunhoAvulso;
@@ -84,7 +93,8 @@ function EditorAvulso() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
-  const [novaDisciplina, setNovaDisciplina] = useState("");
+  /** Disciplinas cadastradas em Notas (as do boletim do app), na ordem do app. */
+  const [doApp, setDoApp] = useState<string[]>([]);
   const [avisoArquivo, setAvisoArquivo] = useState<{ tipo: "ok" | "erro"; textos: string[] } | null>(null);
   const seletorArquivo = useRef<HTMLInputElement>(null);
 
@@ -106,7 +116,14 @@ function EditorAvulso() {
           alunos: [alunoVazio(Math.min(d.disciplinas.length, LIMITES.disciplinas))],
         };
         setInicial(base);
-        setR(lerRascunho() ?? base);
+        setDoApp(d.disciplinas);
+        // Rascunho de antes (nesta aba): disciplinas com os nomes e a ordem do app, notas iguais.
+        const salvo = lerRascunho();
+        if (salvo) {
+          const { rascunho, avisos } = alinharRascunhoAoApp(salvo, d.disciplinas);
+          setR(rascunho);
+          if (avisos.length) setAvisoArquivo({ tipo: "ok", textos: avisos });
+        } else setR(base);
       })
       .catch((err) => setErro(err instanceof Error ? err.message : "Não foi possível abrir o boletim avulso."));
   }, []);
@@ -163,11 +180,20 @@ function EditorAvulso() {
     }));
   }
 
-  function incluirDisciplina() {
-    const nome = novaDisciplina.trim();
-    if (!nome || r!.disciplinas.length >= LIMITES.disciplinas) return;
-    mudar((x) => ({ ...x, disciplinas: [...x.disciplinas, nome], alunos: x.alunos.map((al) => ({ ...al, notas: [...al.notas, linhaVazia()] })) }));
-    setNovaDisciplina("");
+  /** Média final abaixo de 6 com "Aprovado" lançado depois da prova final (igual ao app). */
+  function aprovadoAposProvaFinal(d: number) {
+    const m = calculadas[d]?.media;
+    return Boolean(a.aprovadoProvaFinal?.[d]) && m !== null && m !== undefined && m < 6;
+  }
+
+  function lancarAprovado(d: number, aprovado: boolean) {
+    const nome = r!.disciplinas[d];
+    // Mesmas perguntas da tela de Notas do app.
+    const pergunta = aprovado
+      ? `Lançar ${nome} como APROVADO depois da prova final? A média final continua ${formatarNumero(calculadas[d]?.media ?? null)}.`
+      : `Desfazer o "Aprovado" de ${nome}? A situação volta para "Prova final".`;
+    if (!window.confirm(pergunta)) return;
+    mudarAluno((x) => ({ ...x, aprovadoProvaFinal: r!.disciplinas.map((_, i) => (i === d ? aprovado : Boolean(x.aprovadoProvaFinal?.[i]))) }));
   }
 
   function removerDisciplina(d: number) {
@@ -223,11 +249,15 @@ function EditorAvulso() {
       setAvisoArquivo({ tipo: "erro", textos: ["Não foi possível ler o arquivo. Tente de novo."] });
       return;
     }
-    const lido = lerArquivoAvulso(texto);
-    if (!lido.ok) {
-      setAvisoArquivo({ tipo: "erro", textos: [lido.erro] });
+    const lidoBruto = lerArquivoAvulso(texto);
+    if (!lidoBruto.ok) {
+      setAvisoArquivo({ tipo: "erro", textos: [lidoBruto.erro] });
       return;
     }
+    // Arquivo salvo antes da uniformização: disciplinas passam a ter o nome e a ordem do app.
+    // As notas, faltas e "Aprovado na prova final" vão junto com cada disciplina, sem mudar.
+    const alinhado = alinharRascunhoAoApp(lidoBruto.rascunho, doApp);
+    const lido = { rascunho: alinhado.rascunho, avisos: [...lidoBruto.avisos, ...alinhado.avisos] };
     const temAlgo = r!.alunos.some((x) => x.nome.trim() || x.notas.some((l) => l.some((c) => c.trabalho || c.teste || c.prova || c.faltas)));
     if (temAlgo && !window.confirm("Abrir o arquivo substitui o que está digitado nesta tela agora. Continuar?")) return;
     // Campos comuns deixados em branco no arquivo (local e data, coordenação...) vêm do modelo da escola.
@@ -259,7 +289,7 @@ function EditorAvulso() {
       <div className="space-y-2">
         <h1 className="text-xl font-bold">Boletim avulso (aluno sem cadastro)</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. {REGRA_NOTA_TEXTO} Se só tiver a nota do trimestre, deixe trabalho, teste e prova em branco e digite na coluna &quot;Nota&quot;. Média final = média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final (depois do resultado, marque &quot;Aprovado na prova final&quot;).
+          Para alunos que não estão no app, como o 5º ano de saída. Digite o nome e as notas e gere o PDF no modelo da escola. O boletim sai igual ao dos alunos do app: mesmas disciplinas (as cadastradas em Notas), mesma ordem, mesmo cálculo e mesmo PDF. {REGRA_NOTA_TEXTO} Se só tiver a nota do trimestre, deixe trabalho, teste e prova em branco e digite na coluna &quot;Média&quot;. Média final é a média dos 3 trimestres: com 6 ou mais, aprovado; abaixo de 6, prova final. Depois do resultado, lance &quot;Aprovado&quot; na disciplina.
         </p>
         <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
           <strong>Nada é gravado no sistema</strong> e nenhum cadastro é criado. O que você digita fica só nesta aba do navegador
@@ -404,14 +434,9 @@ function EditorAvulso() {
             <tbody>
               {r.disciplinas.map((disciplina, d) => (
                 <tr key={d} className="border-b border-slate-200 dark:border-slate-800">
-                  <td className="px-2 py-1">
-                    <input
-                      aria-label={`Nome da disciplina ${d + 1}`}
-                      className="w-40 rounded border border-transparent px-1 py-1 text-sm font-medium hover:border-slate-300 focus:border-slate-400 dark:bg-transparent"
-                      value={disciplina}
-                      maxLength={80}
-                      onChange={(e) => mudar((x) => ({ ...x, disciplinas: x.disciplinas.map((n, i) => (i === d ? e.target.value : n)) }))}
-                    />
+                  <td className="whitespace-nowrap px-2 py-1 font-medium">
+                    {disciplina}
+                    {doApp.length > 0 && !doApp.includes(disciplina) && <span className="block text-[10px] font-normal text-amber-700">não existe no app</span>}
                   </td>
                   {(a.notas[d] ?? linhaVazia()).map((c, t) => (
                     <Fragment key={t}>
@@ -460,23 +485,27 @@ function EditorAvulso() {
                   <td className={`px-2 py-1 text-center font-semibold ${(calculadas[d]?.media ?? 10) < 6 ? "text-red-600" : ""}`}>
                     {formatarNumero(calculadas[d]?.media ?? null)}
                   </td>
-                  <td className={`px-2 py-1 text-center text-xs font-semibold ${calculadas[d]?.situacao === "Prova final" ? "text-amber-700" : calculadas[d]?.situacao === "Aprovado" ? "text-green-700" : "text-slate-500"}`}>
-                    {calculadas[d]?.situacao}
-                    {(calculadas[d]?.media ?? 10) < 6 && (
-                      <label className="mt-1 flex items-center justify-center gap-1 whitespace-nowrap font-normal text-slate-600">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(a.aprovadoProvaFinal?.[d])}
-                          onChange={(e) => mudarAluno((x) => ({ ...x, aprovadoProvaFinal: r.disciplinas.map((_, i) => (i === d ? e.target.checked : Boolean(x.aprovadoProvaFinal?.[i]))) }))}
-                        />
-                        Aprovado na prova final
-                      </label>
+                  <td className="px-2 py-1 text-center">
+                    {calculadas[d] && (
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${SITUACAO_STYLE[calculadas[d].situacao]}`}>{calculadas[d].situacao}</span>
+                    )}
+                    {aprovadoAposProvaFinal(d) && <span className="mt-0.5 block text-[10px] text-slate-500">após prova final</span>}
+                    {(calculadas[d]?.situacao === "Prova final" || aprovadoAposProvaFinal(d)) && (
+                      <button
+                        type="button"
+                        onClick={() => lancarAprovado(d, !a.aprovadoProvaFinal?.[d])}
+                        className={`mt-1 block w-full whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium ${a.aprovadoProvaFinal?.[d] ? "border-slate-300 text-slate-600 hover:bg-slate-50" : "border-green-600 text-green-700 hover:bg-green-50"}`}
+                      >
+                        {a.aprovadoProvaFinal?.[d] ? "Desfazer" : "Lançar aprovado"}
+                      </button>
                     )}
                   </td>
                   <td className="px-1 py-1 text-center">
-                    <button type="button" onClick={() => removerDisciplina(d)} aria-label={`Tirar ${disciplina} do boletim`} className="rounded px-2 text-slate-400 hover:bg-red-50 hover:text-red-600">
-                      ×
-                    </button>
+                    {doApp.length > 0 && !doApp.includes(disciplina) && (
+                      <button type="button" onClick={() => removerDisciplina(d)} aria-label={`Tirar ${disciplina} do boletim`} className="rounded px-2 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                        ×
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -484,28 +513,9 @@ function EditorAvulso() {
           </table>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-sm">
-            Incluir disciplina
-            <input
-              className={entrada}
-              value={novaDisciplina}
-              maxLength={80}
-              placeholder="Ex.: Ensino Religioso"
-              onChange={(e) => setNovaDisciplina(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  incluirDisciplina();
-                }
-              }}
-            />
-          </label>
-          <button type="button" onClick={incluirDisciplina} disabled={!novaDisciplina.trim()} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:hover:bg-slate-800">
-            Incluir
-          </button>
-          <span className="text-xs text-slate-500">Disciplinas incluídas ou tiradas valem para todos os alunos desta lista.</span>
-        </div>
+        <p className="text-xs text-slate-500">
+          As disciplinas são as mesmas do boletim do app (cadastradas em Notas), na mesma ordem. Para incluir uma disciplina, adicione em Notas: ela passa a valer para todos os boletins.
+        </p>
 
         <label className="block text-sm">
           Observações (opcional, sai no boletim deste aluno)
@@ -595,7 +605,7 @@ function NotaFaltas() {
         </th>
       ))}
       <th className="px-1 py-1 font-semibold">
-        Nota
+        Média
         <span className="block text-[10px] font-normal opacity-80">ou direto</span>
       </th>
       <th className="px-1 py-1 font-medium">Faltas</th>

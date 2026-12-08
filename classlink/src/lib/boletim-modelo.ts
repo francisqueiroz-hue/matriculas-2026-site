@@ -1,6 +1,7 @@
 import { z } from "zod";
 import "@/lib/zod-sem-eval";
 import { MEDIA_APROVACAO, NOTA_MAXIMA, PARTES_DA_NOTA, calcMediaTrimestre, type ParteDaNota } from "@/lib/notas";
+import { alinharDisciplinas } from "@/lib/boletim-disciplinas";
 
 /**
  * Boletim impresso no modelo da escola (Espaço Kids / Instituto Fokus).
@@ -295,4 +296,23 @@ export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
     if (lerInteiro(a) === undefined) erros.push(`Aulas dadas no ${i + 1}º trimestre: "${a}" inválido.`);
   });
   return erros;
+}
+
+/**
+ * Linhas do avulso com os nomes e a ordem das disciplinas do app (as do boletim dos alunos
+ * matriculados). As notas de cada disciplina vão junto; as do app que faltavam saem em branco,
+ * como no boletim do app; as que não existem no app ficam no fim.
+ */
+export function alinharBoletimAvulso(b: BoletimAvulso, disciplinasDoApp: string[]): BoletimAvulso {
+  const al = alinharDisciplinas(b.linhas.map((l) => l.disciplina), disciplinasDoApp);
+  if (!al.mudou) return b;
+  const vazio = { trabalho: "", teste: "", prova: "", nota: "", faltas: "" };
+  return {
+    ...b,
+    linhas: al.disciplinas.map((disciplina, k) => {
+      const o = al.origem[k];
+      const antiga = o === null ? null : b.linhas[o];
+      return antiga ? { ...antiga, disciplina } : { disciplina, trimestres: [{ ...vazio }, { ...vazio }, { ...vazio }], aprovadoProvaFinal: false };
+    }),
+  };
 }
