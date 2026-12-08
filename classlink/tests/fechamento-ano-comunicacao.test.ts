@@ -10,6 +10,8 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 vi.mock("@vercel/blob", () => ({ issueSignedToken: vi.fn(), get: vi.fn(), put: vi.fn(), del: vi.fn() }));
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   guardianStudent: { findMany: vi.fn(), findUnique: vi.fn() },
   classTeacher: { findMany: vi.fn() },
   user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },

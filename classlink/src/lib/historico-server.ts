@@ -6,6 +6,7 @@ import { exigirArea } from "@/lib/visibilidade-server";
 import { disciplinasDaEscola, linhasDoBoletim } from "@/lib/boletim";
 import { formatarNumero } from "@/lib/boletim-modelo";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_HISTORICO, MENSAGEM_SO_GESTAO_HISTORICO } from "@/lib/equipe";
+import { turmaVigente } from "@/lib/turma-no-ano";
 import {
   colunaDaTurma,
   dataBr,
@@ -57,6 +58,7 @@ const SELECT_ALUNO = {
   name: true,
   birthDate: true,
   codigoInep: true,
+  classId: true,
   class: { select: { name: true, year: true } },
   guardians: {
     where: { guardian: { deletedAt: null } },
@@ -67,8 +69,12 @@ const SELECT_ALUNO = {
 
 /** Aluno ativo desta escola, ou 404; aluno da educação infantil não tem histórico (400). */
 export async function alunoDaEscola(schoolId: string, studentId: string) {
-  const aluno = await prisma.student.findFirst({ where: { id: studentId, schoolId, deletedAt: null }, select: SELECT_ALUNO });
-  if (!aluno) throw new ErroDeUsuario("Aluno não encontrado.", 404);
+  const cadastro = await prisma.student.findFirst({ where: { id: studentId, schoolId, deletedAt: null }, select: SELECT_ALUNO });
+  if (!cadastro) throw new ErroDeUsuario("Aluno não encontrado.", 404);
+  // Turma VIGENTE (a do ano corrente): até 31/12/2026, o histórico de quem já foi passado para o
+  // 2º ano de 2027 traz a série e as médias do 1º ano de 2026 (Francis, 08/12/2026).
+  const vigente = await turmaVigente(cadastro);
+  const aluno = { ...cadastro, class: { name: vigente.name, year: vigente.year } };
   if (!turmaDoFundamental(aluno.class.name)) throw new ErroDeUsuario(MENSAGEM_SO_FUNDAMENTAL, 400);
   return aluno;
 }

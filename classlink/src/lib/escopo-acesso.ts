@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ehCoordenacaoNoBanco, turmasQueLeciona } from "@/lib/turmas-acesso";
+import { turmasVigentes } from "@/lib/turma-no-ano";
 
 /**
  * Escopo de acesso: a quais alunos e turmas cada pessoa está ligada.
@@ -17,19 +18,27 @@ import { ehCoordenacaoNoBanco, turmasQueLeciona } from "@/lib/turmas-acesso";
  * da turma atual de cada filho — ao passar para a turma de 2027, os dados de 2026 fecham para
  * ela, mesmo continuando na escola. Ano futuro não fecha (o contrato de 2027 é assinado com o
  * aluno ainda na turma de 2026). A equipe não é afetada.
+ *
+ * Ano ATUAL (Francis, 08/12/2026): a turma considerada é a VIGENTE (`turmasVigentes`), a do ano
+ * corrente. Quem já foi passado para a turma de 2027 continua com a família na turma de 2026 até
+ * 31/12/2026; a partir de 1º/01/2027, só 2027.
  */
 
 type SessaoMinima = { sub: string; role: string };
 
 export type VinculoFamilia = { studentId: string; classId: string; anoTurma: number };
 
-/** Filhos ativos (não excluídos) vinculados ao responsável, com a turma e o ano letivo de cada um. */
+/** Filhos ativos (não excluídos) vinculados ao responsável, com a turma vigente e o ano letivo de cada um. */
 export async function alunosDaFamilia(guardianId: string): Promise<VinculoFamilia[]> {
   const links = await prisma.guardianStudent.findMany({
     where: { guardianId, student: { deletedAt: null } },
-    select: { studentId: true, student: { select: { classId: true, class: { select: { year: true } } } } },
+    select: { studentId: true, student: { select: { classId: true, class: { select: { name: true, year: true } } } } },
   });
-  return links.map((l) => ({ studentId: l.studentId, classId: l.student.classId, anoTurma: l.student.class.year }));
+  const vigentes = await turmasVigentes(links.map((l) => ({ id: l.studentId, classId: l.student.classId, class: l.student.class })));
+  return links.map((l) => {
+    const t = vigentes.get(l.studentId)!;
+    return { studentId: l.studentId, classId: t.id, anoTurma: t.year };
+  });
 }
 
 /** Anos letivos (sem repetir, em ordem) das turmas atuais dos filhos do responsável. */

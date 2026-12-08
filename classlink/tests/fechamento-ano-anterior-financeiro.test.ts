@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // (rematrícula) não fecha e a equipe (ADMIN) não é afetada. Filtro sempre por aluno.
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   guardianStudent: { findMany: vi.fn(), findUnique: vi.fn() },
   boleto: { findMany: vi.fn(), findFirst: vi.fn() },
   contrato: { findMany: vi.fn(), findFirst: vi.fn() },

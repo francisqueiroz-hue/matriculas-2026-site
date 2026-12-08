@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   guardianStudent: { findFirst: vi.fn(), findMany: vi.fn() },
   student: { findFirst: vi.fn(), findMany: vi.fn() },
   visibilidadeArea: { findUnique: vi.fn() },
@@ -132,7 +134,7 @@ describe("quem acessa o relatório (LGPD)", () => {
   it("professora digita o rascunho só dos alunos da própria turma", async () => {
     sessaoMock.atual = PROFESSORA;
     expect((await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx)).status).toBe(200);
-    expect(prismaMock.classTeacher.findFirst.mock.calls[0][0].where).toEqual({ classId: "t1", teacherId: "p1" });
+    expect(prismaMock.classTeacher.findFirst.mock.calls[0][0].where).toEqual({ classId: { in: ["t1"] }, teacherId: "p1" });
     prismaMock.classTeacher.findFirst.mockResolvedValue(null);
     expect((await PUT(req("PUT", { ano: ANO, semestre: 2, conteudo: completo() }), ctx)).status).toBe(403);
     expect((await GET(req(), ctx)).status).toBe(403);
