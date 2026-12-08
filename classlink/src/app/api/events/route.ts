@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ehGestaoDaSessao, exigirPodePublicar, requireRole, requireSession } from "@/lib/session";
+import { ehGestaoDaSessao, exigirPodePublicar, perfilDaSessao, requireRole, requireSession } from "@/lib/session";
+import { eventoProgramado, filtroVisibilidadeAgenda } from "@/lib/agenda";
 import { MENSAGEM_SO_GESTAO_ESCOLA } from "@/lib/equipe";
 import { handleApiError } from "@/lib/http";
 import { createEventSchema } from "@/lib/validators";
@@ -34,13 +35,16 @@ export async function GET(request: NextRequest) {
       or = visibleClassIds === null ? undefined : [{ classId: null }, { classId: { in: visibleClassIds } }];
     }
 
+    // Visualização programada: família/professor não recebe evento com visibleFrom no
+    // futuro (nem pedindo o período dele); gestão vê tudo, com selo de programado.
+    const perfil = await perfilDaSessao(session);
     const events = await prisma.event.findMany({
       where: {
         schoolId: session.schoolId,
         ...(from || to
           ? { startsAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
           : {}),
-        OR: or,
+        AND: [{ OR: or }, filtroVisibilidadeAgenda(perfil)],
       },
       include: { class: { select: { id: true, name: true } }, author: { select: { id: true, name: true } } },
       orderBy: { startsAt: "asc" },
@@ -71,12 +75,17 @@ export async function POST(request: NextRequest) {
         description: body.description,
         startsAt: new Date(body.startsAt),
         endsAt: body.endsAt ? new Date(body.endsAt) : null,
+        visibleFrom: body.visibleFrom ? new Date(body.visibleFrom) : null,
         classId: body.classId ?? null,
         schoolId: session.schoolId,
         authorId: session.sub,
       },
       include: { class: { select: { id: true, name: true } } },
     });
+
+    // Evento programado não avisa a família agora: ela só vai vê-lo na data de
+    // visualização (não há aviso automático nessa data; a gestão avisa se quiser).
+    if (eventoProgramado(event)) return NextResponse.json({ event }, { status: 201 });
 
     const recipients = await prisma.user.findMany({
       where: {

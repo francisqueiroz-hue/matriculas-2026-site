@@ -138,6 +138,8 @@ export const createEventSchema = z.object({
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime().optional(),
   classId: z.string().optional(), // ausente = evento para toda a escola
+  // Visualização programada: famílias/professores só veem a partir desta data/hora.
+  visibleFrom: z.string().datetime().optional(),
 });
 
 export const sendMessageSchema = z.object({

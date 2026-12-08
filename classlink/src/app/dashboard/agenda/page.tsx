@@ -5,7 +5,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { ehGestao, perfilAcessoDe, podePublicar } from "@/lib/equipe";
 import { apiJson } from "@/lib/api-client";
 import { formatarDataHora, rotuloDiaRelativo } from "@/lib/datas";
-import { separarEventos } from "@/lib/agenda";
+import { eventoProgramado, separarEventos } from "@/lib/agenda";
 
 interface ClassOption {
   id: string;
@@ -19,6 +19,7 @@ interface EventItem {
   description: string | null;
   startsAt: string;
   endsAt: string | null;
+  visibleFrom: string | null;
   class: { id: string; name: string } | null;
   author: { id: string; name: string };
 }
@@ -50,7 +51,13 @@ function EventoItem({
         <h3 className={destaque ? "text-base font-semibold" : "font-medium"}>{ev.title}</h3>
         <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
           {relativo && <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">{relativo}</span>}
-          {formatarDataHora(ev.startsAt)} · {ev.class?.name ?? "Toda a escola"}
+          {eventoProgramado(ev) && ev.visibleFrom && (
+            <span className="mr-1 rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-900">
+              Programado · visível a partir de {new Date(ev.visibleFrom).toLocaleDateString("pt-BR")}
+            </span>
+          )}
+          {formatarDataHora(ev.startsAt)}
+          {ev.endsAt && ev.endsAt !== ev.startsAt ? ` até ${formatarDataHora(ev.endsAt)}` : ""} · {ev.class?.name ?? "Toda a escola"}
         </p>
         {ev.description && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{ev.description}</p>}
       </div>
@@ -71,6 +78,7 @@ export default function AgendaPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startsAt, setStartsAt] = useState("");
+  const [visibleFrom, setVisibleFrom] = useState("");
   // Ano letivo: filtra o seletor de turma do evento pelo campo year (os nomes
   // se repetem entre os anos) — mesmo padrão das páginas de Turmas e Frequência.
   const [year, setYear] = useState(new Date().getFullYear());
@@ -104,12 +112,15 @@ export default function AgendaPage() {
           title,
           description: description || undefined,
           startsAt: new Date(startsAt).toISOString(),
+          // Visualização programada: família/professor só veem a partir desta data.
+          visibleFrom: visibleFrom ? new Date(`${visibleFrom}T00:00:00`).toISOString() : undefined,
           classId: classId || undefined,
         }),
       });
       setTitle("");
       setDescription("");
       setStartsAt("");
+      setVisibleFrom("");
       setClassId("");
       setShowForm(false);
       load();
@@ -173,6 +184,16 @@ export default function AgendaPage() {
               onChange={(e) => setStartsAt(e.target.value)}
               className="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
             />
+            <label className="text-sm text-slate-600 dark:text-slate-300">
+              Visível a partir de (opcional)
+              <input
+                aria-label="Data de visualização do evento"
+                type="date"
+                value={visibleFrom}
+                onChange={(e) => setVisibleFrom(e.target.value)}
+                className="ml-2 rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+              />
+            </label>
             <select
               aria-label="Ano letivo da turma do evento"
               value={year}

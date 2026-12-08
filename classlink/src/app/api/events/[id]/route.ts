@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ehGestaoDaSessao, requireSession } from "@/lib/session";
+import { ehGestaoDaSessao, perfilDaSessao, requireSession } from "@/lib/session";
+import { visivelNaAgenda } from "@/lib/agenda";
 import { handleApiError } from "@/lib/http";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -11,7 +12,10 @@ export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/even
     const { id } = await ctx.params;
 
     const event = await prisma.event.findFirst({ where: { id, schoolId: session.schoolId } });
-    if (!event) return NextResponse.json({ error: "Evento não encontrado" }, { status: 404 });
+    // Evento programado não existe para família/professor antes da data de visualização.
+    if (!event || !visivelNaAgenda(event, await perfilDaSessao(session))) {
+      return NextResponse.json({ error: "Evento não encontrado" }, { status: 404 });
+    }
     if (event.authorId !== session.sub && !(await ehGestaoDaSessao(session))) {
       return NextResponse.json({ error: "Sem permissão para remover este evento" }, { status: 403 });
     }
