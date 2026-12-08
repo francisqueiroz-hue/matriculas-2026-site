@@ -11,7 +11,7 @@ import { whereAlunoDaTurma } from "@/lib/turma-no-ano";
 /**
  * Alunos que estudaram na turma, para a tela de Notas: os que estão nela hoje e os que já
  * passaram para a turma do ano seguinte (as notas daquele ano continuam desta turma).
- * `turmaAtual` vem preenchida só para quem já mudou, para a tela avisar.
+ * Só id e nome: a tela não mostra a turma de outro ano ao lado do nome.
  */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/turma/[classId]/alunos">) {
   try {
@@ -26,16 +26,10 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/t
 
     const alunos = await prisma.student.findMany({
       where: { schoolId: session.schoolId, deletedAt: null, ...whereAlunoDaTurma(classId) },
-      select: { id: true, name: true, classId: true, class: { select: { name: true, year: true } } },
+      select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
-    return NextResponse.json({
-      students: alunos.map((a) => ({
-        id: a.id,
-        name: a.name,
-        turmaAtual: a.classId === classId ? null : `${a.class.name}${a.class.name.includes(String(a.class.year)) ? "" : ` (${a.class.year})`}`,
-      })),
-    });
+    return NextResponse.json({ students: alunos });
   } catch (error) {
     return handleApiError(error);
   }

@@ -18,7 +18,6 @@ interface StudentOption {
   id: string;
   name: string;
   /** Preenchida só para quem já passou para outra turma (ex.: 2º ano de 2027). */
-  turmaAtual: string | null;
 }
 interface TrimestreValores {
   trabalho: number | null;
@@ -108,7 +107,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
   }, [classId]);
 
   // Sempre no contexto da turma escolhida: o ano das notas é o da turma (2026 no 1º ano de 2026,
-  // mesmo para quem já está no 2º ano de 2027).
+  // mesmo para quem já foi movido para a turma de 2027).
   function loadBoletim(id: string, turma: string) {
     apiJson<{ boletim: BoletimLinha[] }>(`/api/notas/${id}?turma=${turma}`).then((data) => setBoletim(data.boletim));
   }
@@ -265,22 +264,13 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
             <option value="">Selecione</option>
             {students.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.turmaAtual ? `${s.name} (hoje no ${s.turmaAtual})` : s.name}
+                {s.name}
               </option>
             ))}
           </select>
         </div>
       </div>
 
-      {(() => {
-        const movido = students.find((s) => s.id === studentId)?.turmaAtual;
-        const turma = classes.find((c) => c.id === classId);
-        return movido && turma ? (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            Este aluno já está no {movido}. Aqui você vê e lança as notas de {turma.year} da turma {turma.name}; as do novo ano ficam na turma nova.
-          </p>
-        ) : null;
-      })()}
 
       {classes.length > 0 && classesDoAno.length === 0 && (
         <p className="text-sm text-slate-500">Nenhuma turma do Fundamental I em {year}.</p>
