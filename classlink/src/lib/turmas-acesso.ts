@@ -66,8 +66,13 @@ export async function exigirPodeVerAluno(sessao: Sessao, studentId: string, assu
   if (sessao.role === "ADMIN") return;
   const negado = new ErroDeUsuario(`Você não tem acesso ${assunto} deste aluno.`, 403);
   if (sessao.role === "STAFF") {
+    // Turma atual do aluno ou uma em que ele estudou antes (ex.: a professora do 1º ano de 2026
+    // continua vendo quem já foi passado para o 2º ano de 2027).
     const leciona = await prisma.classTeacher.findFirst({
-      where: { teacherId: sessao.sub, class: { students: { some: { id: studentId } } } },
+      where: {
+        teacherId: sessao.sub,
+        class: { OR: [{ students: { some: { id: studentId } } }, { alunosPorAno: { some: { studentId } } }] },
+      },
     });
     if (leciona) return;
     // isCoordenacao vem do banco (não do token): revogar vale na hora.

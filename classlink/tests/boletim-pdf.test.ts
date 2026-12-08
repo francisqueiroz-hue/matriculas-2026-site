@@ -50,7 +50,7 @@ import { linhasDoBoletim } from "@/lib/boletim";
 const ctxAluno = { params: Promise.resolve({ studentId: "al1" }) } as never;
 const ctxTurma = { params: Promise.resolve({ classId: "t1" }) } as never;
 const req = () => new NextRequest("http://t");
-const aluno = (id: string, name: string) => ({ id, name, classId: "t1", class: { name: "1º Ano A", year: 2026 } });
+const aluno = (id: string, name: string) => ({ id, name, classId: "t1", class: { id: "t1", name: "1º Ano A", year: 2026 } });
 const ALUNOS = [aluno("al1", "Maria Ávila"), aluno("al2", "João Conceição")];
 
 beforeEach(() => {
@@ -101,11 +101,11 @@ describe("boletim em PDF: quem exporta", () => {
   });
 
   it("aluno ou turma de outra escola: 404 (a consulta filtra pela escola da sessão)", async () => {
-    prismaMock.student.findFirst.mockResolvedValue(null);
+    prismaMock.student.findMany.mockResolvedValue([]);
     prismaMock.class.findFirst.mockResolvedValue(null);
     expect((await pdfAluno(req(), ctxAluno)).status).toBe(404);
     expect((await pdfTurma(req(), ctxTurma)).status).toBe(404);
-    expect(prismaMock.student.findFirst.mock.calls[0][0].where).toMatchObject({ id: "al1", schoolId: "s1", deletedAt: null });
+    expect(prismaMock.student.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: ["al1"] }, schoolId: "s1", deletedAt: null });
   });
 });
 

@@ -10,6 +10,7 @@ const tx = vi.hoisted(() => ({
   $queryRaw: vi.fn(async () => []),
   student: { findFirst: vi.fn(), update: vi.fn() },
   alteracaoCadastro: { createMany: vi.fn() },
+  alunoTurmaAno: { upsert: vi.fn(), deleteMany: vi.fn() },
   contrato: { findMany: vi.fn(async () => [] as unknown[]) },
   boleto: { findMany: vi.fn(async () => [] as unknown[]) },
 }));
@@ -179,6 +180,12 @@ describe("equipe: trocar de turma para o ano seguinte", () => {
     const res = await editarAluno(req({ classId: "t2027" }), ctx);
     expect(res.status).toBe(200);
     expect(tx.student.update).toHaveBeenCalledTimes(1);
+    // A turma de 2026 fica registrada como a do aluno em 2026 (Notas/boletim de 2026 continuam lá).
+    const gravados = tx.alunoTurmaAno.upsert.mock.calls.map((c) => (c as [{ create: unknown }])[0].create);
+    expect(gravados).toEqual([
+      { studentId: "a1", classId: "t2026", anoLetivo: 2026 },
+      { studentId: "a1", classId: "t2027", anoLetivo: 2027 },
+    ]);
   });
 
   it("troca dentro do mesmo ano não passa pela trava", async () => {

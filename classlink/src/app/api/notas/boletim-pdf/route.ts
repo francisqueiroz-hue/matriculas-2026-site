@@ -6,7 +6,7 @@ import { MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 import { errosDoBoletim, pedidoPdfSchema } from "@/lib/boletim-modelo";
-import { alunosDaEscola, respostaPdf } from "@/lib/boletim-pdf-server";
+import { alunosNoContexto, respostaPdf } from "@/lib/boletim-pdf-server";
 
 /**
  * PDF dos boletins revisados na tela (só direção e coordenação). Os valores ajustados valem só
@@ -18,13 +18,14 @@ export async function POST(request: NextRequest) {
     const session = await requireRole("ADMIN", "STAFF");
     await exigirArea(session, "NOTAS");
     await exigirDirecaoOuCoordenacao(session, MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM);
-    const { modelo, boletins } = pedidoPdfSchema.parse(await request.json());
+    const { modelo, boletins, turmaId } = pedidoPdfSchema.parse(await request.json());
 
     for (const b of boletins) {
       const erros = errosDoBoletim(b);
       if (erros.length) throw new ErroDeUsuario(erros[0]);
     }
-    const alunos = await alunosDaEscola(session.schoolId, boletins.map((b) => b.studentId));
+    // turmaId: a turma da tela (ex.: 1º ano de 2026 de quem já passou para 2027); sem ela, a atual.
+    const alunos = await alunosNoContexto(session.schoolId, boletins.map((b) => b.studentId), turmaId);
     exigirAlunosDoFundamental(alunos);
     const impressao = boletins.map((b, i) => ({ ...b, aluno: alunos[i].name }));
     const nomeBase = alunos.length === 1 ? alunos[0].name : `turma-${impressao[0].turma}`;

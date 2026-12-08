@@ -61,7 +61,8 @@ function RotinaConteudo() {
   );
   const alunosDoAno = useMemo(() => (alunos ?? []).filter((a) => a.ano === year || a.ano === null), [alunos, year]);
   const turmas = useMemo(() => [...new Set(alunosDoAno.map((a) => a.turma ?? "Sem turma"))].sort(), [alunosDoAno]);
-  const doAlunoParam = alunos?.find((a) => a.id === alunoParam);
+  // O mesmo aluno pode vir em dois anos (já passado para a turma do ano seguinte): vale o do ano escolhido.
+  const doAlunoParam = alunosDoAno.find((a) => a.id === alunoParam) ?? alunos?.find((a) => a.id === alunoParam);
   const turmaAtual = turma || (doAlunoParam && (doAlunoParam.ano === year || doAlunoParam.ano === null) ? (doAlunoParam.turma ?? "Sem turma") : "");
   const daTurma = alunosDoAno.filter((a) => (a.turma ?? "Sem turma") === turmaAtual);
 

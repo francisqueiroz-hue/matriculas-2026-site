@@ -5,11 +5,13 @@ import { exigirPodeVerAluno } from "@/lib/turmas-acesso";
 import { handleApiError } from "@/lib/http";
 import { calcResumoFrequencia, abaixoDoMinimoLegal, mesReferenciaParaIntervalo, mesAtualReferencia } from "@/lib/attendance";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { turmaVigente } from "@/lib/turma-no-ano";
 
 /**
  * Histórico e resumo de frequência de um aluno num mês (padrão: mês corrente). Para a família,
- * só meses do ano letivo da turma atual do aluno: ao passar para a turma de 2027, a frequência
- * de 2026 fecha (mês de outro ano responde vazio, no mesmo formato). A equipe vê qualquer mês.
+ * só meses do ano letivo da turma VIGENTE do aluno (a do ano corrente): quem já foi passado para
+ * a turma de 2027 continua vendo 2026 até 31/12/2026 e, a partir de 2027, só 2027 (mês de outro
+ * ano responde vazio, no mesmo formato). A equipe vê qualquer mês.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendance/[studentId]">) {
   try {
@@ -21,14 +23,15 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
 
     const student = await prisma.student.findFirst({
       where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, name: true, class: { select: { id: true, name: true, year: true } } },
+      select: { id: true, name: true, classId: true, class: { select: { id: true, name: true, year: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
 
     await exigirPodeVerAluno(session, studentId, "à frequência");
 
     // Attendance.date é só-data à meia-noite UTC, como o intervalo do mês: basta comparar o ano.
-    const anoFechadoParaFamilia = session.role === "GUARDIAN" && inicio.getUTCFullYear() !== student.class?.year;
+    const anoDaFamilia = session.role === "GUARDIAN" ? (await turmaVigente(student)).year : null;
+    const anoFechadoParaFamilia = anoDaFamilia !== null && inicio.getUTCFullYear() !== anoDaFamilia;
     const registros = anoFechadoParaFamilia
       ? []
       : await prisma.attendance.findMany({

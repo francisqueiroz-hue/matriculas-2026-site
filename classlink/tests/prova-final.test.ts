@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   student: { findFirst: vi.fn() },
   disciplina: { findMany: vi.fn(), findFirst: vi.fn() },
   nota: { findMany: vi.fn(), upsert: vi.fn() },

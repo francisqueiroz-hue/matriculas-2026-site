@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   guardianStudent: { findFirst: vi.fn(), findMany: vi.fn() },
   student: { findFirst: vi.fn(), findMany: vi.fn() },
   visibilidadeArea: { findUnique: vi.fn() },
@@ -155,6 +157,25 @@ describe("quem vê e quem preenche", () => {
   it("secretaria (ADMIN sem financeiro) preenche", async () => {
     sessaoMock.atual = SECRETARIA;
     expect((await PUT(req("PUT", corpoValido), ctx)).status).toBe(200);
+  });
+
+  it("entrada da escola: quem já foi passado para 2027 aparece também na turma de 2026", async () => {
+    prismaMock.student.findMany.mockResolvedValue([
+      {
+        id: "a1",
+        name: "Lia Souza",
+        class: { name: "Maternal I (2027)", year: 2027 },
+        turmasPorAno: [
+          { anoLetivo: 2026, class: { name: "Maternalzinho", year: 2026 } },
+          { anoLetivo: 2027, class: { name: "Maternal I (2027)", year: 2027 } },
+        ],
+      },
+    ]);
+    const e = await (await entrada()).json();
+    expect(e.alunos).toEqual([
+      { id: "a1", name: "Lia Souza", turma: "Maternal I (2027)", ano: 2027 },
+      { id: "a1", name: "Lia Souza", turma: "Maternalzinho", ano: 2026 },
+    ]);
   });
 
   it("entrada: escola recebe os alunos com turma; família só os filhos", async () => {
