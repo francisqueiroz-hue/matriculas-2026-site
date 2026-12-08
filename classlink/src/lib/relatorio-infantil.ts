@@ -156,15 +156,15 @@ export function anosDoSeletorRelatorio(anosComRelatorio: number[], agora: Date =
 }
 
 /**
- * Único ano de relatório que a família pode ver/baixar: o maior entre o ano da turma ATUAL do
- * aluno no cadastro e o ano corrente do calendário. Quem já passou para a turma de 2027 não vê
- * mais o relatório de 2026 (mesmo em dez/2026, com registro turma-por-ano de 2026); e em
- * jan/2027, aluno ainda apontando para turma de 2026 também não vê o de 2026 — só o do ano
- * vigente em diante.
+ * Único ano de relatório que a família pode ver/baixar: o ano corrente do calendário, sem
+ * depender do ano da turma atual do aluno (Francis, 08/12/2026). Até 31/12/2026 a família vê o
+ * relatório liberado de 2026, inclusive de aluno já passado para turma de 2027 — a liberação só
+ * ocorre após a reunião de pais, pela direção/coordenação, e a família baixa ou imprime, sem
+ * editar. Virado o ano, o relatório do ano anterior fica só com a escola, mesmo com o aluno
+ * matriculado ou ainda apontando para turma do ano anterior.
  */
-export function anoRelatorioDaFamilia(anoTurmaAtual: number | null | undefined, agora: Date = new Date()): number {
-  if (!anoTurmaAtual) return -1; // sem turma no cadastro, a família não vê relatório nenhum
-  return Math.max(anoTurmaAtual, anoAtualNaEscola(agora));
+export function anoRelatorioDaFamilia(agora: Date = new Date()): number {
+  return anoAtualNaEscola(agora);
 }
 
 export function primeiroNome(nome: string): string {

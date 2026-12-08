@@ -13,10 +13,11 @@ import { conteudoDoBanco, nomeArquivoRelatorio, type Semestre } from "@/lib/rela
  * conferir). Professora, secretaria e auxiliares não baixam (LGPD). Gerado na hora, sem cache,
  * sem link público nem cópia guardada.
  * ?ano=&semestre=
- * Para a família, só o `anoFamilia` (o maior entre o ano da turma atual e o ano corrente): ano
- * diferente responde o mesmo 404 de relatório inexistente. Ano anterior é só da escola, mesmo
- * com o aluno matriculado — quem não baixou no ano, não baixa mais. Direção e coordenação
- * baixam qualquer ano, inclusive o anterior.
+ * Para a família, só o ano corrente do calendário (`anoFamilia`): ano diferente responde o
+ * mesmo 404 de relatório inexistente. Até 31/12/2026 ela baixa o de 2026 liberado, mesmo com o
+ * aluno já em turma de 2027; virado o ano, o ano anterior é só da escola, mesmo com o aluno
+ * matriculado — quem não baixou no ano, não baixa mais. Direção e coordenação baixam qualquer
+ * ano, inclusive o anterior.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio/pdf">) {
   try {

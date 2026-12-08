@@ -59,10 +59,10 @@ export async function papelEquipeRelatorio(session: Sessao): Promise<"ESCOLA" | 
  * - professora: só alunos das turmas em que leciona;
  * - demais: 403.
  * Aluno do Fundamental I: 400 (lá vale a aba Notas).
- * `anoFamilia` é o único ano de relatório que a família pode ver/baixar: o maior entre o ano
- * da turma atual do cadastro e o ano corrente do calendário (Francis, 07 e 08/12/2026). Quem
- * já passou para a turma de 2027 não vê o de 2026, e em jan/2027 nem quem ainda aponta para
- * turma de 2026 — ano anterior fica só com a escola, mesmo com o aluno matriculado.
+ * `anoFamilia` é o único ano de relatório que a família pode ver/baixar: o ano corrente do
+ * calendário, sem depender do ano da turma atual (Francis, 08/12/2026). Até 31/12/2026 a
+ * família vê o relatório liberado de 2026, inclusive de aluno já em turma de 2027; virado o
+ * ano, o ano anterior fica só com a escola, mesmo com o aluno matriculado.
  */
 export async function acessoRelatorio(studentId: string) {
   const session = await requireSession();
@@ -90,13 +90,12 @@ export async function acessoRelatorio(studentId: string) {
   });
   if (!cadastro) throw new AuthError("Aluno não encontrado", 404);
   const { turmasPorAno, ...resto } = cadastro;
-  // Família: turma VIGENTE para exibição (a do ano corrente), mas o ano do relatório que ela
-  // pode ver é `anoFamilia`, calculado da turma ATUAL do cadastro — a turma vigente não pode
-  // reabrir o ano anterior de quem já passou de turma. Equipe: turma atual, mas vale também a
-  // turma em que o aluno estudou antes (o relatório de 2026 de quem já está em 2027 continua
-  // com a escola e a professora de 2026, inclusive para completar e editar quando 2026 virar
-  // ano anterior).
-  const anoFamilia = anoRelatorioDaFamilia(cadastro.class?.year);
+  // Família: turma VIGENTE para exibição (a do ano corrente) e relatório só do ano corrente do
+  // calendário (`anoFamilia`), mesmo com o aluno já em turma do ano seguinte. Equipe: turma
+  // atual, mas vale também a turma em que o aluno estudou antes (o relatório de 2026 de quem
+  // já está em 2027 continua com a escola e a professora de 2026, inclusive para completar e
+  // editar quando 2026 virar ano anterior).
+  const anoFamilia = anoRelatorioDaFamilia();
   const aluno = papel === "FAMILIA" ? { ...resto, class: await turmaVigente(resto) } : resto;
   const anteriores = turmasPorAno ?? [];
   const turmasDoAluno = [aluno.classId, ...anteriores.map((t) => t.classId)];
