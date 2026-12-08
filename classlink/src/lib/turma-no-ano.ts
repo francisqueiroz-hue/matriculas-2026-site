@@ -56,6 +56,51 @@ export function whereAlunoDaTurma(classId: string): Prisma.StudentWhereInput {
 }
 
 /**
+ * Condição "o aluno é desta turma no ano dela" (aba Turmas e Planilha de Alunos,
+ * Francis 08/12/2026): o registro do ano manda — quem já passou para a turma de 2027
+ * continua na lista da turma de 2026 dele. Quem não tem registro daquele ano entra
+ * pela turma atual do cadastro (não perder ninguém). Sem duplicar: é uma linha só
+ * de Student. Aluno excluído (deletedAt) quem chama filtra.
+ */
+export function whereAlunoDaTurmaNoAno(classId: string, ano: number): Prisma.StudentWhereInput {
+  return {
+    OR: [
+      { turmasPorAno: { some: { classId, anoLetivo: ano } } },
+      { classId, turmasPorAno: { none: { anoLetivo: ano } } },
+    ],
+  };
+}
+
+/**
+ * Busca ampla dos alunos de várias turmas (contador da lista de turmas e Planilha):
+ * traz quem está hoje numa delas ou tem registro apontando para uma delas; a
+ * separação fina por ano é `turmasDoAlunoNaLista`.
+ */
+export function whereAlunosDasTurmas(classIds: string[]): Prisma.StudentWhereInput {
+  return { OR: [{ classId: { in: classIds } }, { turmasPorAno: { some: { classId: { in: classIds } } } }] };
+}
+
+/**
+ * Em quais destas turmas o aluno entra na lista (mesma regra de
+ * `whereAlunoDaTurmaNoAno`, para agrupar em memória): registro do ano da turma
+ * apontando para ela, ou turma atual sem registro daquele ano. Pode ser mais de
+ * uma quando a lista mistura anos (a de 2026 e a de 2027 do mesmo aluno).
+ */
+export function turmasDoAlunoNaLista(
+  aluno: { classId: string; turmasPorAno: { classId: string; anoLetivo: number }[] },
+  turmas: { id: string; year: number }[],
+): string[] {
+  const anosComRegistro = new Set(aluno.turmasPorAno.map((r) => r.anoLetivo));
+  return turmas
+    .filter(
+      (t) =>
+        aluno.turmasPorAno.some((r) => r.classId === t.id && r.anoLetivo === t.year) ||
+        (aluno.classId === t.id && !anosComRegistro.has(t.year)),
+    )
+    .map((t) => t.id);
+}
+
+/**
  * Turma em que o aluno estava, quando a tela trabalha no contexto de uma turma (`classId`).
  * Sem turma (família, chamadas antigas): a turma atual. Com turma: ela precisa ser da escola e o
  * aluno precisa ter estudado nela; senão 404 (não dá para lançar nota de quem não era da turma).
