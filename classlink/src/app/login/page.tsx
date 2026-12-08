@@ -39,6 +39,7 @@ function LoginForm() {
           <span className="h-12 w-px bg-slate-200 dark:bg-slate-800" />
           <LogoInstitutoFokus className="h-16" />
         </div>
+        <h1 className="text-center text-lg font-semibold text-slate-800 dark:text-slate-100">Área da família</h1>
         <p className="mb-6 text-center text-sm text-slate-500">Comunicação entre escola e família</p>
 
         <form onSubmit={handleSubmit} className="space-y-4">

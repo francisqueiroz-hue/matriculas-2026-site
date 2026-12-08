@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Matrículas Abertas 2027 — Espaço Kids &amp; Instituto Fokus</title>
-<meta name="description" content="Matrículas abertas 2027 na Educação Infantil do Espaço Kids (Instituto Fokus). Agende sua visita ou faça a pré-matrícula pelo WhatsApp: (21) 96469-9441.">
+<meta name="description" content="Matrículas 2027 sem taxa, do berçário ao 5º ano, em Camboinhas — Espaço Kids & Instituto Fokus. Agende sua visita ou faça a pré-matrícula pelo WhatsApp: (21) 96469-9441.">
 <meta name="theme-color" content="#6b2a86">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "School",
   "name": "Instituto Fokus & Espaço Kids",
-  "description": "Educação Infantil (Espaço Kids).",
+  "description": "Educação Infantil e Ensino Fundamental I, do berçário ao 5º ano, em Camboinhas, Niterói.",
   "telephone": "+55-21-96469-9441"
 }
 </script>
@@ -206,6 +206,13 @@
   .wa-flutuante{position:fixed;right:16px;bottom:16px;z-index:60;width:60px;height:60px;border-radius:50%;background:var(--verde-wa);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .15s}
   .wa-flutuante:hover{transform:scale(1.06)}
   .wa-flutuante svg{width:32px;height:32px}
+  @media (max-width:760px){
+    .wa-flutuante{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:54px;height:54px}
+    .wa-flutuante svg{width:29px;height:29px}
+    /* Espaço para o botão flutuante não cobrir o texto no fim do hero */
+    .hero{padding-bottom:92px}
+    .hero .tel{padding:0 64px}
+  }
 </style>
 </head>
 <body>
@@ -221,7 +228,7 @@
 <header class="topo">
   <div class="container">
     <a class="marca" href="#inicio" aria-label="Instituto Fokus e Espaço Kids — início">
-      <span style="background:var(--roxo-escuro);border-radius:10px;padding:4px"><span class="gorro gorro-fokus"><img src="/logos/logo-instituto-fokus.png" alt="" width="36" height="36" style="height:36px"></span></span>
+      <span style="background:var(--roxo-escuro);border-radius:10px;padding:4px"><span class="gorro gorro-fokus"><img src="/logos/logo-instituto-fokus.png" alt="" aria-hidden="true" width="36" height="36" style="height:36px"></span></span>
       <span>Instituto Fokus<small>&amp; Espaço Kids</small></span>
     </a>
     <nav class="menu" aria-label="Seções da página">
@@ -248,9 +255,9 @@
   <section class="hero" id="inicio" aria-labelledby="titulo-hero">
     <div class="container">
       <div>
-        <span class="selo">Vagas limitadas</span>
+        <span class="selo">Matrículas 2027 sem taxa · vagas limitadas</span>
         <h1 id="titulo-hero">Matrículas Abertas <em>2027</em></h1>
-        <p class="lead">Educação Infantil — Aqui, educar é transformar com afeto 💛</p>
+        <p class="lead">Do berçário ao 5º ano, em Camboinhas — Aqui, educar é transformar com afeto 💛</p>
         <p class="lead">Venha conhecer a escola, tirar suas dúvidas e garantir a vaga do seu filho.</p>
         <div class="acoes">
           <a class="btn btn-wa" data-wa="Olá! Gostaria de agendar uma visita para conhecer a escola (Matrículas 2027)." href="https://wa.me/5521964699441" target="_blank" rel="noopener">
@@ -279,7 +286,7 @@
           <li>Continuidade do acompanhamento pedagógico e da turma</li>
           <li>Atendimento rápido: confirme em menos de 2 minutos</li>
         </ul>
-        <p><strong>Como funciona:</strong> preencha o formulário ao lado. A secretaria confirma pelo WhatsApp e agenda a atualização dos dados e a assinatura do contrato 2027.</p>
+        <p><strong>Como funciona:</strong> preencha o formulário de rematrícula nesta página. A secretaria confirma pelo WhatsApp e agenda a atualização dos dados e a assinatura do contrato 2027.</p>
         <div class="app-box">
           📱 Os comunicados da rematrícula também chegam pelo <strong>ClassLink</strong>.
           <a href="/login">Entrar na Área da família</a>
@@ -308,8 +315,17 @@
           <label for="r-serie">Série em 2027 <span class="obr" aria-hidden="true">*</span></label>
           <select id="r-serie" name="serie" required aria-describedby="erro-r-serie">
             <option value="">Selecione…</option>
-            <optgroup label="Espaço Kids">
-              <option>Educação Infantil</option>
+            <optgroup label="Educação Infantil">
+              <option>Berçário</option>
+              <option>Maternalzinho</option>
+              <option>Maternal I</option>
+              <option>Maternal II</option>
+              <option>Pré I</option>
+              <option>Pré II</option>
+            </optgroup>
+            <optgroup label="Ensino Fundamental I">
+              <option>1º ano</option>
+              <option>2º ano</option>
             </optgroup>
             <optgroup label="Outros">
               <option>Outra série (informo nas observações)</option>
@@ -341,16 +357,24 @@
   <section id="segmentos" aria-labelledby="titulo-segmentos">
     <div class="container">
       <div class="titulo-secao">
-        <h2 id="titulo-segmentos">Educação Infantil</h2>
-        <p>Acolhimento, acompanhamento de perto e parceria com a família em todas as etapas.</p>
+        <h2 id="titulo-segmentos">Do berçário ao 5º ano</h2>
+        <p>Educação Infantil e Ensino Fundamental I, com acolhimento, acompanhamento de perto e parceria com a família em todas as etapas.</p>
       </div>
-      <div class="grade" style="max-width:640px;margin:0 auto">
+      <div class="grade grade-2">
         <article class="cartao segmento">
-          <div class="logo-box claro"><img src="/logos/logo-espaco-kids.png" alt="" width="76" height="34"></div>
+          <div class="logo-box claro"><img src="/logos/logo-espaco-kids.png" alt="" aria-hidden="true" width="76" height="34"></div>
           <div>
             <span class="etiqueta">Educação Infantil</span>
             <h3>Espaço Kids</h3>
-            <p>Um novo conceito em ensino infantil: aprender brincando, em um ambiente seguro, afetivo e estimulante.</p>
+            <p>Do berçário ao pré II: aprender brincando, em um ambiente seguro, afetivo e estimulante, com inglês todos os dias dentro da rotina.</p>
+          </div>
+        </article>
+        <article class="cartao segmento">
+          <div class="logo-box escuro"><img src="/logos/logo-instituto-fokus.png" alt="" aria-hidden="true" width="76" height="76"></div>
+          <div>
+            <span class="etiqueta">Ensino Fundamental I</span>
+            <h3>Instituto Fokus</h3>
+            <p>Do 1º ao 5º ano: base forte em leitura, escrita e matemática, turmas acompanhadas de perto e inglês todos os dias dentro da rotina.</p>
           </div>
         </article>
       </div>
@@ -457,8 +481,20 @@
           <label for="serie">Série pretendida em 2027 <span class="obr" aria-hidden="true">*</span></label>
           <select id="serie" name="serie" required aria-describedby="erro-serie">
             <option value="">Selecione…</option>
-            <optgroup label="Espaço Kids">
-              <option>Educação Infantil</option>
+            <optgroup label="Educação Infantil">
+              <option>Berçário</option>
+              <option>Maternalzinho</option>
+              <option>Maternal I</option>
+              <option>Maternal II</option>
+              <option>Pré I</option>
+              <option>Pré II</option>
+            </optgroup>
+            <optgroup label="Ensino Fundamental I">
+              <option>1º ano</option>
+              <option>2º ano</option>
+            </optgroup>
+            <optgroup label="Outros">
+              <option>Outra série (informo nas observações)</option>
             </optgroup>
           </select>
           <span class="msg-erro" id="erro-serie" aria-live="polite"></span>
