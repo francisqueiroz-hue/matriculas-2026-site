@@ -130,7 +130,7 @@ describe("PDF do avulso = PDF do app", () => {
           aprovadoProvaFinal: d === 7,
           trimestres: [0, 1, 2].map((t) => {
             const p = partes(d, t);
-            return { trabalho: txt(p.trabalho), teste: txt(p.teste), prova: txt(p.prova), nota: "", faltas: "" };
+            return { trabalho: txt(p.trabalho), teste: txt(p.teste), prova: txt(p.prova), nota: "", faltas: "0" };
           }),
         };
       }),

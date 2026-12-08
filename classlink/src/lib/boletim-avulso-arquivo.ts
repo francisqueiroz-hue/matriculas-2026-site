@@ -21,7 +21,8 @@ export const VERSAO_ARQUIVO_AVULSO = 1;
 /** Um arquivo destes tem poucos KB; acima disso não é um lançamento salvo por esta tela. */
 export const TAMANHO_MAXIMO_ARQUIVO = 2 * 1024 * 1024;
 
-export const celulaVazia = (): CelulaAvulso => ({ trabalho: "", teste: "", prova: "", nota: "", faltas: "" });
+/** Célula nova: faltas já em 0 (frequência 100%), igual ao boletim do app e ao modelo impresso. */
+export const celulaVazia = (): CelulaAvulso => ({ trabalho: "", teste: "", prova: "", nota: "", faltas: "0" });
 export const linhaVazia = (): CelulaAvulso[] => [celulaVazia(), celulaVazia(), celulaVazia()];
 
 const campo = (max: number) => z.string().max(max).catch("");
@@ -115,7 +116,13 @@ export function lerArquivoAvulso(texto: string): LeituraArquivoAvulso {
     alunos: alunos.map((a) => ({
       nome: a.nome,
       observacoes: a.observacoes,
-      notas: Array.from({ length: qtd }, (_, d) => [0, 1, 2].map((t) => a.notas[d]?.[t] ?? celulaVazia())),
+      // Backup antigo com faltas em branco abre no padrão atual (0 faltas, 100%); notas não mudam.
+      notas: Array.from({ length: qtd }, (_, d) =>
+        [0, 1, 2].map((t) => {
+          const c = a.notas[d]?.[t] ?? celulaVazia();
+          return c.faltas.trim() ? c : { ...c, faltas: "0" };
+        }),
+      ),
       aprovadoProvaFinal: Array.from({ length: qtd }, (_, d) => Boolean(a.aprovadoProvaFinal?.[d])),
     })),
   };
@@ -134,10 +141,12 @@ export function lerArquivoAvulso(texto: string): LeituraArquivoAvulso {
   return { ok: true, rascunho, avisos };
 }
 
-/** Aluno incluído na lista e nunca preenchido (sem nome, notas, faltas ou observações). */
+/** Aluno incluído na lista e nunca preenchido (sem nome, notas ou observações; faltas 0 é o padrão). */
 export function alunoEmBranco(a: AlunoAvulso): boolean {
   if (a.nome.trim() || a.observacoes.trim() || a.aprovadoProvaFinal?.some(Boolean)) return false;
-  return a.notas.every((linha) => linha.every((c) => !c.trabalho.trim() && !c.teste.trim() && !c.prova.trim() && !(c.nota ?? "").trim() && !c.faltas.trim()));
+  return a.notas.every((linha) =>
+    linha.every((c) => !c.trabalho.trim() && !c.teste.trim() && !c.prova.trim() && !(c.nota ?? "").trim() && (!c.faltas.trim() || c.faltas.trim() === "0")),
+  );
 }
 
 /**
@@ -145,7 +154,15 @@ export function alunoEmBranco(a: AlunoAvulso): boolean {
  * e "Aprovado na prova final" de cada disciplina vão junto com ela; nenhum valor muda. Disciplinas
  * que não existem no app ficam no fim (a escola decide se tira); as do app que faltavam entram em branco.
  */
-export function alinharRascunhoAoApp(r: RascunhoAvulso, disciplinasDoApp: string[]): { rascunho: RascunhoAvulso; avisos: string[] } {
+export function alinharRascunhoAoApp(r0: RascunhoAvulso, disciplinasDoApp: string[]): { rascunho: RascunhoAvulso; avisos: string[] } {
+  // Rascunho/arquivo antigo com faltas em branco entra no padrão atual (0 faltas, 100%).
+  const r: RascunhoAvulso = {
+    ...r0,
+    alunos: r0.alunos.map((a) => ({
+      ...a,
+      notas: a.notas.map((linha) => linha.map((c) => (c.faltas.trim() ? c : { ...c, faltas: "0" }))),
+    })),
+  };
   const al = alinharDisciplinas(r.disciplinas, disciplinasDoApp);
   if (!al.mudou) return { rascunho: r, avisos: [] };
   const rascunho: RascunhoAvulso = {

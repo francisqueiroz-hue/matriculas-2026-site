@@ -131,8 +131,13 @@ export interface LinhaCalculada {
 
 const arred = (n: number) => Math.round(n * 100) / 100;
 
-/** % de frequência: (aulas − faltas) / aulas. Sem aulas informadas não dá para calcular. */
+/**
+ * % de frequência: (aulas − faltas) / aulas. Zero falta é 100% mesmo sem aulas dadas informadas
+ * (padrão do boletim da escola, igual no app e no avulso: faltas 0, frequência 100%, editável).
+ * Com falta e sem aulas dadas não dá para calcular.
+ */
 function frequencia(aulas: number | null, faltas: number | null): number | null {
+  if (faltas === 0) return 100;
   if (aulas === null || aulas === 0) return null;
   return Math.max(0, Math.round(((aulas - (faltas ?? 0)) / aulas) * 100));
 }
@@ -306,7 +311,7 @@ export function errosDoBoletimAvulso(b: BoletimAvulso): string[] {
 export function alinharBoletimAvulso(b: BoletimAvulso, disciplinasDoApp: string[]): BoletimAvulso {
   const al = alinharDisciplinas(b.linhas.map((l) => l.disciplina), disciplinasDoApp);
   if (!al.mudou) return b;
-  const vazio = { trabalho: "", teste: "", prova: "", nota: "", faltas: "" };
+  const vazio = { trabalho: "", teste: "", prova: "", nota: "", faltas: "0" };
   return {
     ...b,
     linhas: al.disciplinas.map((disciplina, k) => {
