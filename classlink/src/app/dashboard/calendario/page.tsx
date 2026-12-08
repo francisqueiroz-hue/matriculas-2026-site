@@ -300,7 +300,7 @@ export default function CalendarioPage() {
             </label>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Desmarque "conta como dia letivo" para feriado, recesso, férias e conselho com recesso: esses dias de
+            Desmarque &ldquo;conta como dia letivo&rdquo; para feriado, recesso, férias e conselho com recesso: esses dias de
             semana saem da conta. Sábado de festa/sábado letivo marcado entra na conta.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
