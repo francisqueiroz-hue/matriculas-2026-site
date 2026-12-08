@@ -5,7 +5,7 @@ import { ErroDeUsuario } from "@/lib/erros";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { disciplinasDaEscola } from "@/lib/boletim";
-import { avulsoParaEditavel, errosDoBoletimAvulso, localDataPadrao, pedidoAvulsoSchema } from "@/lib/boletim-modelo";
+import { alinharBoletimAvulso, avulsoParaEditavel, errosDoBoletimAvulso, localDataPadrao, pedidoAvulsoSchema } from "@/lib/boletim-modelo";
 import { carregarModeloBoletim, respostaPdf } from "@/lib/boletim-pdf-server";
 
 /**
@@ -37,11 +37,17 @@ export async function GET() {
   }
 }
 
-/** PDF dos boletins avulsos digitados na tela. Não grava nada. */
+/**
+ * PDF dos boletins avulsos digitados na tela. Não grava nada. As disciplinas saem com os nomes e a
+ * ordem do app (as cadastradas em Notas), igual ao boletim dos alunos matriculados.
+ */
 export async function POST(request: NextRequest) {
   try {
-    await exigirQuemImprime();
-    const { modelo, ano, boletins } = pedidoAvulsoSchema.parse(await request.json());
+    const session = await exigirQuemImprime();
+    const pedido = pedidoAvulsoSchema.parse(await request.json());
+    const doApp = (await disciplinasDaEscola(session.schoolId)).map((d) => d.nome);
+    const { modelo, ano } = pedido;
+    const boletins = pedido.boletins.map((b) => alinharBoletimAvulso(b, doApp));
     for (const b of boletins) {
       const erros = errosDoBoletimAvulso(b);
       if (erros.length) throw new ErroDeUsuario(boletins.length > 1 ? `${b.aluno || "Aluno sem nome"}: ${erros[0]}` : erros[0]);

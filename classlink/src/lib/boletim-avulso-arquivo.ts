@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LIMITES } from "@/lib/boletim-modelo";
 import { NOTA_MAXIMA } from "@/lib/notas";
+import { alinharDisciplinas, reordenar } from "@/lib/boletim-disciplinas";
 
 /**
  * Arquivo do boletim avulso: a escola baixa no próprio computador o que digitou (alunos,
@@ -137,4 +138,28 @@ export function lerArquivoAvulso(texto: string): LeituraArquivoAvulso {
 export function alunoEmBranco(a: AlunoAvulso): boolean {
   if (a.nome.trim() || a.observacoes.trim() || a.aprovadoProvaFinal?.some(Boolean)) return false;
   return a.notas.every((linha) => linha.every((c) => !c.trabalho.trim() && !c.teste.trim() && !c.prova.trim() && !(c.nota ?? "").trim() && !c.faltas.trim()));
+}
+
+/**
+ * Disciplinas do rascunho (tela ou arquivo salvo) com os nomes e a ordem do app. As notas, faltas
+ * e "Aprovado na prova final" de cada disciplina vão junto com ela; nenhum valor muda. Disciplinas
+ * que não existem no app ficam no fim (a escola decide se tira); as do app que faltavam entram em branco.
+ */
+export function alinharRascunhoAoApp(r: RascunhoAvulso, disciplinasDoApp: string[]): { rascunho: RascunhoAvulso; avisos: string[] } {
+  const al = alinharDisciplinas(r.disciplinas, disciplinasDoApp);
+  if (!al.mudou) return { rascunho: r, avisos: [] };
+  const rascunho: RascunhoAvulso = {
+    ...r,
+    disciplinas: al.disciplinas,
+    alunos: r.alunos.map((a) => ({
+      ...a,
+      notas: reordenar(a.notas, al.origem, linhaVazia),
+      ...(a.aprovadoProvaFinal ? { aprovadoProvaFinal: reordenar(a.aprovadoProvaFinal, al.origem, () => false) } : {}),
+    })),
+  };
+  const avisos: string[] = ["Disciplinas acertadas para os mesmos nomes e a mesma ordem do boletim do app. Nenhuma nota foi alterada."];
+  if (al.renomeadas.length) avisos.push(`Nomes trocados: ${al.renomeadas.map(([de, para]) => `${de} → ${para}`).join("; ")}.`);
+  if (al.incluidas.length) avisos.push(`Incluídas em branco (existem no app): ${al.incluidas.join(", ")}.`);
+  if (al.extras.length) avisos.push(`Não existem no app (ficaram no fim; tire se não devem sair no boletim): ${al.extras.join(", ")}.`);
+  return { rascunho, avisos };
 }
