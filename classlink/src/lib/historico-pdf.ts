@@ -1,5 +1,5 @@
 import { PDFDocument, type PDFFont, type PDFImage, type PDFPage, StandardFonts, rgb } from "pdf-lib";
-import type { HistoricoAluno, ModeloHistorico } from "@/lib/historico-escolar";
+import type { HistoricoAvulso, ModeloHistorico } from "@/lib/historico-escolar";
 import { LOGO_INSTITUTO_FOKUS_PNG } from "@/lib/boletim-logos";
 
 /**
@@ -78,7 +78,7 @@ class Desenho {
     private f: Fontes,
     private logo: PDFImage,
     private modelo: ModeloHistorico,
-    private h: HistoricoAluno,
+    private h: HistoricoAvulso,
     private hLinha: number,
   ) {}
 
@@ -295,7 +295,7 @@ function escolherAltura(desenhar: (h: number) => Desenho): { hLinha: number; noP
 }
 
 /** PDF do histórico escolar de um aluno. */
-export async function gerarHistoricoPdf(modelo: ModeloHistorico, h: HistoricoAluno): Promise<Uint8Array> {
+export async function gerarHistoricoPdf(modelo: ModeloHistorico, h: HistoricoAvulso): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Histórico escolar - ${h.aluno.nome}`);
   pdf.setCreator("ClassLink");
