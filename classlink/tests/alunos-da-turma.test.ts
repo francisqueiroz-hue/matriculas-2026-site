@@ -40,9 +40,9 @@ describe("alunos matriculados na turma (aba Turmas)", () => {
   it("turma de outro ano não mistura: mesmo nome, anos diferentes, listas separadas", async () => {
     // Banco de mentira: a consulta filtra pelo classId, como o Prisma faria.
     const alunosNoBanco = [
-      { id: "s26", name: "Aluno de 2026", birthDate: null, classId: "t2026", schoolId: "e1", deletedAt: null },
-      { id: "s27", name: "Aluno de 2027", birthDate: null, classId: "t2027", schoolId: "e1", deletedAt: null },
-      { id: "sExcluido", name: "Aluno excluído", birthDate: null, classId: "t2027", schoolId: "e1", deletedAt: new Date() },
+      { id: "s26", name: "Aluno de 2026", birthDate: null, turno: null, classId: "t2026", schoolId: "e1", deletedAt: null },
+      { id: "s27", name: "Aluno de 2027", birthDate: null, turno: null, classId: "t2027", schoolId: "e1", deletedAt: null },
+      { id: "sExcluido", name: "Aluno excluído", birthDate: null, turno: null, classId: "t2027", schoolId: "e1", deletedAt: new Date() },
     ];
     prismaMock.student.findMany.mockImplementation(async ({ where }: { where: { classId: string; schoolId: string } }) =>
       alunosNoBanco
