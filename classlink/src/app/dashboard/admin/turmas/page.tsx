@@ -41,7 +41,6 @@ function TurmasContent() {
   const visibleClasses = classes?.filter((c) => c.year === year) ?? [];
 
   function load() {
-    setListas({});
     apiJson<{ classes: ClassItem[] }>("/api/admin/classes").then((data) => setClasses(data.classes));
   }
   useEffect(load, []);
@@ -72,6 +71,7 @@ function TurmasContent() {
     try {
       await apiJson("/api/admin/classes", { method: "POST", body: JSON.stringify({ name, year }) });
       setName("");
+      setListas({});
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao criar turma");
