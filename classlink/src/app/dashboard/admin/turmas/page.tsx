@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { AcoesPdf } from "@/components/AcoesPdf";
 import { apiJson } from "@/lib/api-client";
+import { nomeTurmaSemAno } from "@/lib/nome-turma";
 import { rotuloTurno } from "@/lib/turno-aluno";
 
 interface ClassItem {
@@ -164,7 +165,8 @@ function TurmasContent() {
                   title={aberta ? "Fechar a lista de alunos" : "Ver os alunos matriculados nesta turma"}
                 >
                   <span aria-hidden="true" className="mr-1 text-xs text-slate-500">{aberta ? "▾" : "▸"}</span>
-                  {c.name} <span className="text-xs text-slate-500">({c.year}) · {c._count.students} aluno(s)</span>
+                  {nomeTurmaSemAno(c.name, c.year)}{" "}
+                  <span className="text-xs text-slate-500">· {c._count.students} aluno(s)</span>
                 </button>
                 <button type="button" onClick={() => handleDelete(c.id)} className="text-xs text-red-600 hover:underline">
                   Remover
@@ -187,7 +189,7 @@ function TurmasContent() {
                   {lista && lista !== "carregando" && lista !== "erro" && (
                     <>
                       <p className="mb-2 text-sm font-medium">
-                        {lista.total} aluno(s) matriculado(s) em {c.name} ({c.year})
+                        {lista.total} aluno(s) matriculado(s) em {nomeTurmaSemAno(c.name, c.year)}
                       </p>
                       {lista.alunos.length === 0 ? (
                         <p className="text-sm text-slate-500">Nenhum aluno matriculado nesta turma.</p>
@@ -212,7 +214,7 @@ function TurmasContent() {
                           nome={`planilha-de-alunos-${c.year}.pdf`}
                           rotuloBaixar="Imprimir esta turma (PDF)"
                           rotuloAbrir={null}
-                          tituloCompartilhar={`Planilha de Alunos ${c.year} — ${c.name}`}
+                          tituloCompartilhar={`Planilha de Alunos ${c.year} — ${nomeTurmaSemAno(c.name, c.year)}`}
                           classePrimario="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium dark:border-slate-700"
                           classeSecundario="rounded-md border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700"
                         />
