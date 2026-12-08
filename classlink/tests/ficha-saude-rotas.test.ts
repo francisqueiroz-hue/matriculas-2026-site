@@ -20,6 +20,7 @@ const prismaMock = vi.hoisted(() => ({
 const pushMock = vi.hoisted(() => ({ notifyUsers: vi.fn() }));
 vi.mock("@/lib/push", () => pushMock);
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
 type Sessao = { sub: string; role: string; schoolId: string; name: string };
 const sessaoMock = vi.hoisted(() => ({ atual: {} as Sessao }));
 vi.mock("@/lib/session", () => {

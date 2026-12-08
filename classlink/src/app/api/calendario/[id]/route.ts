@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { dataCalendarioParaDate, salvarEventoCalendarioSchema } from "@/lib/calendario-2027";
 import { eventoParaTela, exigirEditaCalendario } from "@/lib/calendario-server";
+import { exigirArea } from "@/lib/visibilidade-server";
 
 const SEM_CACHE = { "Cache-Control": "no-store" };
 
@@ -16,6 +17,7 @@ async function eventoDaEscola(id: string, schoolId: string) {
 export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireSession();
+    await exigirArea(session, "CALENDARIO");
     await exigirEditaCalendario(session.sub);
     const { id } = await ctx.params;
     const existente = await eventoDaEscola(id, session.schoolId);
@@ -41,6 +43,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
 export async function DELETE(_request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireSession();
+    await exigirArea(session, "CALENDARIO");
     await exigirEditaCalendario(session.sub);
     const { id } = await ctx.params;
     const existente = await eventoDaEscola(id, session.schoolId);

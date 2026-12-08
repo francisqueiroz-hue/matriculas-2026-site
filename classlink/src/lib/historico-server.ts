@@ -24,12 +24,12 @@ import {
 
 /**
  * Quem vê o histórico: direção, secretaria e coordenação (a gestão). Professores, auxiliares e
- * famílias não acessam. A coordenação também respeita a área "Notas e boletim" desligada pela
+ * famílias não acessam. A coordenação também respeita a área "Histórico escolar" desligada pela
  * direção em Configurações. A função é lida do banco a cada pedido.
  */
 export async function exigirQuemVeHistorico() {
   const session = await requireRole("ADMIN", "STAFF");
-  await exigirArea(session, "NOTAS");
+  await exigirArea(session, "HISTORICO");
   if (!(await ehGestaoDaSessao(session))) throw new AuthError(MENSAGEM_SO_GESTAO_HISTORICO, 403);
   return session;
 }

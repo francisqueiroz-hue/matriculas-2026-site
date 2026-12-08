@@ -14,20 +14,22 @@ import { getNavLinks } from "@/lib/nav-links";
 describe("regras de visibilidade", () => {
   it("sem nenhuma escolha salva, o app fica como antes (padrões = acesso atual)", () => {
     const vazio = new Map<string, boolean>();
-    expect(areasBloqueadasPara("FAMILIAS", vazio)).toEqual(["FICHAS", "CONSULTA_ALUNOS"]);
+    expect(areasBloqueadasPara("FAMILIAS", vazio)).toEqual(["HISTORICO", "FICHAS", "CONSULTA_ALUNOS"]);
     expect(areasBloqueadasPara("COORDENACAO", vazio)).toEqual(["FINANCEIRO", "CONTRATOS"]);
     // Matriz da escola (18/11/2026): professores veem notas e boletim (só leitura).
     // Relatório individual (04/12/2026): a professora digita o rascunho; auxiliares não acessam.
-    expect(areasBloqueadasPara("PROFESSORES", vazio)).toEqual(["FINANCEIRO", "CONTRATOS", "CONSULTA_ALUNOS", "ROTINA"]);
+    expect(areasBloqueadasPara("PROFESSORES", vazio)).toEqual(["HISTORICO", "FINANCEIRO", "CONTRATOS", "CONSULTA_ALUNOS", "ROTINA", "SAUDE"]);
     // Auxiliares: sem agenda, frequência e notas.
     expect(areasBloqueadasPara("AUXILIARES", vazio)).toEqual([
       "AGENDA",
       "FREQUENCIA",
       "NOTAS",
+      "HISTORICO",
       "FINANCEIRO",
       "CONTRATOS",
       "CONSULTA_ALUNOS",
       "ROTINA",
+      "SAUDE",
       "RELATORIO",
     ]);
   });
@@ -59,6 +61,34 @@ describe("regras de visibilidade", () => {
     expect(areaLiberada("FINANCEIRO", "COORDENACAO", forcado)).toBe(false);
     expect(areaLiberada("CONTRATOS", "PROFESSORES", forcado)).toBe(false);
     expect(areaLiberada("CONSULTA_ALUNOS", "FAMILIAS", forcado)).toBe(false);
+  });
+
+
+  it("calendário, histórico e saúde constam em Configurações com o acesso atual", () => {
+    const vazio = new Map<string, boolean>();
+    // Calendário (08/12/2026): todos visualizam e imprimem; editar é só direção e coordenação.
+    for (const papel of PAPEIS_VISIBILIDADE) expect(areaLiberada("CALENDARIO", papel, vazio)).toBe(true);
+    // Histórico escolar: coordenação emite; professores, auxiliares e famílias nunca, nem forçando.
+    expect(areaLiberada("HISTORICO", "COORDENACAO", vazio)).toBe(true);
+    for (const papel of ["PROFESSORES", "AUXILIARES", "FAMILIAS"] as const) {
+      expect(areaLiberada("HISTORICO", papel, new Map([[chaveEscolha("HISTORICO", papel), true]]))).toBe(false);
+    }
+    // Saúde e autorizados: coordenação e famílias; professores e auxiliares nunca.
+    expect(areaLiberada("SAUDE", "COORDENACAO", vazio)).toBe(true);
+    expect(areaLiberada("SAUDE", "FAMILIAS", vazio)).toBe(true);
+    expect(areaLiberada("SAUDE", "PROFESSORES", new Map([[chaveEscolha("SAUDE", "PROFESSORES"), true]]))).toBe(false);
+    expect(areaDaTela("/dashboard/calendario")).toBe("CALENDARIO");
+    expect(areaDaTela("/dashboard/historico/avulso")).toBe("HISTORICO");
+    expect(areaDaTela("/dashboard/saude")).toBe("SAUDE");
+    expect(areaDaTela("/dashboard/notas/boletim-avulso")).toBe("NOTAS");
+  });
+
+  it("histórico herda o desligamento antigo de Notas até a direção mexer na área nova", () => {
+    const antigo = new Map([[chaveEscolha("NOTAS", "COORDENACAO"), false]]);
+    expect(areaLiberada("HISTORICO", "COORDENACAO", antigo)).toBe(false);
+    const proprio = new Map([...antigo, [chaveEscolha("HISTORICO", "COORDENACAO"), true]]);
+    expect(areaLiberada("HISTORICO", "COORDENACAO", proprio)).toBe(true);
+    expect(areaLiberada("NOTAS", "COORDENACAO", proprio)).toBe(false);
   });
 
   it("área desconhecida é negada (padrão seguro)", () => {

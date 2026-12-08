@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireSession } from "@/lib/session";
 import { ErroDeUsuario } from "@/lib/erros";
+import { exigirArea } from "@/lib/visibilidade-server";
 import { notifyUsers } from "@/lib/push";
 import {
   CAMPOS_SAUDE,
@@ -21,6 +22,7 @@ export type PapelSaude = "ESCOLA" | "FAMILIA";
 
 export async function acessoFichaSaude(studentId: string) {
   const session = await requireSession();
+  await exigirArea(session, "SAUDE");
   let papel: PapelSaude;
   if (session.role === "GUARDIAN") {
     const vinculo = await prisma.guardianStudent.findFirst({
