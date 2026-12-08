@@ -45,6 +45,16 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       const novoNascimento = body.birthDate ? new Date(body.birthDate) : existing.birthDate;
       const novoInep = body.codigoInep === undefined ? existing.codigoInep : body.codigoInep || null;
       const novoTurno = body.turno === undefined ? existing.turno : body.turno;
+
+      // Período de contratação obrigatório (Francis, 08/12/2026): salvar a edição do
+      // cadastro exige um dos quatro períodos. Aluno antigo ainda sem período só salva
+      // escolhendo um — é assim que a secretaria preenche os que faltam. A troca de
+      // turma sozinha (só classId) não é edição do cadastro e não fica bloqueada.
+      const edicaoDoCadastro =
+        body.name !== undefined || body.birthDate !== undefined || body.codigoInep !== undefined || body.turno !== undefined;
+      if (edicaoDoCadastro && !novoTurno) {
+        return { semPeriodo: "Informe o período de contratação do aluno (Integral, Semi-integral, Parcial ou Escolar)." };
+      }
       const alteracoes = alteracoesAluno(
         {
           nome: existing.name,
@@ -89,6 +99,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       return atualizado;
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    if ("semPeriodo" in student) return NextResponse.json({ error: student.semPeriodo }, { status: 400 });
     if ("bloqueio" in student) {
       return NextResponse.json({ error: student.bloqueio, codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO }, { status: 409 });
     }

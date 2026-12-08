@@ -11,21 +11,28 @@ describe("turno do aluno", () => {
     expect(rotuloTurno("MANHA")).toBe("");
   });
 
-  it("validação aceita os quatro turnos, vazio e nulo; recusa outro valor", () => {
+  it("validação aceita só os quatro turnos; recusa vazio, nulo e outro valor", () => {
     for (const turno of TURNOS_ALUNO) expect(turnoAlunoSchema.parse(turno)).toBe(turno);
-    expect(turnoAlunoSchema.parse("")).toBeNull();
-    expect(turnoAlunoSchema.parse(null)).toBeNull();
-    expect(turnoAlunoSchema.parse(undefined)).toBeUndefined();
+    // Período de contratação obrigatório, sem "não informado" (Francis, 08/12/2026).
+    expect(() => turnoAlunoSchema.parse("")).toThrow();
+    expect(() => turnoAlunoSchema.parse(null)).toThrow();
+    expect(() => turnoAlunoSchema.parse(undefined)).toThrow();
     expect(() => turnoAlunoSchema.parse("MANHA")).toThrow();
     expect(() => turnoAlunoSchema.parse("integral")).toThrow();
   });
 
-  it("cadastro e edição aceitam turno opcional", () => {
+  it("cadastro exige período; edição não apaga o período", () => {
     expect(createStudentSchema.parse({ name: "Ana Fictícia", classId: "t1", turno: "INTEGRAL" }).turno).toBe("INTEGRAL");
-    expect(createStudentSchema.parse({ name: "Ana Fictícia", classId: "t1" }).turno).toBeUndefined();
+    expect(() => createStudentSchema.parse({ name: "Ana Fictícia", classId: "t1" })).toThrow();
+    expect(() => createStudentSchema.parse({ name: "Ana Fictícia", classId: "t1", turno: null })).toThrow();
+    expect(() => createStudentSchema.parse({ name: "Ana Fictícia", classId: "t1", turno: "" })).toThrow();
     expect(updateStudentSchema.parse({ turno: "ESCOLAR" }).turno).toBe("ESCOLAR");
-    expect(updateStudentSchema.parse({ turno: null }).turno).toBeNull();
+    expect(() => updateStudentSchema.parse({ turno: null })).toThrow();
+    expect(() => updateStudentSchema.parse({ turno: "" })).toThrow();
     expect(() => updateStudentSchema.parse({ turno: "TARDE" })).toThrow();
+    // Parcial de verdade: a troca de turma manda só classId (a rota confere o resultado
+    // quando é edição do cadastro — ver tests/editar-aluno.test.ts).
+    expect(updateStudentSchema.parse({ classId: "t2" }).turno).toBeUndefined();
   });
 
   it("mudança de turno entra no histórico do cadastro", () => {

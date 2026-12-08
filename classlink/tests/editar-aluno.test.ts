@@ -6,6 +6,7 @@ const prismaMock = vi.hoisted(() => {
     student: { findFirst: vi.fn(), update: vi.fn() },
     class: { findFirst: vi.fn() },
     alteracaoCadastro: { createMany: vi.fn() },
+    alunoTurmaAno: { upsert: vi.fn(), deleteMany: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(async () => []),
   };
@@ -42,7 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   sessaoMock.atual = { sub: "u1", role: "ADMIN", schoolId: "s1" };
-  prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Sarah", schoolId: "s1", birthDate: null, class: { id: "t1", name: "Infantil 3", year: 2026 } });
+  prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Sarah", schoolId: "s1", birthDate: null, turno: "ESCOLAR", class: { id: "t1", name: "Infantil 3", year: 2026 } });
   prismaMock.student.update.mockImplementation(async ({ data }) => ({ id: "a1", name: "Sarah", ...data }));
   prismaMock.class.findFirst.mockResolvedValue({ id: "t2", name: "Infantil 4", year: 2026 });
   prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
@@ -86,5 +87,45 @@ describe("editar nome do aluno", () => {
     expect((await editar({ classId: "t-outra" })).status).toBe(404);
     expect(prismaMock.class.findFirst.mock.calls[0][0].where).toEqual({ id: "t-outra", schoolId: "s1" });
     expect(prismaMock.student.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("período de contratação obrigatório na edição", () => {
+  const semPeriodo = () =>
+    prismaMock.student.findFirst.mockResolvedValue({
+      id: "a1",
+      name: "Sarah",
+      schoolId: "s1",
+      birthDate: null,
+      turno: null,
+      class: { id: "t1", name: "Infantil 3", year: 2026 },
+    });
+
+  it("aluno antigo sem período: salvar a edição sem escolher é recusado", async () => {
+    semPeriodo();
+    const res = await editar({ name: "Sara", codigoInep: "" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/período de contratação/);
+    expect(prismaMock.student.update).not.toHaveBeenCalled();
+  });
+
+  it("aluno antigo sem período: escolhendo um período, salva", async () => {
+    semPeriodo();
+    const res = await editar({ name: "Sara", turno: "SEMI_INTEGRAL" });
+    expect(res.status).toBe(200);
+    expect(prismaMock.student.update.mock.calls[0][0].data).toMatchObject({ name: "Sara", turno: "SEMI_INTEGRAL" });
+  });
+
+  it("não dá para apagar o período de quem já tem", async () => {
+    expect((await editar({ name: "Sara", turno: null })).status).toBe(400);
+    expect((await editar({ name: "Sara", turno: "" })).status).toBe(400);
+    expect(prismaMock.student.update).not.toHaveBeenCalled();
+  });
+
+  it("troca de turma sozinha não fica bloqueada para aluno sem período", async () => {
+    semPeriodo();
+    const res = await editar({ classId: "t2" });
+    expect(res.status).toBe(200);
+    expect(prismaMock.student.update).toHaveBeenCalledTimes(1);
   });
 });

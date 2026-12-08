@@ -17,7 +17,7 @@ export const ROTULO_CAMPO: Record<string, string> = {
   turma: "Turma",
   nascimento: "Data de nascimento",
   codigoInep: "Código Censo INEP",
-  turno: "Turno",
+  turno: "Período de contratação",
   mensalidade: "Mensalidade (R$)",
   bolsista: "Isento de mensalidade (bolsista)",
   responsavelFinanceiro: "Responsável financeiro (assina o contrato)",

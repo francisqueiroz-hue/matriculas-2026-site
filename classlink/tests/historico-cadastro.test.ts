@@ -55,6 +55,7 @@ beforeEach(() => {
     name: "Sarah",
     schoolId: "s1",
     birthDate: new Date("2021-03-10T00:00:00.000Z"),
+    turno: "ESCOLAR",
     class: { id: "t1", name: "Infantil 3", year: 2026 },
   });
   prismaMock.student.update.mockImplementation(async ({ data }) => ({ id: "a1", ...data }));
