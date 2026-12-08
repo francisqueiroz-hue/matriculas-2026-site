@@ -38,7 +38,7 @@ export function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-20 print:hidden border-b border-slate-200 bg-white/95 backdrop-blur sm:hidden">
+    <header className="vidro-liquido sticky top-0 z-20 print:hidden border-b border-white/60 sm:hidden">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
         <Link href="/dashboard" className="flex items-center gap-2">
           <LogoEspacoKids className="h-8" />
@@ -68,7 +68,7 @@ export function Navbar() {
             onClick={() => setOpen(false)}
             className="fixed inset-0 z-10 bg-black/20"
           />
-          <nav className="relative z-20 max-h-[70vh] overflow-y-auto border-t border-slate-200 bg-white px-2 py-2">
+          <nav className="vidro-liquido relative z-20 max-h-[70vh] overflow-y-auto border-t border-white/60 px-2 py-2">
             {links.map((link) => (
               <Link
                 key={link.href}

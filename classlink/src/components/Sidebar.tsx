@@ -67,7 +67,7 @@ export function Sidebar() {
 
   if (recolhido) {
     return (
-      <aside className="hidden print:hidden sm:sticky sm:top-0 sm:flex sm:h-screen sm:w-16 sm:shrink-0 sm:flex-col sm:items-center sm:border-r sm:border-slate-200 sm:bg-white">
+      <aside className="hidden print:hidden sm:sticky sm:top-0 sm:flex sm:h-screen sm:w-16 sm:shrink-0 sm:flex-col sm:items-center sm:border-r sm:border-white/60 vidro-liquido">
         <button
           type="button"
           onClick={() => definirRecolhido(false)}
@@ -115,7 +115,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="hidden print:hidden sm:sticky sm:top-0 sm:flex sm:h-screen sm:w-60 sm:shrink-0 sm:flex-col sm:border-r sm:border-slate-200 sm:bg-white">
+    <aside className="hidden print:hidden sm:sticky sm:top-0 sm:flex sm:h-screen sm:w-60 sm:shrink-0 sm:flex-col sm:border-r sm:border-white/60 vidro-liquido">
       <div className="relative flex items-center justify-center gap-3 border-b border-slate-200 px-4 py-4">
         <LogoEspacoKids className="h-12" />
         <LogoInstitutoFokus className="h-12" />

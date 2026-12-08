@@ -7,6 +7,7 @@ import { apiJson } from "@/lib/api-client";
 import { destinoPosLogin } from "@/lib/destino-pos-login";
 import { linkPedirAcesso } from "@/lib/whatsapp-escola";
 import { LogoEspacoKids, LogoInstitutoFokus } from "@/components/Logos";
+import { GlassCard } from "@/components/liquid-glass/glass-card";
 
 function LoginForm() {
   const router = useRouter();
@@ -32,8 +33,14 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen flex-1 items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="relative flex min-h-screen flex-1 items-center justify-center overflow-hidden px-4 py-8">
+      {/* Fundo azul-marinho com respiro dourado/laranja (identidade da escola)
+          para o vidro do cartão refratar. */}
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-[radial-gradient(40rem_24rem_at_85%_-10%,rgba(201,162,39,0.5),transparent_60%),radial-gradient(36rem_22rem_at_-10%_110%,rgba(240,138,60,0.4),transparent_60%),linear-gradient(150deg,#081c33_0%,#14365e_45%,#1f4e79_100%)]"
+      />
+      <GlassCard className="relative w-full max-w-sm p-8 text-slate-800">
         <div className="mb-4 flex items-center justify-center gap-4">
           <LogoEspacoKids className="h-16" />
           <span className="h-12 w-px bg-slate-200 dark:bg-slate-800" />
@@ -52,7 +59,7 @@ function LoginForm() {
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              className="w-full rounded-md border border-slate-300 bg-white/85 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               placeholder="voce@escola.com ou (21) 90000-0000"
             />
           </div>
@@ -65,7 +72,7 @@ function LoginForm() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              className="w-full rounded-md border border-slate-300 bg-white/85 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               placeholder="••••••••"
             />
           </div>
@@ -102,7 +109,7 @@ function LoginForm() {
         >
           📣 Matrículas e rematrícula 2027 — saiba mais
         </a>
-      </div>
+      </GlassCard>
     </div>
   );
 }
