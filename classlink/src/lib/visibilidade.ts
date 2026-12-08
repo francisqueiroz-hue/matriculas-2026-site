@@ -29,14 +29,17 @@ export const AREAS_VISIBILIDADE = [
   "ENQUETES",
   "MENSAGENS",
   "AGENDA",
+  "CALENDARIO",
   "CARDAPIO",
   "FREQUENCIA",
   "NOTAS",
+  "HISTORICO",
   "FINANCEIRO",
   "CONTRATOS",
   "FICHAS",
   "CONSULTA_ALUNOS",
   "ROTINA",
+  "SAUDE",
   "RELATORIO",
 ] as const;
 export type AreaVisibilidade = (typeof AREAS_VISIBILIDADE)[number];
@@ -102,6 +105,14 @@ export const DEFINICOES_AREAS: DefinicaoArea[] = [
     celulas: { COORDENACAO: livre(), PROFESSORES: livre(), AUXILIARES: fixo(SEM_AUXILIARES), FAMILIAS: livre() },
   },
   {
+    id: "CALENDARIO",
+    nome: "Calendário escolar",
+    descricao:
+      "Calendário do ano letivo para visualizar e imprimir em PDF. Só a direção e a coordenação editam as datas no aplicativo; os demais perfis só visualizam e imprimem.",
+    telas: ["/dashboard/calendario"],
+    celulas: { COORDENACAO: livre(), PROFESSORES: livre(), AUXILIARES: livre(), FAMILIAS: livre() },
+  },
+  {
     id: "CARDAPIO",
     nome: "Cardápio",
     descricao: "Cardápio da semana.",
@@ -119,13 +130,26 @@ export const DEFINICOES_AREAS: DefinicaoArea[] = [
     id: "NOTAS",
     nome: "Notas e boletim",
     descricao:
-      "Só Fundamental I. Direção e coordenação lançam as notas; professores veem (sem editar) as notas das próprias turmas; a família vê o boletim do filho.",
-    telas: ["/dashboard/notas", "/dashboard/boletim", "/dashboard/historico"],
+      "Só Fundamental I. Direção e coordenação lançam as notas e emitem o boletim avulso; professores veem (sem editar) as notas das próprias turmas; a família vê o boletim do filho.",
+    telas: ["/dashboard/notas", "/dashboard/boletim"],
     celulas: {
       COORDENACAO: sensivel(),
       PROFESSORES: sensivel(),
       AUXILIARES: fixo(SEM_AUXILIARES),
       FAMILIAS: sensivel(),
+    },
+  },
+  {
+    id: "HISTORICO",
+    nome: "Histórico escolar",
+    descricao:
+      "Histórico escolar para transferência e histórico avulso. Direção e coordenação emitem (preenchem, salvam e geram o PDF); a secretaria só visualiza. Professores, auxiliares e famílias não acessam.",
+    telas: ["/dashboard/historico"],
+    celulas: {
+      COORDENACAO: sensivel(),
+      PROFESSORES: fixo("Só direção, secretaria e coordenação"),
+      AUXILIARES: fixo("Só direção, secretaria e coordenação"),
+      FAMILIAS: fixo("Só direção, secretaria e coordenação"),
     },
   },
   {
@@ -166,6 +190,19 @@ export const DEFINICOES_AREAS: DefinicaoArea[] = [
     nome: "Rotina diária",
     descricao: "Alimentação, sono, evacuação, banho e medicação do dia. Direção, secretaria e coordenação preenchem; a família vê a do próprio filho.",
     telas: ["/dashboard/rotina"],
+    celulas: {
+      COORDENACAO: sensivel(),
+      PROFESSORES: fixo("Só direção, secretaria e coordenação"),
+      AUXILIARES: fixo("Só direção, secretaria e coordenação"),
+      FAMILIAS: sensivel(),
+    },
+  },
+  {
+    id: "SAUDE",
+    nome: "Saúde e autorizados",
+    descricao:
+      "Ficha de saúde e pessoas autorizadas a buscar o aluno. A família vê e atualiza a dos próprios filhos; direção, secretaria e coordenação conferem. Professores e auxiliares não acessam.",
+    telas: ["/dashboard/saude"],
     celulas: {
       COORDENACAO: sensivel(),
       PROFESSORES: fixo("Só direção, secretaria e coordenação"),
@@ -240,6 +277,9 @@ export function areaLiberada(area: AreaVisibilidade, papel: PapelVisibilidade, e
   if (!celula || celula.tipo === "fixo") return false;
   const escolha = escolhas.get(chaveEscolha(area, papel));
   if (escolha !== undefined) return escolha;
+  // O histórico escolar era controlado pela área "Notas e boletim" até 08/12/2026: enquanto a
+  // direção não mexer na área nova, vale o que ela já tinha escolhido em Notas para o perfil.
+  if (area === "HISTORICO") return escolhas.get(chaveEscolha("NOTAS", papel)) ?? celula.padrao;
   // Antes, professores e auxiliares eram uma coluna só ("Professores e auxiliares"). Enquanto a
   // direção não mexer na coluna Auxiliares, vale o que ela já tinha escolhido para os dois.
   if (papel === "AUXILIARES") return escolhas.get(chaveEscolha(area, "PROFESSORES")) ?? celula.padrao;

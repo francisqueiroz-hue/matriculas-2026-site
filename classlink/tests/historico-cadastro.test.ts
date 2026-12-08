@@ -8,6 +8,7 @@ const prismaMock = vi.hoisted(() => {
     user: { findUnique: vi.fn(async () => ({ role: "ADMIN", funcao: "DIRECAO" })) },
     class: { findFirst: vi.fn() },
     alteracaoCadastro: { createMany: vi.fn(), findMany: vi.fn() },
+    alunoTurmaAno: { upsert: vi.fn(), deleteMany: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(async () => []),
   };
@@ -54,6 +55,7 @@ beforeEach(() => {
     name: "Sarah",
     schoolId: "s1",
     birthDate: new Date("2021-03-10T00:00:00.000Z"),
+    turno: "ESCOLAR",
     class: { id: "t1", name: "Infantil 3", year: 2026 },
   });
   prismaMock.student.update.mockImplementation(async ({ data }) => ({ id: "a1", ...data }));

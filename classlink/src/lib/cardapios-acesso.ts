@@ -2,7 +2,7 @@ import { AuthError } from "@/lib/session";
 import { perfilDoUsuario } from "@/lib/permissoes-mensagens";
 import { getSignedMediaUrl } from "@/lib/firebase-storage";
 import { dateParaData, type ConteudoCardapio } from "@/lib/cardapios";
-import { turmasDaFamilia } from "@/lib/escopo-acesso";
+import { alunosDaFamilia, turmasDaFamilia } from "@/lib/escopo-acesso";
 import { turmasQueLeciona } from "@/lib/turmas-acesso";
 
 /** Cardápios são cadastrados pela gestão (direção e coordenação). */
@@ -18,6 +18,28 @@ export async function turmasVisiveis(session: { sub: string; role: string }): Pr
   // Coordenação (gestão) vê os cardápios de todas as turmas; professor só os das suas.
   if (session.role === "STAFF" && (await perfilDoUsuario(session.sub)) !== "gestao") return turmasQueLeciona(session.sub);
   return null;
+}
+
+/**
+ * Escopo dos cardápios com o fechamento do ano anterior para a família (Francis, 07/12/2026):
+ * cardápio da escola toda (`classId` null) só aparece se a semana começa no ano da turma mais
+ * antiga dos filhos ou depois (`desdeEscola`, só-data à meia-noite UTC, como `semanaInicio` é
+ * gravado); sem filho ativo, nenhum cardápio. Equipe: `desdeEscola` null e turmas como antes.
+ */
+export async function escopoVisivelCardapios(
+  session: { sub: string; role: string },
+): Promise<{ turmas: string[] | null; desdeEscola: Date | null; semFilhoAtivo: boolean }> {
+  if (session.role === "GUARDIAN") {
+    const vinculos = await alunosDaFamilia(session.sub);
+    if (vinculos.length === 0) return { turmas: [], desdeEscola: null, semFilhoAtivo: true };
+    const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
+    return {
+      turmas: [...new Set(vinculos.map((v) => v.classId))],
+      desdeEscola: new Date(Date.UTC(anoMaisAntigo, 0, 1)),
+      semFilhoAtivo: false,
+    };
+  }
+  return { turmas: await turmasVisiveis(session), desdeEscola: null, semFilhoAtivo: false };
 }
 
 type CardapioComTurma = {

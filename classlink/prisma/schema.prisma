@@ -89,6 +89,15 @@ enum SolicitacaoMatriculaOrigem {
   CLASSLINK // formulário da página /matriculas ou aviso do painel, dentro do app
 }
 
+// Turno do aluno, nos horários do modelo da Planilha de Alunos (Francis, 08/12/2026).
+// Opcional: aluno sem turno sai em branco na coluna "Horário:" da planilha.
+enum TurnoAluno {
+  INTEGRAL
+  SEMI_INTEGRAL
+  PARCIAL
+  ESCOLAR
+}
+
 enum MessageChannel {
   APP // enviada/lida só dentro do ClassLink
   WHATSAPP
@@ -162,6 +171,8 @@ model School {
   relatoriosInfantis    RelatorioInfantil[]
   pessoasAutorizadas    PessoaAutorizada[]
   mensagensEquipe       MensagemEquipe[]
+  calendariosAnos       CalendarioAno[]
+  calendarioEventos     CalendarioEvento[]
 }
 
 model User {
@@ -334,6 +345,7 @@ model Class {
   events      Event[]
   comunicados Comunicado[]
   enquetes    Enquete[]
+  alunosPorAno AlunoTurmaAno[]
 
   @@index([schoolId])
 }
@@ -356,6 +368,9 @@ model Student {
   // Código do aluno no Censo Escolar (INEP, 12 dígitos). Preenchido no cadastro pela direção ou
   // secretaria; sai no histórico escolar.
   codigoInep String?
+  // Turno (Integral, Semi-integral, Parcial, Escolar): sai na coluna "Horário:" da
+  // Planilha de Alunos. Opcional; a mudança fica no histórico de cadastro.
+  turno      TurnoAluno?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   deletedAt  DateTime?
@@ -389,8 +404,27 @@ model Student {
   rotinasDiarias         RotinaDiaria[]
   relatoriosInfantis     RelatorioInfantil[]
   pessoasAutorizadas     PessoaAutorizada[]
+  turmasPorAno           AlunoTurmaAno[]
 
   @@index([schoolId])
+  @@index([classId])
+}
+
+// Turma do aluno em cada ano letivo (Francis, 08/12/2026). O cadastro guarda só a turma atual;
+// quem passa para a turma de 2027 antes de fechar 2026 continua na lista de Notas do 1º ano de
+// 2026 por aqui (lançar, prova final, boletim de 2026). Uma linha por aluno e ano: mudar de turma
+// no mesmo ano troca a turma daquele ano. Gravada junto com a troca de turma no cadastro.
+model AlunoTurmaAno {
+  id        String   @id @default(cuid())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId String
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  classId   String
+  anoLetivo Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, anoLetivo])
   @@index([classId])
 }
 
@@ -707,6 +741,8 @@ model Disciplina {
 // próprio professor da turma nem pelo responsável.
 // Média do trimestre = (trabalho*3 + teste*7 + prova*10) / 20 (pesos definidos pela escola).
 // Média final = média das 3 médias trimestrais. Aprovado quando média final >= 6.
+// anoLetivo = ano da turma do aluno no lançamento: a nota de 2027 não sobrescreve a de 2026
+// e o boletim mostra só as notas do ano da turma atual (fechamento do ano anterior, 07/12/2026).
 model Nota {
   id           String     @id @default(cuid())
   student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -714,6 +750,7 @@ model Nota {
   disciplina   Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
   disciplinaId String
   trimestre    Trimestre
+  anoLetivo    Int
 
   trabalho Decimal? @db.Decimal(4, 2)
   teste    Decimal? @db.Decimal(4, 2)
@@ -725,7 +762,7 @@ model Nota {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([studentId, disciplinaId, trimestre])
+  @@unique([studentId, disciplinaId, trimestre, anoLetivo])
   @@index([studentId])
   @@index([disciplinaId])
 }
@@ -1540,12 +1577,15 @@ model HistoricoEscolar {
 
 /// Aprovação lançada pela direção/coordenação depois da prova final (média final abaixo de 6).
 /// Só existe para "Aprovado": apagar o registro volta a situação para "Prova final".
+/// anoLetivo = ano da turma do aluno no lançamento (como em Nota): o resultado de um ano não
+/// vale para o boletim do ano seguinte.
 model ResultadoProvaFinal {
   id           String     @id @default(cuid())
   student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   studentId    String
   disciplina   Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
   disciplinaId String
+  anoLetivo    Int
 
   lancadoPor   User   @relation("ProvaFinalLancadaPor", fields: [lancadoPorId], references: [id], onDelete: Cascade)
   lancadoPorId String
@@ -1553,7 +1593,7 @@ model ResultadoProvaFinal {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([studentId, disciplinaId])
+  @@unique([studentId, disciplinaId, anoLetivo])
   @@index([studentId])
 }
 
@@ -1583,4 +1623,62 @@ model RelatorioInfantil {
 
   @@unique([studentId, ano, semestre])
   @@index([schoolId, ano, semestre])
+}
+
+// ─── Calendário escolar (aba Calendário, grupo Dia a dia) ───
+// Ano letivo da escola: período de aulas e as datas principais (feriados, recessos, férias,
+// reuniões, testes/provas, conselhos, festas). Editável pela direção e pela coordenação no
+// próprio aplicativo; professores e famílias só visualizam e imprimem. Na primeira leitura de
+// um ano sem calendário, o servidor semeia as datas de lib/calendario-2027.ts.
+
+enum TipoEventoCalendario {
+  AULAS
+  FERIADO
+  RECESSO
+  FERIAS
+  REUNIAO
+  AVALIACAO
+  FESTA
+  CONSELHO
+  OUTRO
+}
+
+model CalendarioAno {
+  id           String   @id @default(cuid())
+  schoolId     String
+  ano          Int
+  /// Primeiro dia de aula do ano letivo (data, sem horário).
+  inicioLetivo DateTime @db.Date
+  /// Último dia de aula do ano letivo (data, sem horário).
+  fimLetivo    DateTime @db.Date
+  createdAt    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  school  School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  eventos CalendarioEvento[]
+
+  @@unique([schoolId, ano])
+}
+
+model CalendarioEvento {
+  id           String               @id @default(cuid())
+  schoolId     String
+  calendarioId String
+  ano          Int
+  /// Primeiro dia da data/período (data, sem horário).
+  inicio       DateTime             @db.Date
+  /// Último dia da data/período (igual ao início quando é um dia só).
+  fim          DateTime             @db.Date
+  descricao    String
+  tipo         TipoEventoCalendario
+  /// Conta como dia letivo: dia de semana com false sai da conta (feriado, recesso, férias,
+  /// conselho com recesso); sábado com true entra na conta (festa/sábado letivo).
+  contaLetivo  Boolean              @default(true)
+  createdAt    DateTime             @default(now())
+  atualizadoEm DateTime             @updatedAt
+
+  school     School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  calendario CalendarioAno @relation(fields: [calendarioId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, ano, inicio])
 }

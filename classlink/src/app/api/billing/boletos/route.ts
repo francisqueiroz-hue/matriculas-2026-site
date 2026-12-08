@@ -8,7 +8,14 @@ import { responsavelVeItem, semDadosDaRegra } from "@/lib/responsavel-financeiro
 import { completarDadosDoInter } from "@/lib/inter-completar";
 import { escolaEhDemonstracao } from "@/lib/escola-demonstracao";
 
-/** "Meus boletos" — todos os boletos dos alunos vinculados ao responsável logado. */
+/**
+ * "Meus boletos" — boletos dos alunos vinculados ao responsável logado, fechando o ano
+ * anterior ao da turma atual de cada filho (Francis, 07/12/2026): boleto de ano anterior
+ * fica bloqueado para a família em qualquer status (pago, cancelado ou em aberto), sem
+ * Pix/linha digitável pelo app. Ano futuro (rematrícula) não fecha. Filtro por aluno:
+ * irmãos em anos diferentes não vazam um para o outro. A competência é `mesReferencia`
+ * ("AAAA-MM"), não o vencimento.
+ */
 export async function GET() {
   try {
     const session = await requireRole("GUARDIAN");
@@ -17,8 +24,18 @@ export async function GET() {
     const filhos = await alunosDaFamilia(session.sub);
 
     const boletos = await prisma.boleto.findMany({
-      // Cancelado pela escola (ex.: lançado em duplicidade) não aparece para a família.
-      where: { studentId: { in: filhos.map((f) => f.studentId) }, status: { not: "CANCELADO" } },
+      where: {
+        // Cancelado pela escola (ex.: lançado em duplicidade) não aparece para a família.
+        status: { not: "CANCELADO" },
+        ...(filhos.length === 0
+          ? { studentId: { in: [] } }
+          : {
+              OR: filhos.map((f) => ({
+                studentId: f.studentId,
+                mesReferencia: { gte: `${f.anoTurma}-01` },
+              })),
+            }),
+      },
       include: { student: { select: { id: true, name: true } } },
       orderBy: [{ mesReferencia: "desc" }],
     });

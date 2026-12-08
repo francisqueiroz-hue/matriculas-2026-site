@@ -65,12 +65,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <div className="flex flex-1">
             <Sidebar />
             <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
-              <SenhaProvisoriaBanner />
-              <IosInstallBanner />
-              <AndroidInstallBanner />
-              <ConviteAtivarAvisos />
-              <ContratosPendentesBanner />
-              <RematriculaBanner />
+              <div className="print:hidden">
+                <SenhaProvisoriaBanner />
+                <IosInstallBanner />
+                <AndroidInstallBanner />
+                <ConviteAtivarAvisos />
+                <ContratosPendentesBanner />
+                <RematriculaBanner />
+              </div>
               <GuardaVisibilidade>{children}</GuardaVisibilidade>
             </main>
           </div>

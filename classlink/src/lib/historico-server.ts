@@ -6,6 +6,7 @@ import { exigirArea } from "@/lib/visibilidade-server";
 import { disciplinasDaEscola, linhasDoBoletim } from "@/lib/boletim";
 import { formatarNumero } from "@/lib/boletim-modelo";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_HISTORICO, MENSAGEM_SO_GESTAO_HISTORICO } from "@/lib/equipe";
+import { turmaVigente } from "@/lib/turma-no-ano";
 import {
   colunaDaTurma,
   dataBr,
@@ -23,12 +24,12 @@ import {
 
 /**
  * Quem vê o histórico: direção, secretaria e coordenação (a gestão). Professores, auxiliares e
- * famílias não acessam. A coordenação também respeita a área "Notas e boletim" desligada pela
+ * famílias não acessam. A coordenação também respeita a área "Histórico escolar" desligada pela
  * direção em Configurações. A função é lida do banco a cada pedido.
  */
 export async function exigirQuemVeHistorico() {
   const session = await requireRole("ADMIN", "STAFF");
-  await exigirArea(session, "NOTAS");
+  await exigirArea(session, "HISTORICO");
   if (!(await ehGestaoDaSessao(session))) throw new AuthError(MENSAGEM_SO_GESTAO_HISTORICO, 403);
   return session;
 }
@@ -57,6 +58,7 @@ const SELECT_ALUNO = {
   name: true,
   birthDate: true,
   codigoInep: true,
+  classId: true,
   class: { select: { name: true, year: true } },
   guardians: {
     where: { guardian: { deletedAt: null } },
@@ -67,8 +69,12 @@ const SELECT_ALUNO = {
 
 /** Aluno ativo desta escola, ou 404; aluno da educação infantil não tem histórico (400). */
 export async function alunoDaEscola(schoolId: string, studentId: string) {
-  const aluno = await prisma.student.findFirst({ where: { id: studentId, schoolId, deletedAt: null }, select: SELECT_ALUNO });
-  if (!aluno) throw new ErroDeUsuario("Aluno não encontrado.", 404);
+  const cadastro = await prisma.student.findFirst({ where: { id: studentId, schoolId, deletedAt: null }, select: SELECT_ALUNO });
+  if (!cadastro) throw new ErroDeUsuario("Aluno não encontrado.", 404);
+  // Turma VIGENTE (a do ano corrente): até 31/12/2026, o histórico de quem já foi passado para o
+  // 2º ano de 2027 traz a série e as médias do 1º ano de 2026 (Francis, 08/12/2026).
+  const vigente = await turmaVigente(cadastro);
+  const aluno = { ...cadastro, class: { name: vigente.name, year: vigente.year } };
   if (!turmaDoFundamental(aluno.class.name)) throw new ErroDeUsuario(MENSAGEM_SO_FUNDAMENTAL, 400);
   return aluno;
 }
@@ -87,11 +93,15 @@ function filiacaoDe(aluno: Aluno): string {
 }
 
 /**
- * Médias finais do ano em curso (só as dos componentes com os 3 trimestres lançados), por nome
- * do componente normalizado.
+ * Médias finais do ano letivo pedido (o ano da turma atual do aluno; só as dos componentes com
+ * os 3 trimestres lançados naquele ano), por nome do componente normalizado. Nota de ano
+ * anterior não entra na coluna do ano em curso do histórico.
  */
-export async function mediasDoAno(schoolId: string, studentId: string): Promise<Map<string, { nome: string; media: string }>> {
-  const [disciplinas, notas] = await Promise.all([disciplinasDaEscola(schoolId), prisma.nota.findMany({ where: { studentId } })]);
+export async function mediasDoAno(schoolId: string, studentId: string, anoLetivo: number): Promise<Map<string, { nome: string; media: string }>> {
+  const [disciplinas, notas] = await Promise.all([
+    disciplinasDaEscola(schoolId),
+    prisma.nota.findMany({ where: { studentId, anoLetivo } }),
+  ]);
   const mapa = new Map<string, { nome: string; media: string }>();
   for (const l of linhasDoBoletim(disciplinas, notas)) {
     if (l.mediaFinal !== null) mapa.set(normalizarNome(l.nome), { nome: l.nome, media: formatarNumero(l.mediaFinal) });
@@ -127,7 +137,7 @@ export async function historicoInicial(schoolId: string, aluno: Aluno, modelo: M
     observacoes: "",
     localData: localDataHistorico(modelo.cidade, agora),
   };
-  return aplicarMedias(base, coluna, await mediasDoAno(schoolId, aluno.id)).historico;
+  return aplicarMedias(base, coluna, await mediasDoAno(schoolId, aluno.id, aluno.class.year)).historico;
 }
 
 /** Histórico salvo do aluno (com a data de hoje), ou o inicial se ainda não foi salvo. */

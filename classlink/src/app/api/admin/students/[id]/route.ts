@@ -5,6 +5,13 @@ import { excluirAluno } from "@/lib/exclusao";
 import { handleApiError } from "@/lib/http";
 import { updateStudentSchema } from "@/lib/validators";
 import { alteracoesAluno } from "@/lib/historico-cadastro";
+import { rotuloTurno } from "@/lib/turno-aluno";
+import { registrarTrocaDeTurma } from "@/lib/turma-no-ano";
+import {
+  CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+  mensagemPendenciaRenovacao,
+  pendenciaRenovacaoAluno,
+} from "@/lib/renovacao-pendencia-server";
 
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/students/[id]">) {
   try {
@@ -28,11 +35,41 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       });
       if (!existing) return null;
 
+      // Trava de renovação: passar o aluno para turma de ano seguinte é renovar. Sem o
+      // contrato do ano anterior quitado, não passa (mesmo ano/ano anterior: livre).
+      if (novaTurma && novaTurma.year > existing.class.year) {
+        const pendencia = await pendenciaRenovacaoAluno(tx, session.schoolId, id, novaTurma.year);
+        if (pendencia) return { bloqueio: mensagemPendenciaRenovacao(existing.name, novaTurma.year) };
+      }
+
       const novoNascimento = body.birthDate ? new Date(body.birthDate) : existing.birthDate;
       const novoInep = body.codigoInep === undefined ? existing.codigoInep : body.codigoInep || null;
+      const novoTurno = body.turno === undefined ? existing.turno : body.turno;
+
+      // Período de contratação obrigatório (Francis, 08/12/2026): salvar a edição do
+      // cadastro exige um dos quatro períodos. Aluno antigo ainda sem período só salva
+      // escolhendo um — é assim que a secretaria preenche os que faltam. A troca de
+      // turma sozinha (só classId) não é edição do cadastro e não fica bloqueada.
+      const edicaoDoCadastro =
+        body.name !== undefined || body.birthDate !== undefined || body.codigoInep !== undefined || body.turno !== undefined;
+      if (edicaoDoCadastro && !novoTurno) {
+        return { semPeriodo: "Informe o período de contratação do aluno (Integral, Semi-integral, Parcial ou Escolar)." };
+      }
       const alteracoes = alteracoesAluno(
-        { nome: existing.name, turma: existing.class, nascimento: existing.birthDate, codigoInep: existing.codigoInep },
-        { nome: body.name || existing.name, turma: novaTurma ?? existing.class, nascimento: novoNascimento, codigoInep: novoInep },
+        {
+          nome: existing.name,
+          turma: existing.class,
+          nascimento: existing.birthDate,
+          codigoInep: existing.codigoInep,
+          turno: rotuloTurno(existing.turno) || null,
+        },
+        {
+          nome: body.name || existing.name,
+          turma: novaTurma ?? existing.class,
+          nascimento: novoNascimento,
+          codigoInep: novoInep,
+          turno: rotuloTurno(novoTurno) || null,
+        },
       );
 
       const atualizado = await tx.student.update({
@@ -42,8 +79,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
           ...(body.classId ? { classId: body.classId } : {}),
           ...(body.birthDate ? { birthDate: novoNascimento } : {}),
           ...(body.codigoInep !== undefined ? { codigoInep: novoInep } : {}),
+          ...(body.turno !== undefined ? { turno: novoTurno } : {}),
         },
       });
+      // A turma de onde sai fica como a turma dele naquele ano (Notas/boletim do ano anterior).
+      if (novaTurma) await registrarTrocaDeTurma(tx, id, existing.class, novaTurma);
       if (alteracoes.length > 0) {
         await tx.alteracaoCadastro.createMany({
           data: alteracoes.map((a) => ({
@@ -59,6 +99,10 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       return atualizado;
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    if ("semPeriodo" in student) return NextResponse.json({ error: student.semPeriodo }, { status: 400 });
+    if ("bloqueio" in student) {
+      return NextResponse.json({ error: student.bloqueio, codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO }, { status: 409 });
+    }
     return NextResponse.json({ student });
   } catch (error) {
     return handleApiError(error);

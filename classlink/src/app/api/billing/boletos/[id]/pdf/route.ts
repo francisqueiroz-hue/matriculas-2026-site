@@ -7,6 +7,7 @@ import { exigirArea } from "@/lib/visibilidade-server";
 import { responsavelVeItem } from "@/lib/responsavel-financeiro";
 import { escolaEhDemonstracao, MENSAGEM_BOLETO_DEMONSTRACAO } from "@/lib/escola-demonstracao";
 import { ErroDeUsuario } from "@/lib/erros";
+import { turmaVigente } from "@/lib/turma-no-ano";
 
 /** Baixa o PDF do boleto sob demanda direto da API do Inter — não guardamos o PDF em repouso. */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing/boletos/[id]/pdf">) {
@@ -17,7 +18,10 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
     await exigirDirecaoSeAdmin(session);
     const { id } = await ctx.params;
 
-    const boleto = await prisma.boleto.findFirst({ where: { id, schoolId: session.schoolId } });
+    const boleto = await prisma.boleto.findFirst({
+      where: { id, schoolId: session.schoolId },
+      include: { student: { select: { id: true, classId: true, class: { select: { name: true, year: true } } } } },
+    });
     if (!boleto || !boleto.codigoSolicitacao) {
       return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
     }
@@ -27,6 +31,13 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
         where: { guardianId_studentId: { guardianId: session.sub, studentId: boleto.studentId } },
       });
       if (!responsavelVeItem(boleto, !!vinculo, session.sub)) return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
+      // Fechamento do ano anterior: boleto de ano anterior ao da turma atual fecha para a
+      // família em qualquer status (404, como na lista). Direção: inalterado.
+      const anoCompetencia = Number(boleto.mesReferencia.slice(0, 4));
+      // Ano da turma VIGENTE: o boleto de dezembro/2026 de quem já foi passado para 2027 segue aberto até 31/12.
+      if (anoCompetencia < (await turmaVigente(boleto.student)).year) {
+        return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
+      }
     }
 
     // Conta de demonstração: o boleto é fictício e nunca existiu no Inter.

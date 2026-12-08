@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   guardianStudent: { findMany: vi.fn() },
   classTeacher: { findMany: vi.fn() },
   post: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -43,24 +45,35 @@ describe("filtroDeVisibilidade", () => {
 });
 
 describe("Mural: família só vê avisos (e cardápios) da turma dos filhos", () => {
-  it("lista: restringe às turmas dos filhos, sem repetir turma", async () => {
-    prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { classId: "5ano" } }, { student: { classId: "5ano" } }]);
+  it("lista: restringe às turmas dos filhos, sem repetir turma, e fecha o ano anterior na escola toda", async () => {
+    // Filho na turma de 2027: aviso da escola toda de 2026 não aparece mais.
+    prismaMock.guardianStudent.findMany.mockResolvedValue([
+      { studentId: "a1", student: { classId: "5ano", class: { year: 2027 } } },
+      { studentId: "a2", student: { classId: "5ano", class: { year: 2027 } } },
+    ]);
     await GET(req());
     const where = prismaMock.post.findMany.mock.calls[0][0].where;
-    expect(where.OR).toEqual([{ audience: "SCHOOL" }, { audience: "CLASS", classId: { in: ["5ano"] } }]);
+    expect(where.OR).toEqual([
+      { audience: "SCHOOL", createdAt: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } },
+      { audience: "CLASS", classId: { in: ["5ano"] } },
+    ]);
     expect(JSON.stringify(where)).not.toContain("bercario");
   });
 
-  it("família sem filhos ativos não vê aviso de turma nenhuma", async () => {
+  it("família sem filhos ativos não vê aviso nenhum, nem da escola toda", async () => {
     prismaMock.guardianStudent.findMany.mockResolvedValue([]);
     await GET(req());
-    expect(prismaMock.post.findMany.mock.calls[0][0].where.OR).toEqual([{ audience: "SCHOOL" }, { audience: "CLASS", classId: { in: [] } }]);
+    const where = prismaMock.post.findMany.mock.calls[0][0].where;
+    expect(where.OR).toBeUndefined();
+    expect(where.id).toEqual({ in: [] });
   });
 
   it("professor: só as turmas em que dá aula", async () => {
     sessaoMock.atual = { sub: "p1", role: "STAFF", schoolId: "s1" };
     prismaMock.classTeacher.findMany.mockResolvedValue([{ classId: "3ano" }]);
     await GET(req());
+    // Equipe não fecha ano: escola toda sem corte de data.
+    expect(prismaMock.post.findMany.mock.calls[0][0].where.OR[0]).toEqual({ audience: "SCHOOL" });
     expect(prismaMock.post.findMany.mock.calls[0][0].where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["3ano"] } });
   });
 
@@ -71,11 +84,13 @@ describe("Mural: família só vê avisos (e cardápios) da turma dos filhos", ()
   });
 
   it("confirmar leitura de aviso de outra turma: 404 (a busca leva o filtro de visibilidade)", async () => {
-    prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { classId: "5ano" } }]);
+    prismaMock.guardianStudent.findMany.mockResolvedValue([{ studentId: "a1", student: { classId: "5ano", class: { year: 2027 } } }]);
     prismaMock.post.findFirst.mockResolvedValue(null);
     const res = await marcarLido(req(), ctx("post-do-bercario"));
     expect(res.status).toBe(404);
     const where = prismaMock.post.findFirst.mock.calls[0][0].where;
+    // A confirmação de leitura usa o mesmo filtro da lista (escola toda só de 2027 em diante).
+    expect(where.OR[0]).toEqual({ audience: "SCHOOL", createdAt: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } });
     expect(where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["5ano"] } });
     expect(prismaMock.postRead.upsert).not.toHaveBeenCalled();
   });

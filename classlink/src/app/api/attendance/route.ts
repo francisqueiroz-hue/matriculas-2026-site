@@ -11,6 +11,7 @@ import {
   mensagemFrequenciaJaLancada,
 } from "@/lib/attendance";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { whereAlunoDaTurma } from "@/lib/turma-no-ano";
 
 /** Roster da turma numa data (para a tela de marcação): alunos + status já lançado, quando houver. */
 export async function GET(request: NextRequest) {
@@ -28,17 +29,17 @@ export async function GET(request: NextRequest) {
     if (!turma) return NextResponse.json({ error: "Turma não encontrada" }, { status: 404 });
     await exigirLecionaNaTurma(session, classId);
 
-    const [students, records] = await Promise.all([
-      prisma.student.findMany({
-        where: { classId, deletedAt: null },
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.attendance.findMany({
-        where: { date: dia, student: { classId } },
-        select: { studentId: true, status: true },
-      }),
-    ]);
+    // Quem estudou na turma, inclusive quem já foi passado para a turma do ano seguinte: até
+    // fechar o ano, a chamada da turma de 2026 continua com ele (Francis, 08/12/2026).
+    const students = await prisma.student.findMany({
+      where: { deletedAt: null, ...whereAlunoDaTurma(classId) },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    const records = await prisma.attendance.findMany({
+      where: { date: dia, studentId: { in: students.map((s) => s.id) } },
+      select: { studentId: true, status: true },
+    });
 
     return NextResponse.json({ students, records });
   } catch (error) {
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "O mesmo aluno aparece mais de uma vez na chamada" }, { status: 400 });
     }
     const alunosDaTurma = await prisma.student.findMany({
-      where: { id: { in: studentIds }, classId: body.classId, deletedAt: null },
+      where: { id: { in: studentIds }, deletedAt: null, ...whereAlunoDaTurma(body.classId) },
       select: { id: true },
     });
     const idsValidos = new Set(alunosDaTurma.map((a) => a.id));

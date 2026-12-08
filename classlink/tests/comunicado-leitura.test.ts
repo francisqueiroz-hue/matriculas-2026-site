@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   comunicado: { findFirst: vi.fn() },
   guardianStudent: { findMany: vi.fn() },
   respostaComunicado: { findMany: vi.fn(), count: vi.fn() },
@@ -31,7 +33,10 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   sessaoMock.atual = { sub: "g1", role: "GUARDIAN", schoolId: "s1" };
   prismaMock.comunicado.findFirst.mockResolvedValue(comunicado);
-  prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Aluno" } }]);
+  // Mesmo mock serve à visibilidade (alunosDaFamilia) e aos filhos elegíveis do detalhe.
+  prismaMock.guardianStudent.findMany.mockResolvedValue([
+    { studentId: "a1", student: { id: "a1", name: "Aluno", classId: "5ano", class: { year: 2027 } } },
+  ]);
   prismaMock.respostaComunicado.findMany.mockResolvedValue([]);
 });
 
@@ -54,10 +59,23 @@ describe("abertura de comunicado pela família", () => {
     expect((await res.json()).leituraEm).toBeNull();
   });
 
-  it("responsável sem filho no público-alvo não gera leitura", async () => {
+  it("responsável sem filho ativo não abre comunicado nenhum (404) e não gera leitura", async () => {
     prismaMock.guardianStudent.findMany.mockResolvedValue([]);
+    prismaMock.comunicado.findFirst.mockResolvedValue(null);
     const res = await GET(req(), ctx);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
+    // A busca leva a condição vazia: nem comunicado da escola toda aparece.
+    expect(prismaMock.comunicado.findFirst.mock.calls[0][0].where.OR).toEqual([{ audience: "CLASS", classId: { in: [] } }]);
+    expect(prismaMock.comunicadoLeitura.upsert).not.toHaveBeenCalled();
+  });
+
+  it("família com filho na turma de 2027 não abre comunicado da escola toda de 2026 (404)", async () => {
+    prismaMock.comunicado.findFirst.mockResolvedValue(null);
+    const res = await GET(req(), ctx);
+    expect(res.status).toBe(404);
+    const where = prismaMock.comunicado.findFirst.mock.calls[0][0].where;
+    expect(where.OR[0]).toEqual({ audience: "SCHOOL", dataCriacao: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } });
+    expect(where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["5ano"] } });
     expect(prismaMock.comunicadoLeitura.upsert).not.toHaveBeenCalled();
   });
 
@@ -72,6 +90,8 @@ describe("abertura de comunicado pela família", () => {
     prismaMock.comunicadoLeitura.findMany.mockResolvedValue([{ userId: "g1", lidoEm: new Date("2026-10-14T17:05:00Z") }]);
     const res = await GET(req(), ctx);
     const json = await res.json();
+    // Equipe não fecha ano: a busca do detalhe não leva condição de público.
+    expect(prismaMock.comunicado.findFirst.mock.calls[0][0].where.OR).toBeUndefined();
     expect(prismaMock.comunicadoLeitura.upsert).not.toHaveBeenCalled();
     expect(json.abertura.abriram).toHaveLength(1);
     expect(json.abertura.naoAbriram).toEqual([{ id: "g2", name: "Bruno" }]);

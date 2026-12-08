@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ehCoordenacaoNoBanco, turmasQueLeciona } from "@/lib/turmas-acesso";
+import { turmasVigentes } from "@/lib/turma-no-ano";
 
 /**
  * Escopo de acesso: a quais alunos e turmas cada pessoa está ligada.
@@ -12,19 +13,46 @@ import { ehCoordenacaoNoBanco, turmasQueLeciona } from "@/lib/turmas-acesso";
  * Cada tela decide o que fazer com o escopo (ex.: a coordenação vê todos os cardápios);
  * este módulo só responde "quais alunos/turmas". As regras de PERMISSÃO para um aluno ou uma
  * turma específica (frequência, boletim, publicar) ficam em `turmas-acesso.ts`.
+ *
+ * Fechamento do ano anterior (Francis, 07/12/2026): a família só enxerga dados do ano letivo
+ * da turma atual de cada filho — ao passar para a turma de 2027, os dados de 2026 fecham para
+ * ela, mesmo continuando na escola. Ano futuro não fecha (o contrato de 2027 é assinado com o
+ * aluno ainda na turma de 2026). A equipe não é afetada.
+ *
+ * Ano ATUAL (Francis, 08/12/2026): a turma considerada é a VIGENTE (`turmasVigentes`), a do ano
+ * corrente. Quem já foi passado para a turma de 2027 continua com a família na turma de 2026 até
+ * 31/12/2026; a partir de 1º/01/2027, só 2027.
  */
 
 type SessaoMinima = { sub: string; role: string };
 
-export type VinculoFamilia = { studentId: string; classId: string };
+export type VinculoFamilia = { studentId: string; classId: string; anoTurma: number };
 
-/** Filhos ativos (não excluídos) vinculados ao responsável, com a turma de cada um. */
+/** Filhos ativos (não excluídos) vinculados ao responsável, com a turma vigente e o ano letivo de cada um. */
 export async function alunosDaFamilia(guardianId: string): Promise<VinculoFamilia[]> {
   const links = await prisma.guardianStudent.findMany({
     where: { guardianId, student: { deletedAt: null } },
-    select: { studentId: true, student: { select: { classId: true } } },
+    select: { studentId: true, student: { select: { classId: true, class: { select: { name: true, year: true } } } } },
   });
-  return links.map((l) => ({ studentId: l.studentId, classId: l.student.classId }));
+  const vigentes = await turmasVigentes(links.map((l) => ({ id: l.studentId, classId: l.student.classId, class: l.student.class })));
+  return links.map((l) => {
+    const t = vigentes.get(l.studentId)!;
+    return { studentId: l.studentId, classId: t.id, anoTurma: t.year };
+  });
+}
+
+/** Anos letivos (sem repetir, em ordem) das turmas atuais dos filhos do responsável. */
+export async function anosDaFamilia(guardianId: string): Promise<number[]> {
+  return [...new Set((await alunosDaFamilia(guardianId)).map((v) => v.anoTurma))].sort((a, b) => a - b);
+}
+
+/**
+ * Início do ano letivo como instante: 1º de janeiro à meia-noite de Brasília
+ * (America/Sao_Paulo, UTC-3 sem horário de verão). Para campos só-data gravados à
+ * meia-noite UTC (frequência, rotina, semana do cardápio), use `Date.UTC(ano, 0, 1)`.
+ */
+export function inicioDoAnoLetivo(ano: number): Date {
+  return new Date(Date.UTC(ano, 0, 1, 3));
 }
 
 /** Turmas (sem repetir) dos filhos ativos do responsável. */
@@ -48,15 +76,24 @@ export async function turmasQueAcompanha(session: SessaoMinima): Promise<string[
 
 /** Condições do Prisma para itens endereçados à escola, a uma turma ou a um aluno (campo `audience`). */
 export type CondicaoPublico =
-  | { audience: "SCHOOL" }
+  | { audience: "SCHOOL"; dataCriacao?: { gte: Date } }
   | { audience: "CLASS"; classId: { in: string[] } }
   | { audience: "STUDENT"; alunoId: { in: string[] } }
-  | { audience: "STUDENT"; classId: { in: string[] } };
+  | { audience: "STUDENT"; classId: { in: string[] } }
+  | {
+      audience: "STUDENT";
+      alunoId: string;
+      OR: [{ class: { year: { gte: number } } }, { classId: null; dataCriacao: { gte: Date } }];
+    };
 
 /**
  * Visibilidade de itens com público-alvo escola/turma/aluno (comunicados e enquetes).
  * - família: escola + turmas dos filhos + itens individuais dos próprios filhos
- *   (nunca os individuais de outros alunos da mesma turma);
+ *   (nunca os individuais de outros alunos da mesma turma), sempre fechando o ano
+ *   anterior ao da turma atual: item da escola toda só aparece se criado no ano da
+ *   turma mais antiga dos filhos ou depois; item individual, se a turma gravada nele
+ *   (snapshot da criação) é do ano atual do filho ou de ano futuro — registros antigos
+ *   sem turma gravada caem na data de criação. Sem filho ativo, nada aparece;
  * - equipe: escola + turmas em que dá aula + individuais de alunos dessas turmas;
  * - direção, secretaria e coordenação (e qualquer outro papel): sem restrição (`condicoes` = undefined), como antes.
  * Devolve também os vínculos da família, que as telas usam para contar filhos alcançados.
@@ -66,12 +103,26 @@ export async function visibilidadePorPublico(
 ): Promise<{ condicoes: CondicaoPublico[] | undefined; vinculos: VinculoFamilia[] }> {
   if (session.role === "GUARDIAN") {
     const vinculos = await alunosDaFamilia(session.sub);
+    if (vinculos.length === 0) {
+      // Sem filho ativo, a família não vê nada (condição que não casa com nenhum registro).
+      return { vinculos, condicoes: [{ audience: "CLASS", classId: { in: [] } }] };
+    }
+    const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
     return {
       vinculos,
       condicoes: [
-        { audience: "SCHOOL" },
+        { audience: "SCHOOL", dataCriacao: { gte: inicioDoAnoLetivo(anoMaisAntigo) } },
         { audience: "CLASS", classId: { in: [...new Set(vinculos.map((v) => v.classId))] } },
-        { audience: "STUDENT", alunoId: { in: vinculos.map((v) => v.studentId) } },
+        ...vinculos.map(
+          (v): CondicaoPublico => ({
+            audience: "STUDENT",
+            alunoId: v.studentId,
+            OR: [
+              { class: { year: { gte: v.anoTurma } } },
+              { classId: null, dataCriacao: { gte: inicioDoAnoLetivo(v.anoTurma) } },
+            ],
+          }),
+        ),
       ],
     };
   }

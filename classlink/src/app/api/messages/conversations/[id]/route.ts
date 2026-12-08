@@ -19,6 +19,7 @@ import { janelaWhatsApp } from "@/lib/canal-envio";
 import { SELECT_PESSOA, nomeParaQuemVe, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { getShortSignedMediaUrl, provedorDeMidia } from "@/lib/firebase-storage";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { inicioPeriodoMensagensFamilia } from "@/lib/mensagens-periodo";
 
 /**
  * Lê o pedido de envio: JSON (texto e, opcionalmente, o caminho de um arquivo grande já enviado
@@ -87,6 +88,13 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/message
     const participante = await assertConversationParticipant(id, session.sub);
     await exigirPodeConversar(participante.staffId, participante.guardianId);
 
+    // Fechamento do ano anterior: a família só recebe (e só marca como lidas) as mensagens
+    // do ano da turma mais antiga dos filhos em diante; sem filho ativo, nenhuma. A gestão
+    // continua vendo e marcando tudo. Enviar mensagem nova (POST) não é bloqueado.
+    const desde = session.role === "GUARDIAN" ? await inicioPeriodoMensagensFamilia(session.sub) : undefined;
+    const filtroPeriodo =
+      session.role === "GUARDIAN" ? (desde ? { createdAt: { gte: desde } } : { id: { in: [] as string[] } }) : {};
+
     const [conversation, messages] = await Promise.all([
       prisma.conversation.findUniqueOrThrow({
         where: { id },
@@ -96,14 +104,14 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/message
         },
       }),
       prisma.message.findMany({
-        where: { conversationId: id },
+        where: { conversationId: id, ...filtroPeriodo },
         orderBy: { createdAt: "asc" },
         include: { sender: { select: SELECT_PESSOA } },
       }),
     ]);
 
     await prisma.message.updateMany({
-      where: { conversationId: id, senderId: { not: session.sub }, readAt: null },
+      where: { conversationId: id, senderId: { not: session.sub }, readAt: null, ...filtroPeriodo },
       data: { readAt: new Date() },
     });
 

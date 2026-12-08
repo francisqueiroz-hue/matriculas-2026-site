@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { exigirDirecaoOuCoordenacao, requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM } from "@/lib/equipe";
-import { SELECT_ALUNO_BOLETIM, respostaBoletimPdf } from "@/lib/boletim-pdf-server";
+import { alunosDaTurmaParaBoletim, respostaBoletimPdf } from "@/lib/boletim-pdf-server";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 
@@ -19,11 +19,8 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/t
     if (!turma) return NextResponse.json({ error: "Turma não encontrada" }, { status: 404 });
     exigirAlunosDoFundamental([{ class: turma }]);
 
-    const alunos = await prisma.student.findMany({
-      where: { classId, schoolId: session.schoolId, deletedAt: null },
-      select: SELECT_ALUNO_BOLETIM,
-      orderBy: { name: "asc" },
-    });
+    // Inclui quem já passou para a turma do ano seguinte: o boletim é desta turma e deste ano.
+    const alunos = await alunosDaTurmaParaBoletim(session.schoolId, classId);
     if (alunos.length === 0) return NextResponse.json({ error: "Esta turma não tem alunos." }, { status: 400 });
 
     return await respostaBoletimPdf(session.schoolId, alunos, `turma-${turma.name}`, turma.year);

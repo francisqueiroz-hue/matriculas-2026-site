@@ -5,7 +5,8 @@
 // - o Inter está configurado e o aluno está liberado no Inter (lista de piloto, quando existe);
 // - quem pede é o responsável financeiro do aluno, com CPF e endereço completos;
 // - o contrato do ano está completo (renovado) e tem valor de parcela, ou é o contrato da
-//   renovação 2027 assinado em branco, com o valor corrigido (ver condicoesDeCobranca).
+//   renovação 2027 assinado em branco, com o valor corrigido (ver condicoesDeCobranca);
+// - os anos anteriores ao do contrato estão quitados (trava de renovação).
 // Nada é criado para dezembro/2026 ou meses fora do contrato; mês que a escola já lançou com
 // outro valor não é tocado.
 import { prisma } from "@/lib/prisma";
@@ -16,6 +17,8 @@ import { destinosDosAlunos } from "@/lib/contratos-server";
 import { executarComLimite } from "@/lib/concorrencia";
 import { ErroDeUsuario } from "@/lib/erros";
 import { STATUS_CONTRATO_COBRAVEL, condicoesDeCobranca, planoDoAno, type MesDoAno } from "@/lib/boletos-do-ano";
+import { mensagemPendenciaRenovacao, pendenciasRenovacao } from "@/lib/renovacao-pendencia-server";
+import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 
 /** Emissões simultâneas no Inter: o lote de 12 cabe no tempo da função sem forçar o banco. */
 const EMISSOES_SIMULTANEAS = 3;
@@ -52,7 +55,7 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     prisma.user.findUnique({ where: { id: guardianId }, select: { cpf: true, enderecoCobranca: true, active: true } }),
     prisma.guardianStudent.findMany({
       where: { guardianId, student: { schoolId, deletedAt: null } },
-      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true } } },
+      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true, class: { select: { year: true } } } } },
     }),
   ]);
   const alunos = vinculos.map((v) => v.student);
@@ -66,18 +69,36 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
 
   const ids = alunos.map((a) => a.id);
   const anoAtual = hoje.getFullYear();
+  // Fechamento do ano anterior: o corte é o ano da turma atual de cada aluno, não o
+  // ano-calendário. Contrato futuro continua emitível (2027 >= turma 2026, rematrícula);
+  // contrato de ano anterior ao da turma não gera mais boletos para a família.
   const [destinos, contratos, boletos] = await Promise.all([
     destinosDosAlunos(ids),
     prisma.contrato.findMany({
-      where: { studentId: { in: ids }, status: STATUS_CONTRATO_COBRAVEL, anoLetivo: { gte: anoAtual }, modelo: { not: null } },
+      where: {
+        status: STATUS_CONTRATO_COBRAVEL,
+        modelo: { not: null },
+        OR: alunos.map((a) => ({ studentId: a.id, anoLetivo: { gte: a.class.year } })),
+      },
       orderBy: [{ anoLetivo: "desc" }, { updatedAt: "desc" }],
       select: { studentId: true, anoLetivo: true, modelo: true, condicoes: true },
     }),
     prisma.boleto.findMany({
-      where: { studentId: { in: ids }, mesReferencia: { gte: `${anoAtual}-01` } },
+      where: { OR: alunos.map((a) => ({ studentId: a.id, mesReferencia: { gte: `${a.class.year}-01` } })) },
       select: { studentId: true, mesReferencia: true, valor: true, status: true, codigoSolicitacao: true, porResponsavelFinanceiro: true, destinatarioId: true },
     }),
   ]);
+
+  // Trava de renovação: contrato do ano seguinte assinado não gera boleto enquanto o
+  // ano anterior não estiver quitado.
+  const pendencias = await pendenciasRenovacao(
+    prisma,
+    schoolId,
+    alunos.flatMap((a) => {
+      const contrato = contratos.find((c) => c.studentId === a.id);
+      return contrato && contrato.anoLetivo >= CAMPANHA_REMATRICULA.ano ? [{ studentId: a.id, anoDestino: contrato.anoLetivo }] : [];
+    }),
+  );
 
   const resultado: AnoDoAluno[] = [];
   for (const aluno of alunos) {
@@ -85,12 +106,13 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     const contrato = contratos.find((c) => c.studentId === aluno.id);
     const vazio = { studentId: aluno.id, alunoNome: aluno.name, parcela: null, meses: [] as MesDoAno[] };
     if (!contrato) {
-      resultado.push({ ...vazio, anoLetivo: anoAtual + 1, bloqueio: "O contrato do próximo ano ainda não está assinado." });
+      resultado.push({ ...vazio, anoLetivo: Math.max(aluno.class.year, anoAtual + 1), bloqueio: "O contrato do próximo ano ainda não está assinado." });
       continue;
     }
     const destino = destinos.get(aluno.id);
     let bloqueio: string | null = null;
-    if (aluno.bolsista) bloqueio = "Aluno isento de mensalidade: não há boletos a emitir.";
+    if (pendencias.has(aluno.id)) bloqueio = mensagemPendenciaRenovacao(aluno.name, contrato.anoLetivo);
+    else if (aluno.bolsista) bloqueio = "Aluno isento de mensalidade: não há boletos a emitir.";
     else if (!alunoLiberadoNoInter(aluno.id)) bloqueio = "A emissão pelo app ainda não foi liberada para este aluno.";
     else if (destino?.ids[0] !== guardianId) bloqueio = "Só o responsável financeiro do aluno emite os boletos.";
     else if (!responsavel?.active) bloqueio = "Conta desativada.";

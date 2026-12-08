@@ -14,7 +14,8 @@ import {
   validarPdf,
   type ContratoMetodo,
 } from "@/lib/contratos";
-import { carregarContratoComAcesso, direcaoDaEscola, lerPdfDoBlob, sha256Hex } from "@/lib/contratos-server";
+import { bloqueioRenovacaoDoContrato, carregarContratoComAcesso, direcaoDaEscola, lerPdfDoBlob, sha256Hex } from "@/lib/contratos-server";
+import { CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO } from "@/lib/renovacao-pendencia-server";
 import { apagarDoBlob } from "@/lib/blob-storage";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { notifyUsers } from "@/lib/push";
@@ -38,6 +39,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/contrat
 
     const contrato = await carregarContratoComAcesso(id, session);
     if (!contrato) return NextResponse.json({ error: "Contrato não encontrado" }, { status: 404 });
+    const bloqueio = await bloqueioRenovacaoDoContrato(contrato);
+    if (bloqueio) return NextResponse.json({ error: bloqueio, codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO }, { status: 409 });
 
     let dados: { metodo: ContratoMetodo };
     let nomeArquivo: string;

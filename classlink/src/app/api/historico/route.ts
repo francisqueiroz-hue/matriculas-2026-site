@@ -11,6 +11,7 @@ import {
   mediasDoAno,
   validar,
 } from "@/lib/historico-server";
+import { turmasVigentes } from "@/lib/turma-no-ano";
 
 const SEM_CACHE = { "Cache-Control": "private, no-store" };
 
@@ -33,18 +34,23 @@ export async function GET(request: NextRequest) {
           id: true,
           name: true,
           codigoInep: true,
-          class: { select: { name: true } },
+          classId: true,
+          class: { select: { name: true, year: true } },
           historicoEscolar: { select: { updatedAt: true } },
         },
         orderBy: { name: "asc" },
       });
-      const doFundamental = alunos.filter((a) => turmaDoFundamental(a.class.name));
+      // Turma VIGENTE (a do ano corrente): quem já foi passado para 2027 aparece na de 2026 até 31/12.
+      const vigentes = await turmasVigentes(alunos);
+      const comTurma = alunos.map((a) => ({ a, t: vigentes.get(a.id)! }));
+      const doFundamental = comTurma.filter(({ t }) => turmaDoFundamental(t.name));
       return NextResponse.json(
         {
-          alunos: doFundamental.map((a) => ({
+          alunos: doFundamental.map(({ a, t }) => ({
             id: a.id,
             nome: a.name,
-            turma: a.class.name,
+            turma: t.name,
+            ano: t.year,
             codigoInep: a.codigoInep ?? "",
             salvoEm: a.historicoEscolar?.updatedAt ?? null,
           })),
@@ -55,7 +61,7 @@ export async function GET(request: NextRequest) {
     const aluno = await alunoDaEscola(session.schoolId, id);
     const modelo = await carregarModeloHistorico(session.schoolId);
     if (request.nextUrl.searchParams.get("medias") === "1") {
-      const medias = await mediasDoAno(session.schoolId, aluno.id);
+      const medias = await mediasDoAno(session.schoolId, aluno.id, aluno.class.year);
       return NextResponse.json({ ano: aluno.class.year, turma: aluno.class.name, medias: [...medias.values()] }, { headers: SEM_CACHE });
     }
     const { historico, salvoEm } = await historicoDoAluno(session.schoolId, aluno, modelo);

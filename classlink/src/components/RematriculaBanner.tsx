@@ -18,6 +18,7 @@ export function RematriculaBanner() {
   const [visible, setVisible] = useState(false);
   const [alunos, setAlunos] = useState<AlunoRematricula[]>([]);
   const [registrada, setRegistrada] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
 
   const enabled = CAMPANHA_REMATRICULA.ativa && user.role === "GUARDIAN";
 
@@ -48,9 +49,17 @@ export function RematriculaBanner() {
   // Registra a rematrícula no sistema da escola (lista de Matrículas do admin). O WhatsApp
   // abre pelo próprio link, sem esperar a resposta, para o navegador não bloquear a aba.
   function registrar() {
+    setErro(null);
     fetch("/api/account/rematricula", { method: "POST", credentials: "include", keepalive: true })
-      .then((res) => {
-        if (res.ok) setRegistrada(true);
+      .then(async (res) => {
+        if (res.ok) {
+          setRegistrada(true);
+          return;
+        }
+        // Recusa com motivo (ex.: contrato do ano anterior não quitado): a família lê
+        // aqui e já está com o WhatsApp da secretaria aberto para resolver.
+        const dados = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (dados?.error) setErro(dados.error);
       })
       .catch(() => {
         // Sem conexão: a confirmação ainda chega pela mensagem de WhatsApp.
@@ -96,6 +105,11 @@ export function RematriculaBanner() {
           Saiba mais
         </Link>
       </div>
+      {erro && (
+        <p className="mt-2 text-xs font-medium text-red-800" role="alert">
+          {erro}
+        </p>
+      )}
       {registrada && (
         <p className="mt-2 text-xs font-medium text-emerald-800" role="status">
           ✓ Rematrícula registrada no sistema da escola. Envie a mensagem no WhatsApp para concluir.

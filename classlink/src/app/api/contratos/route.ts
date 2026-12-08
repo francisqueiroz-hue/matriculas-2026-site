@@ -8,6 +8,7 @@ import { ROTULO_SITUACAO, baixaDosEventos, conferirValor, podeDarBaixa, precisaA
 import { exigirArea } from "@/lib/visibilidade-server";
 import { avisadosDoItem, destinoContrato, responsavelVeItem, semDadosDaRegra, type VinculoResponsavel } from "@/lib/responsavel-financeiro";
 import { vinculosDosAlunos } from "@/lib/contratos-server";
+import { alunosDaFamilia } from "@/lib/escopo-acesso";
 
 const STATUS_VALIDOS: ContratoStatus[] = ["AGUARDANDO_ASSINATURA", "EM_CONFERENCIA", "AGUARDANDO_ORIGINAL", "COMPLETO", "DEVOLVIDO"];
 
@@ -76,10 +77,21 @@ export async function GET(request: NextRequest) {
     await exigirDirecaoSeAdmin(session);
 
     if (session.role === "GUARDIAN") {
+      const filhos = await alunosDaFamilia(session.sub);
       const contratos = await prisma.contrato.findMany({
         where: {
           schoolId: session.schoolId,
           student: { deletedAt: null, guardians: { some: { guardianId: session.sub } } },
+          // Fechamento do ano anterior, por aluno: contrato de ano anterior ao da turma
+          // atual some em qualquer status (completo ou pendente). Ano futuro não fecha.
+          ...(filhos.length === 0
+            ? { studentId: { in: [] } }
+            : {
+                OR: filhos.map((f) => ({
+                  studentId: f.studentId,
+                  anoLetivo: { gte: f.anoTurma },
+                })),
+              }),
         },
         select: {
           id: true,

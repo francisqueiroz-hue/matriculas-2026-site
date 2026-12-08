@@ -1,29 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSession, requireLancarNotas } from "@/lib/session";
-import { exigirPodeVerAluno } from "@/lib/turmas-acesso";
+import { exigirLecionaNaTurma, exigirPodeVerAluno } from "@/lib/turmas-acesso";
 import { handleApiError } from "@/lib/http";
 import { setNotaSchema } from "@/lib/validators";
 import { montarBoletim } from "@/lib/boletim";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
+import { turmaDoAlunoNoContexto, turmaVigente } from "@/lib/turma-no-ano";
 
-export async function GET(_request: NextRequest, ctx: RouteContext<"/api/notas/[studentId]">) {
+export async function GET(request: NextRequest, ctx: RouteContext<"/api/notas/[studentId]">) {
   try {
     const session = await requireSession();
     await exigirArea(session, "NOTAS");
     const { studentId } = await ctx.params;
 
-    const student = await prisma.student.findFirst({
+    const aluno = await prisma.student.findFirst({
       where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, name: true, class: { select: { id: true, name: true } } },
+      select: { id: true, name: true, classId: true, class: { select: { id: true, name: true, year: true } } },
     });
-    if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
-    exigirAlunosDoFundamental([student]);
+    if (!aluno) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
 
-    await exigirPodeVerAluno(session, studentId, "ao boletim");
+    // ?turma=<id>: a equipe vê o boletim do aluno naquela turma (ex.: 1º ano de 2026 de quem já
+    // passou para 2027). A família vê sempre o ano da turma VIGENTE (a do ano corrente: 2026 até
+    // 31/12/2026, mesmo para quem já foi passado para 2027; depois, só 2027).
+    const turmaPedida = session.role === "GUARDIAN" ? null : request.nextUrl.searchParams.get("turma");
+    const turma = session.role === "GUARDIAN" ? await turmaVigente(aluno) : await turmaDoAlunoNoContexto(session.schoolId, aluno, turmaPedida);
+    exigirAlunosDoFundamental([{ class: turma }]);
 
-    const boletim = await montarBoletim(session.schoolId, studentId);
+    if (turmaPedida && turma.id !== aluno.classId) await exigirLecionaNaTurma(session, turma.id, "Você não tem acesso ao boletim deste aluno.");
+    else await exigirPodeVerAluno(session, studentId, "ao boletim");
+
+    const boletim = await montarBoletim(session.schoolId, studentId, turma.year);
+    const student = { id: aluno.id, name: aluno.name, class: turma };
 
     return NextResponse.json({ student, boletim });
   } catch (error) {
@@ -43,20 +52,26 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/notas/[s
 
     const student = await prisma.student.findFirst({
       where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, class: { select: { name: true } } },
+      select: { id: true, classId: true, class: { select: { id: true, name: true, year: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
-    exigirAlunosDoFundamental([student]);
+    // ?turma=<id>: lança no ano daquela turma (ex.: 2026 de quem já passou para 2027).
+    const turma = await turmaDoAlunoNoContexto(session.schoolId, student, request.nextUrl.searchParams.get("turma"));
+    exigirAlunosDoFundamental([{ class: turma }]);
 
     const disciplina = await prisma.disciplina.findFirst({ where: { id: disciplinaId, schoolId: session.schoolId } });
     if (!disciplina) return NextResponse.json({ error: "Disciplina não encontrada" }, { status: 404 });
 
+    // A nota é do ano da turma (a atual, ou a pedida em ?turma): lançar na turma de 2027 não
+    // sobrescreve 2026, e lançar no 1º ano de 2026 não vai para 2027.
+    const anoLetivo = turma.year;
     const nota = await prisma.nota.upsert({
-      where: { studentId_disciplinaId_trimestre: { studentId, disciplinaId, trimestre: body.trimestre } },
+      where: { studentId_disciplinaId_trimestre_anoLetivo: { studentId, disciplinaId, trimestre: body.trimestre, anoLetivo } },
       create: {
         studentId,
         disciplinaId,
         trimestre: body.trimestre,
+        anoLetivo,
         trabalho: body.trabalho ?? null,
         teste: body.teste ?? null,
         prova: body.prova ?? null,

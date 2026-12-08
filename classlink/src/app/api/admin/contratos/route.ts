@@ -8,6 +8,11 @@ import { destinoDoAluno, sha256Hex } from "@/lib/contratos-server";
 import { MOTIVO_SEM_FINANCEIRO } from "@/lib/responsavel-financeiro";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
 import { notifyUsers } from "@/lib/push";
+import {
+  CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
+  mensagemPendenciaRenovacao,
+  pendenciaRenovacaoAluno,
+} from "@/lib/renovacao-pendencia-server";
 
 /**
  * Direção envia o contrato (PDF já preenchido com os dados do aluno) para a família
@@ -35,9 +40,20 @@ export async function POST(request: NextRequest) {
 
     const aluno = await prisma.student.findFirst({
       where: { id: dados.studentId, schoolId: session.schoolId, deletedAt: null },
-      select: { id: true, name: true },
+      select: { id: true, name: true, class: { select: { year: true } } },
     });
     if (!aluno) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    // Trava de renovação: contrato de ano seguinte ao da turma atual só sai com o ano
+    // anterior quitado. Contrato do ano da turma (ou anterior) não é renovação.
+    if (dados.anoLetivo > aluno.class.year) {
+      const pendencia = await pendenciaRenovacaoAluno(prisma, session.schoolId, aluno.id, dados.anoLetivo);
+      if (pendencia) {
+        return NextResponse.json(
+          { error: mensagemPendenciaRenovacao(aluno.name, dados.anoLetivo), codigo: CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO },
+          { status: 409 },
+        );
+      }
+    }
     // Com mais de um responsável, o contrato vai só ao financeiro: se nada indica quem é, não envia.
     const destino = await destinoDoAluno(aluno.id);
     if (destino.situacao === "INDEFINIDO") {

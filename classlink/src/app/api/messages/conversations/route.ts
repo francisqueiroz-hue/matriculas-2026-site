@@ -6,6 +6,7 @@ import { handleApiError } from "@/lib/http";
 import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, perfilDoUsuario, podeConversar, perfilMensagens } from "@/lib/permissoes-mensagens";
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { inicioPeriodoMensagensFamilia } from "@/lib/mensagens-periodo";
 
 export async function GET() {
   try {
@@ -15,21 +16,29 @@ export async function GET() {
     // Professores e auxiliares não conversam com famílias (conversas antigas ficam ocultas).
     if (perfil === "professor") return NextResponse.json({ conversations: [] });
 
+    // Fechamento do ano anterior: a família só vê mensagens do ano da turma mais antiga
+    // dos filhos em diante (última mensagem, não lidas e a própria conversa na lista);
+    // sem filho ativo, lista vazia. Gestão continua vendo tudo.
+    const desde = perfil === "familia" ? await inicioPeriodoMensagensFamilia(session.sub) : undefined;
+    if (perfil === "familia" && !desde) return NextResponse.json({ conversations: [], podeExcluir: false });
+    const filtroPeriodo = desde ? { createdAt: { gte: desde } } : {};
+
     const conversations = await prisma.conversation.findMany({
       where:
         perfil === "familia"
-          ? // A família só vê as conversas com a direção/coordenação.
-            { guardianId: session.sub, staff: ONDE_GESTAO }
+          ? // A família só vê as conversas com a direção/coordenação, e só as que têm
+            // mensagem no período visível.
+            { guardianId: session.sub, staff: ONDE_GESTAO, messages: { some: filtroPeriodo } }
           : // Famílias excluídas (saíram da escola) não aparecem mais na lista.
             { staffId: session.sub, guardian: { deletedAt: null } },
       include: {
         staff: { select: SELECT_PESSOA },
         guardian: { select: { id: true, name: true } },
-        messages: { orderBy: { createdAt: "desc" }, take: 1 },
+        messages: { where: filtroPeriodo, orderBy: { createdAt: "desc" }, take: 1 },
         _count: {
           select: {
             // Não lidas (recebidas e ainda não abertas) — para família e equipe.
-            messages: { where: { senderId: { not: session.sub }, readAt: null } },
+            messages: { where: { senderId: { not: session.sub }, readAt: null, ...filtroPeriodo } },
           },
         },
       },

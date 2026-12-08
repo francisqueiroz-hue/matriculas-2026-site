@@ -9,6 +9,7 @@ import { ESCOLHAS_MAX, TIPOS_PERGUNTA } from "@/lib/enquetes";
 interface ClassOption {
   id: string;
   name: string;
+  year: number;
 }
 interface StudentOption {
   id: string;
@@ -49,6 +50,9 @@ export function EnqueteComposer({ onCreated }: { onCreated: () => void }) {
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
   const [audience, setAudience] = useState<"SCHOOL" | "CLASS" | "STUDENT">(!gestao ? "CLASS" : "SCHOOL");
+  // Ano letivo: filtra o seletor de turma pelo campo year (os nomes se repetem
+  // entre os anos) — mesmo padrão das páginas de Turmas e Frequência.
+  const [year, setYear] = useState(new Date().getFullYear());
   const [classId, setClassId] = useState("");
   const [alunoId, setAlunoId] = useState("");
   const [identificada, setIdentificada] = useState(false);
@@ -62,7 +66,13 @@ export function EnqueteComposer({ onCreated }: { onCreated: () => void }) {
     apiJson<{ classes: ClassOption[] }>("/api/admin/classes")
       .then((data) => {
         setClasses(data.classes);
-        if (data.classes.length && !gestao) setClassId((atual) => atual || data.classes[0].id);
+        if (data.classes.length && !gestao) {
+          // A lista vem do ano mais novo para o mais antigo; sem gestão, a turma
+          // inicial é a primeira do ano atual, não a do ano seguinte.
+          const inicial = data.classes.find((c) => c.year === new Date().getFullYear()) ?? data.classes[0];
+          setYear(inicial.year);
+          setClassId((atual) => atual || inicial.id);
+        }
       })
       .catch(() => setError("Não foi possível carregar as turmas. Atualize a página para tentar de novo."));
   }, [aberto, gestao]);
@@ -195,9 +205,16 @@ export function EnqueteComposer({ onCreated }: { onCreated: () => void }) {
         </select>
         )}
         {!interna && (audience === "CLASS" || audience === "STUDENT") && (
+          <select aria-label="Ano letivo da turma" value={year} onChange={(e) => { setYear(Number(e.target.value)); setClassId(""); setAlunoId(""); }} className={pequeno}>
+            {Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a).map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+        )}
+        {!interna && (audience === "CLASS" || audience === "STUDENT") && (
           <select required aria-label="Turma" value={classId} onChange={(e) => { setClassId(e.target.value); setAlunoId(""); }} className={pequeno}>
             <option value="">Selecione a turma</option>
-            {classes.map((c) => (
+            {classes.filter((c) => c.year === year).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>

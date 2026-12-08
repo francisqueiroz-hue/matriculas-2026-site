@@ -50,7 +50,7 @@ import { linhasDoBoletim } from "@/lib/boletim";
 const ctxAluno = { params: Promise.resolve({ studentId: "al1" }) } as never;
 const ctxTurma = { params: Promise.resolve({ classId: "t1" }) } as never;
 const req = () => new NextRequest("http://t");
-const aluno = (id: string, name: string) => ({ id, name, classId: "t1", class: { name: "1º Ano A", year: 2026 } });
+const aluno = (id: string, name: string) => ({ id, name, classId: "t1", class: { id: "t1", name: "1º Ano A", year: 2026 } });
 const ALUNOS = [aluno("al1", "Maria Ávila"), aluno("al2", "João Conceição")];
 
 beforeEach(() => {
@@ -72,7 +72,7 @@ beforeEach(() => {
   prismaMock.school.findUnique.mockResolvedValue({ name: "Escola Fokus" });
   prismaMock.disciplina.findMany.mockResolvedValue([{ id: "d1", nome: "Matemática" }, { id: "d2", nome: "Português" }]);
   prismaMock.nota.findMany.mockResolvedValue([
-    { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", trabalho: 2.5, teste: 6, prova: 8 },
+    { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", anoLetivo: 2026, trabalho: 2.5, teste: 6, prova: 8 },
   ]);
 });
 
@@ -101,11 +101,11 @@ describe("boletim em PDF: quem exporta", () => {
   });
 
   it("aluno ou turma de outra escola: 404 (a consulta filtra pela escola da sessão)", async () => {
-    prismaMock.student.findFirst.mockResolvedValue(null);
+    prismaMock.student.findMany.mockResolvedValue([]);
     prismaMock.class.findFirst.mockResolvedValue(null);
     expect((await pdfAluno(req(), ctxAluno)).status).toBe(404);
     expect((await pdfTurma(req(), ctxTurma)).status).toBe(404);
-    expect(prismaMock.student.findFirst.mock.calls[0][0].where).toMatchObject({ id: "al1", schoolId: "s1", deletedAt: null });
+    expect(prismaMock.student.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: ["al1"] }, schoolId: "s1", deletedAt: null });
   });
 });
 
@@ -199,6 +199,11 @@ describe("conteúdo do boletim", () => {
     expect(l.freqTotal).toBe(97);
     b.linhas[0].trimestres[2].nota = "";
     expect(calcularLinhas(b)[0]).toMatchObject({ media: null, mediaParcial: 6.25, situacao: "Em andamento" });
+    // Zero falta é 100% mesmo sem aulas dadas (padrão do modelo impresso, app e avulso iguais).
+    b.aulasDadas = ["", "", ""];
+    b.linhas[0].trimestres = [{ nota: "8", faltas: "0" }, { nota: "8", faltas: "0" }, { nota: "8", faltas: "0" }];
+    expect(calcularLinhas(b)[0].trimestres.map((t) => t.freq)).toEqual([100, 100, 100]);
+    expect(calcularLinhas(b)[0].freqTotal).toBe(100);
     b.linhas[0].trimestres[1].nota = "11";
     b.aulasDadas[0] = "x";
     expect(errosDoBoletim(b)).toHaveLength(2);
@@ -246,7 +251,7 @@ describe("boletim editável antes do PDF", () => {
       expect(d.modelo).toEqual(MODELO_PADRAO);
       expect(d.boletins).toHaveLength(1);
       expect(d.boletins[0]).toMatchObject({ studentId: "al1", aluno: "Maria Ávila", turma: "1º Ano A", professor: "Prof. Helena", aulasDadas: ["", "", ""] });
-      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", aprovadoProvaFinal: false, trimestres: [{ nota: "8,25", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] });
+      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", aprovadoProvaFinal: false, trimestres: [{ nota: "8,25", faltas: "0" }, { nota: "", faltas: "0" }, { nota: "", faltas: "0" }] });
     }
     expect((await (await editavel(reqEditavel("turma=t1"))).json()).boletins).toHaveLength(2);
   });
@@ -277,6 +282,25 @@ describe("boletim editável antes do PDF", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("Content-Disposition")).toContain("boletim-2026-joao-conceicao.pdf");
     expect(prismaMock.student.findMany.mock.calls.at(-1)![0].where).toMatchObject({ schoolId: "s1", deletedAt: null });
+  });
+
+  it("boletim preenchido só com notas do ano da turma atual de cada aluno (2026 não entra na turma de 2027)", async () => {
+    prismaMock.student.findMany.mockResolvedValue([{ id: "al1", name: "Maria Ávila", classId: "t27", class: { name: "2º Ano A", year: 2027 } }]);
+    // Banco simulado com nota de 2026 e de 2027: a consulta e o filtro por aluno separam os anos.
+    const notas = [
+      { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", anoLetivo: 2026, trabalho: 3, teste: 7, prova: 10 },
+      { studentId: "al1", disciplinaId: "d1", trimestre: "PRIMEIRO", anoLetivo: 2027, trabalho: 2.5, teste: 6, prova: 8 },
+    ];
+    prismaMock.nota.findMany.mockImplementation(async ({ where }: { where: { anoLetivo: { in: number[] } } }) =>
+      notas.filter((n) => where.anoLetivo.in.includes(n.anoLetivo)),
+    );
+    const r = await editavel(reqEditavel("aluno=al1"));
+    expect(r.status).toBe(200);
+    const d = await r.json();
+    // Média de 2027 (8,25), não a de 2026 (10).
+    expect(d.boletins[0].linhas[0].trimestres[0]).toEqual({ nota: "8,25", faltas: "0" });
+    expect(prismaMock.nota.findMany.mock.calls.at(-1)![0].where).toMatchObject({ anoLetivo: { in: [2027] } });
+    expect(prismaMock.resultadoProvaFinal.findMany.mock.calls.at(-1)![0].where).toMatchObject({ anoLetivo: { in: [2027] } });
   });
 
   it("aluno de outra escola: 404; nota inválida: 400 com a mensagem", async () => {

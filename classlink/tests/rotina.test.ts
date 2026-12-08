@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   guardianStudent: { findFirst: vi.fn(), findMany: vi.fn() },
   student: { findFirst: vi.fn(), findMany: vi.fn() },
   visibilidadeArea: { findUnique: vi.fn() },
@@ -69,7 +71,7 @@ beforeEach(() => {
   prismaMock.visibilidadeArea.findUnique.mockResolvedValue(null);
   prismaMock.guardianStudent.findFirst.mockResolvedValue({ id: "v1" });
   prismaMock.guardianStudent.findMany.mockResolvedValue([{ guardianId: "g1" }, { guardianId: "g2" }]);
-  prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", class: { name: "Berçário" } });
+  prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", class: { name: "Berçário", year: Number(hoje.slice(0, 4)) } });
   prismaMock.student.findMany.mockResolvedValue([{ id: "a1", name: "Lia Souza", class: { name: "Berçário" } }]);
   prismaMock.rotinaDiaria.findMany.mockResolvedValue([linha()]);
   prismaMock.rotinaDiaria.upsert.mockResolvedValue(linha());
@@ -157,13 +159,33 @@ describe("quem vê e quem preenche", () => {
     expect((await PUT(req("PUT", corpoValido), ctx)).status).toBe(200);
   });
 
-  it("entrada: escola recebe os alunos com turma; família só os filhos", async () => {
+  it("entrada da escola: quem já foi passado para 2027 aparece também na turma de 2026", async () => {
+    prismaMock.student.findMany.mockResolvedValue([
+      {
+        id: "a1",
+        name: "Lia Souza",
+        class: { name: "Maternal I (2027)", year: 2027 },
+        turmasPorAno: [
+          { anoLetivo: 2026, class: { name: "Maternalzinho", year: 2026 } },
+          { anoLetivo: 2027, class: { name: "Maternal I (2027)", year: 2027 } },
+        ],
+      },
+    ]);
     const e = await (await entrada()).json();
-    expect(e).toEqual({ papel: "ESCOLA", alunos: [{ id: "a1", name: "Lia Souza", turma: "Berçário" }] });
+    expect(e.alunos).toEqual([
+      { id: "a1", name: "Lia Souza", turma: "Maternal I (2027)", ano: 2027 },
+      { id: "a1", name: "Lia Souza", turma: "Maternalzinho", ano: 2026 },
+    ]);
+  });
+
+  it("entrada: escola recebe os alunos com turma; família só os filhos", async () => {
+    prismaMock.student.findMany.mockResolvedValue([{ id: "a1", name: "Lia Souza", class: { name: "Berçário", year: 2026 } }]);
+    const e = await (await entrada()).json();
+    expect(e).toEqual({ papel: "ESCOLA", alunos: [{ id: "a1", name: "Lia Souza", turma: "Berçário", ano: 2026 }] });
     sessaoMock.atual = MAE;
     prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Lia Souza", class: null } }]);
     const f = await (await entrada()).json();
-    expect(f).toEqual({ papel: "FAMILIA", alunos: [{ id: "a1", name: "Lia Souza", turma: null }] });
+    expect(f).toEqual({ papel: "FAMILIA", alunos: [{ id: "a1", name: "Lia Souza", turma: null, ano: null }] });
   });
 });
 
@@ -249,5 +271,39 @@ describe("regras da ficha", () => {
     expect(tem({ role: "STAFF", isCoordenacao: true, funcao: null, areasBloqueadas: [] })).toBe(true);
     expect(tem({ role: "STAFF", isCoordenacao: true, funcao: null, areasBloqueadas: ["ROTINA"] })).toBe(false);
     expect(tem({ role: "STAFF", isCoordenacao: false, funcao: null, areasBloqueadas: [] })).toBe(false);
+  });
+});
+
+describe("fechamento do ano anterior para a família (Francis, 07/12/2026)", () => {
+  it("família com turma de 2027: a janela de 62 dias não atravessa para 2026; a escola vê a janela inteira", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2027-01-10T15:00:00Z")); // 10/01/2027 na escola
+      prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", class: { name: "Maternal I", year: 2027 } });
+
+      sessaoMock.atual = MAE;
+      expect((await GET(req("GET", undefined, "?dias=62"), ctx)).status).toBe(200);
+      // Corte em 01/01/2027 (só-data à meia-noite UTC), mesmo a janela começando em 2026.
+      expect(prismaMock.rotinaDiaria.findMany.mock.calls.at(-1)![0].where).toEqual({
+        studentId: "a1",
+        data: { gte: new Date(Date.UTC(2027, 0, 1)) },
+      });
+
+      sessaoMock.atual = DIRECAO;
+      expect((await GET(req("GET", undefined, "?dias=62"), ctx)).status).toBe(200);
+      const gteEscola = prismaMock.rotinaDiaria.findMany.mock.calls.at(-1)![0].where.data.gte as Date;
+      expect(gteEscola.getTime()).toBeLessThan(Date.UTC(2027, 0, 1)); // janela inteira, inclui 2026
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("família sem ano da turma (defensivo): lista vazia, sem consultar", async () => {
+    sessaoMock.atual = MAE;
+    prismaMock.student.findFirst.mockResolvedValue({ id: "a1", name: "Lia Souza", class: { name: "Berçário" } });
+    const r = await GET(req(), ctx);
+    expect(r.status).toBe(200);
+    expect((await r.json()).rotinas).toEqual([]);
+    expect(prismaMock.rotinaDiaria.findMany).not.toHaveBeenCalled();
   });
 });

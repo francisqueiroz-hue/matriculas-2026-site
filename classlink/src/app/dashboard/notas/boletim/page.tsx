@@ -8,6 +8,7 @@ import { apiJson } from "@/lib/api-client";
 import { podeExportarBoletim } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
 import { calcularLinhas, errosDoBoletim, formatarNumero, type BoletimEditavel, type ModeloBoletim } from "@/lib/boletim-modelo";
+import { ModeloBoletimEditor } from "@/components/ModeloBoletimEditor";
 
 type Boletim = BoletimEditavel & { aluno: string };
 /** Campos iguais para todos os boletins da impressão (a turma é uma só). */
@@ -33,7 +34,11 @@ function EditorBoletim() {
   const params = useSearchParams();
   const aluno = params.get("aluno");
   const turma = params.get("turma");
-  const consulta = aluno ? `aluno=${encodeURIComponent(aluno)}` : turma ? `turma=${encodeURIComponent(turma)}` : null;
+  // aluno + turma: o aluno naquela turma (ex.: 1º ano de 2026 de quem já passou para 2027).
+  const consulta =
+    aluno || turma
+      ? [aluno && `aluno=${encodeURIComponent(aluno)}`, turma && `turma=${encodeURIComponent(turma)}`].filter(Boolean).join("&")
+      : null;
 
   const [modelo, setModelo] = useState<ModeloBoletim | null>(null);
   const [ano, setAno] = useState(new Date().getFullYear());
@@ -43,7 +48,7 @@ function EditorBoletim() {
   const [atual, setAtual] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [ocupado, setOcupado] = useState<"modelo" | "pdf" | null>(null);
+  const [ocupado, setOcupado] = useState<"pdf" | null>(null);
 
   useEffect(() => {
     if (!consulta) return;
@@ -82,26 +87,12 @@ function EditorBoletim() {
     }));
   }
 
-  async function salvarModelo() {
-    setAviso(null);
-    setOcupado("modelo");
-    try {
-      const d = await apiJson<{ modelo: ModeloBoletim }>("/api/notas/boletim-modelo", { method: "PUT", body: JSON.stringify(modelo) });
-      setModelo(d.modelo);
-      setAviso("Modelo salvo: os próximos boletins já saem assim.");
-    } catch (err) {
-      setAviso(err instanceof Error ? err.message : "Não foi possível salvar o modelo.");
-    } finally {
-      setOcupado(null);
-    }
-  }
-
   async function gerarPdf(lista: Boletim[]) {
     setAviso(null);
     setOcupado("pdf");
     try {
       const nome = lista.length === 1 ? `boletim-${ano}-${lista[0].aluno}.pdf` : `boletins-${ano}-${lista[0].turma}.pdf`;
-      const corpo = { modelo, boletins: lista.map(({ aluno: _aluno, ...resto }) => (void _aluno, resto)) };
+      const corpo = { modelo, ...(turma ? { turmaId: turma } : {}), boletins: lista.map(({ aluno: _aluno, ...resto }) => (void _aluno, resto)) };
       const arquivo = await obterPdf("/api/notas/boletim-pdf", nome, { method: "POST", body: JSON.stringify(corpo) });
       if (!abrirArquivo(arquivo)) salvarArquivo(arquivo);
     } catch (err) {
@@ -110,9 +101,6 @@ function EditorBoletim() {
       setOcupado(null);
     }
   }
-
-  const linhasTexto = (v: string[]) => v.join("\n");
-  const deTexto = (t: string, max: number) => t.split("\n").slice(0, max);
 
   return (
     <div className="max-w-5xl space-y-5">
@@ -125,38 +113,7 @@ function EditorBoletim() {
         </p>
       </div>
 
-      <details className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-        <summary className="cursor-pointer font-semibold">Modelo da escola (cabeçalho, rodapé e assinaturas)</summary>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <label className="block text-sm md:col-span-2">
-            Cabeçalho (uma linha por linha, até 5)
-            <textarea rows={3} className={entrada} value={linhasTexto(modelo.cabecalho)} onChange={(e) => setModelo({ ...modelo, cabecalho: deTexto(e.target.value, 5) })} />
-          </label>
-          <label className="block text-sm md:col-span-2">
-            Rodapé: endereço e contatos (até 3 linhas)
-            <textarea rows={2} className={entrada} value={linhasTexto(modelo.rodape)} onChange={(e) => setModelo({ ...modelo, rodape: deTexto(e.target.value, 3) })} />
-          </label>
-          <label className="block text-sm">
-            Cidade (para a data)
-            <input className={entrada} value={modelo.cidade} maxLength={80} onChange={(e) => setModelo({ ...modelo, cidade: e.target.value })} />
-          </label>
-          <label className="flex items-center gap-2 self-end text-sm">
-            <input type="checkbox" checked={modelo.mostrarGrafico} onChange={(e) => setModelo({ ...modelo, mostrarGrafico: e.target.checked })} />
-            Mostrar o gráfico das médias
-          </label>
-          <label className="block text-sm">
-            Nome da coordenação (padrão)
-            <input className={entrada} value={modelo.coordenacao} maxLength={120} onChange={(e) => setModelo({ ...modelo, coordenacao: e.target.value })} />
-          </label>
-          <label className="block text-sm">
-            Responsável pedagógico (padrão)
-            <input className={entrada} value={modelo.responsavelPedagogico} maxLength={120} onChange={(e) => setModelo({ ...modelo, responsavelPedagogico: e.target.value })} />
-          </label>
-        </div>
-        <button type="button" onClick={salvarModelo} disabled={ocupado !== null} className="mt-3 rounded-md border border-indigo-600 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-300">
-          {ocupado === "modelo" ? "Salvando..." : "Salvar como padrão da escola"}
-        </button>
-      </details>
+      <ModeloBoletimEditor modelo={modelo} onMudar={setModelo} />
 
       <section className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2 dark:border-slate-800">
         <h2 className="font-semibold md:col-span-2">Data e assinaturas{completos.length > 1 ? " (iguais para toda a turma)" : ""}</h2>

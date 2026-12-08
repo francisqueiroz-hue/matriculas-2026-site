@@ -52,12 +52,16 @@ export async function exigirArea(session: SessaoMinima, area: AreaVisibilidade):
   const papel = await papelDaSessao(session);
   if (!papel) throw new AuthError(MENSAGEM_AREA_DESATIVADA, 403);
   const escolhas = new Map<string, boolean>();
-  for (const p of papeisConsultados(papel)) {
-    const linha = await prisma.visibilidadeArea.findUnique({
-      where: { schoolId_area_papel: { schoolId: session.schoolId, area, papel: p } },
-      select: { liberado: true },
-    });
-    if (linha) escolhas.set(chaveEscolha(area, p), linha.liberado);
+  // Histórico herda a escolha antiga de Notas enquanto a direção não mexer na área nova.
+  const areasConsultadas = area === "HISTORICO" ? [area, "NOTAS" as const] : [area];
+  for (const a of areasConsultadas) {
+    for (const p of papeisConsultados(papel)) {
+      const linha = await prisma.visibilidadeArea.findUnique({
+        where: { schoolId_area_papel: { schoolId: session.schoolId, area: a, papel: p } },
+        select: { liberado: true },
+      });
+      if (linha) escolhas.set(chaveEscolha(a, p), linha.liberado);
+    }
   }
   if (!areaLiberada(area, papel, escolhas)) throw new AuthError(MENSAGEM_AREA_DESATIVADA, 403);
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ehGestaoDaSessao, exigirPodePublicar, requireRole, requireSession } from "@/lib/session";
 import { MENSAGEM_SO_GESTAO_ESCOLA } from "@/lib/equipe";
@@ -6,7 +7,7 @@ import { handleApiError } from "@/lib/http";
 import { createEventSchema } from "@/lib/validators";
 import { notifyUsers } from "@/lib/push";
 import { exigirTurmaPublicavel } from "@/lib/turmas-acesso";
-import { turmasQueAcompanha } from "@/lib/escopo-acesso";
+import { alunosDaFamilia, inicioDoAnoLetivo, turmasQueAcompanha } from "@/lib/escopo-acesso";
 import { exigirArea } from "@/lib/visibilidade-server";
 
 export async function GET(request: NextRequest) {
@@ -16,7 +17,22 @@ export async function GET(request: NextRequest) {
     const from = request.nextUrl.searchParams.get("from");
     const to = request.nextUrl.searchParams.get("to");
 
-    const visibleClassIds = await turmasQueAcompanha(session);
+    // Família: eventos das turmas atuais dos filhos + escola toda só do ano da turma mais
+    // antiga em diante (fechamento do ano anterior — nem com ?from antigo); sem filho
+    // ativo, nenhum evento. Equipe como antes (professor: suas turmas; direção: tudo).
+    let or: Prisma.EventWhereInput[] | undefined;
+    if (session.role === "GUARDIAN") {
+      const vinculos = await alunosDaFamilia(session.sub);
+      if (vinculos.length === 0) return NextResponse.json({ events: [] });
+      const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
+      or = [
+        { classId: null, startsAt: { gte: inicioDoAnoLetivo(anoMaisAntigo) } },
+        { classId: { in: [...new Set(vinculos.map((v) => v.classId))] } },
+      ];
+    } else {
+      const visibleClassIds = await turmasQueAcompanha(session);
+      or = visibleClassIds === null ? undefined : [{ classId: null }, { classId: { in: visibleClassIds } }];
+    }
 
     const events = await prisma.event.findMany({
       where: {
@@ -24,7 +40,7 @@ export async function GET(request: NextRequest) {
         ...(from || to
           ? { startsAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
           : {}),
-        OR: visibleClassIds === null ? undefined : [{ classId: null }, { classId: { in: visibleClassIds } }],
+        OR: or,
       },
       include: { class: { select: { id: true, name: true } }, author: { select: { id: true, name: true } } },
       orderBy: { startsAt: "asc" },
