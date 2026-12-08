@@ -128,5 +128,13 @@ export const MENSAGEM_SO_DIRECAO_COORDENACAO_BOLETIM = "Somente a direção e a 
  */
 export const podeVerHistorico = ehGestao;
 export const podeEmitirHistorico = ehDirecaoOuCoordenacao;
+
+/**
+ * Calendário escolar (regra do Francis, 08/12/2026): direção e coordenação editam as datas no
+ * próprio aplicativo; secretaria, professores, auxiliares e famílias só visualizam e imprimem.
+ */
+export const podeEditarCalendario = ehDirecaoOuCoordenacao;
+export const MENSAGEM_SO_DIRECAO_COORDENACAO_CALENDARIO =
+  "Somente a direção e a coordenação editam o calendário escolar.";
 export const MENSAGEM_SO_GESTAO_HISTORICO = "Somente a direção, a secretaria e a coordenação acessam o histórico escolar.";
 export const MENSAGEM_SO_DIRECAO_COORDENACAO_HISTORICO = "Somente a direção e a coordenação emitem o histórico escolar. A secretaria só visualiza.";
