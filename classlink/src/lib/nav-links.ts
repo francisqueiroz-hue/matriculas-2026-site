@@ -34,6 +34,11 @@ const baseLinks: NavLink[] = [
   },
   { href: "/dashboard/agenda", label: "Agenda", icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" },
   {
+    href: "/dashboard/calendario",
+    label: "Calendário",
+    icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4 M7 14h.01 M12 14h.01 M17 14h.01 M7 17h.01 M12 17h.01",
+  },
+  {
     href: "/dashboard/cardapio",
     label: "Cardápio",
     icon: "M7 3v8 M5 3v4a2 2 0 004 0V3 M7 11v10 M17 3c-1.7 0-3 2.2-3 5s1.3 4 3 4v9",
@@ -151,6 +156,7 @@ const GRUPO_POR_HREF: Record<string, string> = {
   "/dashboard/enquetes": "Comunicação",
   "/dashboard/mensagens": "Comunicação",
   "/dashboard/agenda": "Dia a dia",
+  "/dashboard/calendario": "Dia a dia",
   "/dashboard/cardapio": "Dia a dia",
   "/dashboard/frequencia": "Dia a dia",
   "/dashboard/boletim": "Meu(s) filho(s)",
