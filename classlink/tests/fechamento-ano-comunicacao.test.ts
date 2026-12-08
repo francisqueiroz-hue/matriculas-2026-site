@@ -31,6 +31,17 @@ vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => sessaoMock.atual),
   requireRole: vi.fn(async () => sessaoMock.atual),
   ehGestaoDaSessao: vi.fn(async (s: { role: string }) => s.role === "ADMIN"),
+  // Mesmo comportamento do real (lib/session): família não consulta o banco; equipe lê
+  // role/função/coordenação do usuário — a rota da agenda usa para a visualização programada.
+  perfilDaSessao: vi.fn(async (s: { sub: string; role: string }) => {
+    if (s.role === "GUARDIAN") return { role: "GUARDIAN", funcao: null, isCoordenacao: false };
+    const user = (await prismaMock.user.findUnique({ where: { id: s.sub } })) as {
+      role: string;
+      funcao: string | null;
+      isCoordenacao: boolean;
+    };
+    return { role: user.role, funcao: user.funcao ?? null, isCoordenacao: Boolean(user.isCoordenacao) };
+  }),
   exigirPodePublicar: vi.fn(async () => {}),
   AuthError: class extends Error {
     constructor(
@@ -104,10 +115,13 @@ describe("agenda: fechamento do ano anterior", () => {
   it("família turma 2027: escola toda só de 2027 em diante, mesmo com ?from de 2026", async () => {
     await agenda(req("http://t/api/events?from=2026-01-01"));
     const where = prismaMock.event.findMany.mock.calls[0][0].where;
-    expect(where.OR).toEqual([
+    // Fechamento do ano anterior E visualização programada: os dois filtros juntos.
+    expect(where.AND[0].OR).toEqual([
       { classId: null, startsAt: { gte: INICIO_2027 } },
       { classId: { in: ["2ano"] } },
     ]);
+    expect(where.AND[1].OR[0]).toEqual({ visibleFrom: null });
+    expect(where.AND[1].OR[1].visibleFrom.lte).toBeInstanceOf(Date);
   });
 
   it("família sem filho ativo não vê evento nenhum", async () => {
@@ -120,11 +134,18 @@ describe("agenda: fechamento do ano anterior", () => {
   it("professor e direção continuam como antes, sem corte de ano", async () => {
     sessaoMock.atual = { sub: "p1", role: "STAFF", schoolId: "s1" };
     await agenda(req("http://t/api/events?from=2026-01-01"));
-    expect(prismaMock.event.findMany.mock.calls[0][0].where.OR).toEqual([{ classId: null }, { classId: { in: ["3ano"] } }]);
+    const whereProfessor = prismaMock.event.findMany.mock.calls[0][0].where;
+    expect(whereProfessor.AND[0].OR).toEqual([{ classId: null }, { classId: { in: ["3ano"] } }]);
+    // Professor também não vê evento programado antes da data de visualização.
+    expect(whereProfessor.AND[1].OR[0]).toEqual({ visibleFrom: null });
+    expect(whereProfessor.AND[1].OR[1].visibleFrom.lte).toBeInstanceOf(Date);
 
     sessaoMock.atual = { sub: "d1", role: "ADMIN", schoolId: "s1" };
     await agenda(req("http://t/api/events?from=2026-01-01"));
-    expect(prismaMock.event.findMany.mock.calls[1][0].where.OR).toBeUndefined();
+    const whereDirecao = prismaMock.event.findMany.mock.calls[1][0].where;
+    expect(whereDirecao.AND[0].OR).toBeUndefined();
+    // Gestão vê evento programado antes da data: sem filtro de visualização.
+    expect(whereDirecao.AND[1]).toEqual({});
   });
 });
 

@@ -535,6 +535,10 @@ model Event {
   description String?
   startsAt    DateTime
   endsAt      DateTime?
+  /// Visualização programada (Francis, 08/12/2026), como o cardápio AGENDADO: com data
+  /// futura, famílias e professores só veem o evento a partir dela; direção, secretaria
+  /// e coordenação veem e gerenciam antes, com selo de programado. Null = visível já.
+  visibleFrom DateTime?
 
   school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   schoolId String
@@ -550,6 +554,7 @@ model Event {
 
   @@index([schoolId])
   @@index([classId])
+  @@index([schoolId, visibleFrom])
 }
 
 model Comunicado {

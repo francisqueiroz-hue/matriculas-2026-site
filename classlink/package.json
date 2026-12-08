@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:seed": "tsx prisma/seed.ts",
     "sync:matriculas": "tsx scripts/sync-matriculas.ts",
-    "postinstall": "prisma generate && node scripts/copiar-pdfjs.mjs"
+    "postinstall": "prisma generate && node scripts/copiar-pdfjs.mjs",
+    "semear:2027": "tsx scripts/semear-agenda-cardapio-2027.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
