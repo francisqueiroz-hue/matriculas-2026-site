@@ -4,7 +4,7 @@ import {
   montarEventosAgenda2027,
   segmentoDaTurma,
   semanasLetivas2027,
-  VISUALIZACAO_AGENDA_2027,
+  visualizacaoAgenda2027,
   type EventoCalendarioSemeadura,
   type ModeloCardapio2026,
   type SegmentoCardapio,
@@ -13,7 +13,7 @@ import { conteudoCardapioSchema } from "@/lib/cardapios";
 
 /**
  * Semeadura programada de 2027 (Francis, 08/12/2026): datas do Calendário Escolar
- * 2027 na Agenda com visualização a partir de 01/01/2027 e cardápio AGENDADO de
+ * 2027 na Agenda liberadas no dia 28 do mês anterior e cardápio AGENDADO de
  * cada semana de aula, em rodízio dos dois conteúdos reais de out/2026.
  */
 
@@ -64,10 +64,17 @@ const MODELOS: Record<SegmentoCardapio, [ModeloCardapio2026, ModeloCardapio2026]
 };
 
 describe("agenda 2027 a partir do calendário", () => {
-  it("período vira evento com início/fim e visualização em 01/01/2027; dia letivo normal fica fora", () => {
+  it("período vira evento com início/fim, liberado dia 28 do mês anterior; dia letivo normal fica fora", () => {
     const eventos = montarEventosAgenda2027(CALENDARIO);
     expect(eventos).toHaveLength(CALENDARIO.length - 1);
-    expect(eventos.every((e) => e.visibleFrom.getTime() === VISUALIZACAO_AGENDA_2027.getTime())).toBe(true);
+    // Janeiro libera 28/12/2026; fevereiro, 28/01/2027; dezembro, 28/11/2027.
+    expect(visualizacaoAgenda2027("2027-01-04").toISOString()).toBe("2026-12-28T03:00:00.000Z");
+    expect(visualizacaoAgenda2027("2027-02-01").toISOString()).toBe("2027-01-28T03:00:00.000Z");
+    expect(visualizacaoAgenda2027("2027-12-10").toISOString()).toBe("2027-11-28T03:00:00.000Z");
+    for (const e of eventos) {
+      const inicio = e.startsAt.toISOString().slice(0, 10);
+      expect(e.visibleFrom.getTime()).toBe(visualizacaoAgenda2027(inicio).getTime());
+    }
     expect(eventos.every((e) => e.description === "Calendário Escolar 2027")).toBe(true);
     const colonia = eventos.find((e) => e.title === "Colônia de férias")!;
     expect(colonia.startsAt.toISOString()).toBe("2027-01-04T12:00:00.000Z");
