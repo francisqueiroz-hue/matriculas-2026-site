@@ -97,8 +97,7 @@ export function modeloHistoricoDe(dados: unknown): ModeloHistorico {
 const estudoSchema = z.object({ serie: texto(20), ano: texto(9), estabelecimento: texto(120), municipio: texto(80) });
 export type EstudoRealizado = z.infer<typeof estudoSchema>;
 
-export const historicoAlunoSchema = z
-  .object({
+const historicoBaseSchema = z.object({
     studentId: z.string().min(1).max(50),
     aluno: z.object({
       nome: texto(150).min(1, "Informe o nome do aluno."),
@@ -116,8 +115,9 @@ export const historicoAlunoSchema = z
     estudos: z.array(estudoSchema).max(LIMITES_HISTORICO.estudos),
     observacoes: texto(LIMITES_HISTORICO.observacoes),
     localData: texto(120),
-  })
-  .superRefine((h, ctx) => {
+  });
+
+const conferirColunas = (h: z.infer<typeof historicoBaseSchema>, ctx: z.RefinementCtx) => {
     const n = h.series.length;
     const conferir = (lista: unknown[], caminho: (string | number)[]) => {
       if (lista.length !== n) ctx.addIssue({ code: "custom", path: caminho, message: "Quantidade de anos não confere." });
@@ -126,16 +126,48 @@ export const historicoAlunoSchema = z
     conferir(h.cargaHoraria, ["cargaHoraria"]);
     conferir(h.frequencia, ["frequencia"]);
     conferir(h.resultado, ["resultado"]);
-  });
+};
+
+export const historicoAlunoSchema = historicoBaseSchema.superRefine(conferirColunas);
 export type HistoricoAluno = z.infer<typeof historicoAlunoSchema>;
 
+/**
+ * Histórico avulso: aluno sem cadastro no app (ex.: ex-aluno, 5º ano de saída), mesma função do
+ * boletim avulso. Tudo é digitado na tela e vai direto para o PDF: nada é gravado e nenhum
+ * cadastro é criado. Sem studentId; o código INEP também é digitado.
+ */
+export const historicoAvulsoSchema = historicoBaseSchema.omit({ studentId: true }).superRefine(conferirColunas);
+
+/** Backup do histórico avulso em arquivo: igual ao avulso, mas aceita nome ainda em branco. */
+export const historicoAvulsoBackupSchema = historicoBaseSchema
+  .omit({ studentId: true })
+  .extend({ aluno: historicoBaseSchema.shape.aluno.extend({ nome: texto(150) }) })
+  .superRefine(conferirColunas);
+export type HistoricoAvulso = z.infer<typeof historicoAvulsoSchema>;
+
 export const pedidoPdfHistoricoSchema = z.object({ modelo: modeloHistoricoSchema, historico: historicoAlunoSchema });
+export const pedidoPdfHistoricoAvulsoSchema = z.object({ modelo: modeloHistoricoSchema, historico: historicoAvulsoSchema });
+
+/** Ponto de partida do histórico avulso: componentes e anos do modelo, resto em branco. */
+export function historicoAvulsoInicial(modelo: ModeloHistorico, agora: Date = new Date()): HistoricoAvulso {
+  return {
+    aluno: { nome: "", codigoInep: "", naturalidade: "", nacionalidade: "Brasileira", nascimento: "", filiacao: "" },
+    series: modelo.series,
+    disciplinas: modelo.disciplinas.map((nome) => ({ nome, notas: vazios(modelo.series.length) })),
+    cargaHoraria: vazios(modelo.series.length),
+    frequencia: vazios(modelo.series.length),
+    resultado: vazios(modelo.series.length),
+    estudos: [],
+    observacoes: "",
+    localData: localDataHistorico(modelo.cidade, agora),
+  };
+}
 
 /** Lista vazia com uma posição por ano. */
 export const vazios = (n: number) => Array.from({ length: n }, () => "");
 
 /** Ajusta as colunas de anos de um histórico (ao incluir ou tirar um ano na tela). */
-export function ajustarColunas(h: HistoricoAluno, series: string[]): HistoricoAluno {
+export function ajustarColunas<T extends HistoricoAvulso>(h: T, series: string[]): T {
   const ajustar = (lista: string[]) => series.map((_, i) => lista[i] ?? "");
   return {
     ...h,
@@ -222,7 +254,7 @@ export function localDataHistorico(cidade: string, agora: Date = new Date()): st
 }
 
 /** Avisos (não bloqueiam o PDF): o que costuma faltar num histórico. */
-export function pendenciasDoHistorico(h: HistoricoAluno, modelo: ModeloHistorico): string[] {
+export function pendenciasDoHistorico(h: HistoricoAvulso, modelo: ModeloHistorico): string[] {
   const p: string[] = [];
   if (!h.aluno.codigoInep) p.push("Código Censo INEP do aluno em branco: a direção ou a secretaria preenche no cadastro do aluno (Alunos > Editar nome e INEP).");
   if (!h.aluno.nascimento) p.push("Data de nascimento em branco.");

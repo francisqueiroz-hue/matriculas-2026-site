@@ -99,6 +99,13 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
           Só os alunos do ensino fundamental. O histórico já vem com o nome, a data de nascimento, a filiação, o código Censo INEP do cadastro e as médias do
           ano: complete a naturalidade e os anos anteriores (inclusive de outras escolas, em caso de transferência) e gere o PDF.
         </p>
+        {podeEditar && (
+          <p className="mt-2 text-sm">
+            <Link href="/dashboard/historico/avulso" className="font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+              Histórico avulso para aluno sem cadastro no app (ex.: ex-aluno, 5º ano) →
+            </Link>
+          </p>
+        )}
       </div>
 
       <div className="rounded-xl border border-indigo-200 bg-white p-3 shadow-sm dark:border-indigo-900 dark:bg-slate-900">
