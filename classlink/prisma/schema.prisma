@@ -171,6 +171,8 @@ model School {
   relatoriosInfantis    RelatorioInfantil[]
   pessoasAutorizadas    PessoaAutorizada[]
   mensagensEquipe       MensagemEquipe[]
+  calendariosAnos       CalendarioAno[]
+  calendarioEventos     CalendarioEvento[]
 }
 
 model User {
@@ -1621,4 +1623,62 @@ model RelatorioInfantil {
 
   @@unique([studentId, ano, semestre])
   @@index([schoolId, ano, semestre])
+}
+
+// ─── Calendário escolar (aba Calendário, grupo Dia a dia) ───
+// Ano letivo da escola: período de aulas e as datas principais (feriados, recessos, férias,
+// reuniões, testes/provas, conselhos, festas). Editável pela direção e pela coordenação no
+// próprio aplicativo; professores e famílias só visualizam e imprimem. Na primeira leitura de
+// um ano sem calendário, o servidor semeia as datas de lib/calendario-2027.ts.
+
+enum TipoEventoCalendario {
+  AULAS
+  FERIADO
+  RECESSO
+  FERIAS
+  REUNIAO
+  AVALIACAO
+  FESTA
+  CONSELHO
+  OUTRO
+}
+
+model CalendarioAno {
+  id           String   @id @default(cuid())
+  schoolId     String
+  ano          Int
+  /// Primeiro dia de aula do ano letivo (data, sem horário).
+  inicioLetivo DateTime @db.Date
+  /// Último dia de aula do ano letivo (data, sem horário).
+  fimLetivo    DateTime @db.Date
+  createdAt    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  school  School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  eventos CalendarioEvento[]
+
+  @@unique([schoolId, ano])
+}
+
+model CalendarioEvento {
+  id           String               @id @default(cuid())
+  schoolId     String
+  calendarioId String
+  ano          Int
+  /// Primeiro dia da data/período (data, sem horário).
+  inicio       DateTime             @db.Date
+  /// Último dia da data/período (igual ao início quando é um dia só).
+  fim          DateTime             @db.Date
+  descricao    String
+  tipo         TipoEventoCalendario
+  /// Conta como dia letivo: dia de semana com false sai da conta (feriado, recesso, férias,
+  /// conselho com recesso); sábado com true entra na conta (festa/sábado letivo).
+  contaLetivo  Boolean              @default(true)
+  createdAt    DateTime             @default(now())
+  atualizadoEm DateTime             @updatedAt
+
+  school     School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  calendario CalendarioAno @relation(fields: [calendarioId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, ano, inicio])
 }
