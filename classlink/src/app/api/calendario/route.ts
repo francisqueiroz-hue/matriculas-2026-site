@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { podeEditarCalendario } from "@/lib/equipe";
+import { exigirArea } from "@/lib/visibilidade-server";
 import {
   ANO_CALENDARIO_PADRAO,
   dataCalendarioParaDate,
@@ -32,6 +33,7 @@ function anoPedido(request: NextRequest): number {
 export async function GET(request: NextRequest) {
   try {
     const session = await requireSession();
+    await exigirArea(session, "CALENDARIO");
     const ano = anoPedido(request);
     const calendario = await calendarioDaEscola(session.schoolId, ano);
     const podeEditar = podeEditarCalendario(await perfilCalendario(session.sub));
@@ -48,6 +50,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await requireSession();
+    await exigirArea(session, "CALENDARIO");
     await exigirEditaCalendario(session.sub);
     const ano = anoPedido(request);
     const body = salvarEventoCalendarioSchema.parse(await request.json());
@@ -77,6 +80,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const session = await requireSession();
+    await exigirArea(session, "CALENDARIO");
     await exigirEditaCalendario(session.sub);
     const ano = anoPedido(request);
     const body = salvarCalendarioAnoSchema.parse(await request.json());

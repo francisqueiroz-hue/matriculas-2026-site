@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { AuthError, requireSession } from "@/lib/session";
+import { exigirArea } from "@/lib/visibilidade-server";
 
 /**
  * Ponto de entrada da tela "Saúde e autorizados":
@@ -13,6 +14,7 @@ import { AuthError, requireSession } from "@/lib/session";
 export async function GET() {
   try {
     const session = await requireSession();
+    await exigirArea(session, "SAUDE");
     if (session.role === "GUARDIAN") {
       const links = await prisma.guardianStudent.findMany({
         where: { guardianId: session.sub, student: { schoolId: session.schoolId, deletedAt: null } },

@@ -187,7 +187,9 @@ function Conteudo() {
               ))}
             </ul>
             <p className="text-xs text-slate-500">
-              A direção sempre vê tudo. Financeiro, mensalidades, baixas e contratos da escola ficam sempre só com a direção.
+              A direção sempre vê tudo. Financeiro, mensalidades, baixas e contratos da escola ficam sempre só com a direção. As
+              abas de gestão (Painel, Turmas, Alunos, Equipe, Acessos, Matrículas e Rematrícula) são da direção e da secretaria, e
+              Contratos, Financeiro, Lembretes e Configurações são só da direção: esse acesso é fixo pela função e não muda aqui.
             </p>
           </section>
 

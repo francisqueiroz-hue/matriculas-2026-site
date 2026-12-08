@@ -91,6 +91,7 @@ const prismaMock = vi.hoisted(() => {
   return mock;
 });
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
 
 type Sessao = { sub: string; role: string; schoolId: string; name: string };
 const sessaoMock = vi.hoisted(() => ({ atual: {} as Sessao }));
