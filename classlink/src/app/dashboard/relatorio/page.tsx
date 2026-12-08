@@ -13,6 +13,8 @@ import {
   ROTULO_SEMESTRE,
   SEMESTRES,
   anoAtualNaEscola,
+  anoAnterior,
+  anosDoSeletorRelatorio,
   conteudoInicial,
   nomeArquivoRelatorio,
   pendenciasParaLiberar,
@@ -73,14 +75,25 @@ function RelatorioConteudo() {
   const escola = gestao || professora;
   const [ano, setAno] = useState(() => anoAtualNaEscola());
   const [semestre, setSemestre] = useState<Semestre>(() => semestreAtualNaEscola());
+  // Ano seguinte já abre no 1º semestre, pronto para lançar; ano anterior (só aparece se
+  // houver relatório lançado nele, e a escola pode completar/editar) abre no 2º semestre; ano
+  // atual, no semestre corrente da escola.
+  const trocarAno = (novoAno: number) => {
+    setAno(novoAno);
+    setSemestre(novoAno > anoAtualNaEscola() ? 1 : novoAno < anoAtualNaEscola() ? 2 : semestreAtualNaEscola());
+  };
   const [alunos, setAlunos] = useState<AlunoLista[] | null>(null);
+  const [anosComRelatorio, setAnosComRelatorio] = useState<number[]>([]);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [turma, setTurma] = useState("");
 
   const carregarLista = useCallback(() => {
     if (!familia && !escola) return;
-    apiJson<{ alunos: AlunoLista[] }>(escola ? `/api/relatorio?ano=${ano}&semestre=${semestre}` : "/api/relatorio")
-      .then((d) => setAlunos(d.alunos))
+    apiJson<{ alunos: AlunoLista[]; anosComRelatorio?: number[] }>(escola ? `/api/relatorio?ano=${ano}&semestre=${semestre}` : "/api/relatorio")
+      .then((d) => {
+        setAlunos(d.alunos);
+        if (d.anosComRelatorio) setAnosComRelatorio(d.anosComRelatorio);
+      })
       .catch((e) => setErroLista(e instanceof Error ? e.message : "Não foi possível carregar os alunos"));
   }, [familia, escola, ano, semestre]);
   useEffect(carregarLista, [carregarLista]);
@@ -125,8 +138,8 @@ function RelatorioConteudo() {
         <div className="grid gap-2 sm:grid-cols-4">
           <label className="text-sm">
             <span className="text-slate-500">Ano</span>
-            <select value={ano} onChange={(e) => setAno(Number(e.target.value))} className={CAMPO_TEXTO}>
-              {[anoAtualNaEscola(), anoAtualNaEscola() - 1].map((a) => (
+            <select value={ano} onChange={(e) => trocarAno(Number(e.target.value))} className={CAMPO_TEXTO}>
+              {anosDoSeletorRelatorio(anosComRelatorio).map((a) => (
                 <option key={a} value={a}>
                   {a}
                 </option>
@@ -310,7 +323,10 @@ function EditorRelatorio({
   const salvo = dados.relatorios.find((r) => r.ano === ano && r.semestre === semestre) ?? null;
   const liberado = Boolean(salvo?.liberadoEm);
   const faltas = pendenciasParaLiberar(conteudo);
-  // Liberado: só a direção e a coordenação corrigem.
+  // Ano anterior com relatório lançado continua editável pela escola (completar informação
+  // que faltou, liberar/recolher e baixar), mas sem acesso da família. Como nos demais anos,
+  // relatório já liberado só a direção e a coordenação corrigem.
+  const ehAnoAnterior = anoAnterior(ano);
   const somenteLeitura = liberado && !gestao;
 
   const mudar = (parcial: Partial<ConteudoRelatorio>) => {
@@ -344,11 +360,13 @@ function EditorRelatorio({
     const r = await enviar("PUT", { ano, semestre, conteudo });
     if (!r) return;
     setAviso(
-      liberado
-        ? "Correção salva. A família já vê a versão nova."
-        : gestao
-          ? "Relatório salvo. Ainda não está visível para a família."
-          : "Rascunho salvo. A direção ou a coordenação revisa e libera para a família.",
+      ehAnoAnterior
+        ? "Relatório do ano anterior salvo pela escola. A família não tem acesso a este ano."
+        : liberado
+          ? "Correção salva. A família já vê a versão nova."
+          : gestao
+            ? "Relatório salvo. Ainda não está visível para a família."
+            : "Rascunho salvo. A direção ou a coordenação revisa e libera para a família.",
     );
     carregar();
     onMudou();
@@ -359,19 +377,35 @@ function EditorRelatorio({
       setErro("Salve as alterações antes de liberar.");
       return;
     }
-    if (!window.confirm(`Liberar o relatório de ${dados!.aluno.name} (${ROTULO_SEMESTRE[semestre]} de ${ano}) para a família?`)) return;
+    const confirmacao = ehAnoAnterior
+      ? `Liberar o relatório de ${dados!.aluno.name} (${ROTULO_SEMESTRE[semestre]} de ${ano}) no cadastro da escola? A família não tem acesso ao ano anterior.`
+      : `Liberar o relatório de ${dados!.aluno.name} (${ROTULO_SEMESTRE[semestre]} de ${ano}) para a família?`;
+    if (!window.confirm(confirmacao)) return;
     const r = await enviar("PATCH", { ano, semestre, acao: "LIBERAR" });
     if (!r) return;
-    setAviso(r.familiaAvisada ? "Relatório liberado. A família foi avisada no app." : "Relatório liberado para a família.");
+    setAviso(
+      ehAnoAnterior
+        ? "Relatório do ano anterior liberado no cadastro da escola. A família não tem acesso a este ano."
+        : r.familiaAvisada
+          ? "Relatório liberado. A família foi avisada no app."
+          : "Relatório liberado para a família.",
+    );
     carregar();
     onMudou();
   }
 
   async function recolher() {
-    if (!window.confirm("Recolher o relatório? A família deixa de ver e de baixar até você liberar de novo.")) return;
+    const confirmacao = ehAnoAnterior
+      ? "Recolher o relatório do ano anterior? A família já não tem acesso a este ano."
+      : "Recolher o relatório? A família deixa de ver e de baixar até você liberar de novo.";
+    if (!window.confirm(confirmacao)) return;
     const r = await enviar("PATCH", { ano, semestre, acao: "RECOLHER" });
     if (!r) return;
-    setAviso("Relatório recolhido. A família não vê mais até você liberar de novo.");
+    setAviso(
+      ehAnoAnterior
+        ? "Relatório do ano anterior recolhido. A família não tem acesso a este ano."
+        : "Relatório recolhido. A família não vê mais até você liberar de novo.",
+    );
     carregar();
     onMudou();
   }
@@ -408,6 +442,13 @@ function EditorRelatorio({
         </span>
       </div>
       <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100">
+        {ehAnoAnterior && (
+          <>
+            <strong className="mb-1 block">Ano anterior: a escola pode visualizar, completar, editar{gestao ? " e baixar o PDF" : ""}.</strong>
+            A família não tem mais acesso ao relatório de {ano}, mesmo com o aluno matriculado.
+            {!salvo && <span className="mt-1 block">Não há relatório lançado neste semestre; a escola pode lançar a informação que faltou.</span>}
+          </>
+        )}
         {somenteLeitura && (
           <strong className="mb-1 block">Liberado para a família: correções agora só pela direção ou pela coordenação.</strong>
         )}
@@ -484,7 +525,10 @@ function EditorRelatorio({
       {area("Assinatura", conteudo.assinatura, (v) => mudar({ assinatura: v }), LIMITES_RELATORIO.assinatura, 2, '(ex.: "Com carinho," e o nome da professora)')}
 
       {faltas.length > 0 && !somenteLeitura && (
-        <p className="text-xs text-amber-700 dark:text-amber-300">Para liberar à família, falta preencher: {faltas.join("; ")}.</p>
+        <p className="text-xs text-amber-700 dark:text-amber-300">
+          {ehAnoAnterior ? "Para concluir o relatório do ano anterior, falta preencher: " : "Para liberar à família, falta preencher: "}
+          {faltas.join("; ")}.
+        </p>
       )}
 
       <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-slate-200 bg-white/95 py-3 dark:border-slate-700 dark:bg-slate-900/95">

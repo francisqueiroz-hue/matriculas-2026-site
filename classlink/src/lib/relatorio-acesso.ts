@@ -3,7 +3,7 @@ import { AuthError, requireSession } from "@/lib/session";
 import { ErroDeUsuario } from "@/lib/erros";
 import { ehCoordenacao, ehDirecao, type PerfilAcesso } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
-import { MENSAGEM_SO_INFANTIL, turmaDaEducacaoInfantil } from "@/lib/relatorio-infantil";
+import { MENSAGEM_SO_INFANTIL, anoRelatorioDaFamilia, turmaDaEducacaoInfantil } from "@/lib/relatorio-infantil";
 import { turmaVigente } from "@/lib/turma-no-ano";
 
 /** ESCOLA = direção e coordenação; PROFESSORA = professora da turma (só rascunho). */
@@ -59,8 +59,10 @@ export async function papelEquipeRelatorio(session: Sessao): Promise<"ESCOLA" | 
  * - professora: só alunos das turmas em que leciona;
  * - demais: 403.
  * Aluno do Fundamental I: 400 (lá vale a aba Notas).
- * O ano da turma vem junto (`aluno.class.year`): as rotas fecham para a família o relatório de
- * ano diferente do da turma VIGENTE do aluno (Francis, 07 e 08/12/2026).
+ * `anoFamilia` é o único ano de relatório que a família pode ver/baixar: o maior entre o ano
+ * da turma atual do cadastro e o ano corrente do calendário (Francis, 07 e 08/12/2026). Quem
+ * já passou para a turma de 2027 não vê o de 2026, e em jan/2027 nem quem ainda aponta para
+ * turma de 2026 — ano anterior fica só com a escola, mesmo com o aluno matriculado.
  */
 export async function acessoRelatorio(studentId: string) {
   const session = await requireSession();
@@ -88,9 +90,13 @@ export async function acessoRelatorio(studentId: string) {
   });
   if (!cadastro) throw new AuthError("Aluno não encontrado", 404);
   const { turmasPorAno, ...resto } = cadastro;
-  // Família: turma VIGENTE (a do ano corrente; quem já foi passado para 2027 segue em 2026 até
-  // 31/12). Equipe: turma atual, mas vale também a turma em que o aluno estudou antes (o relatório
-  // de 2026 de quem já está em 2027 continua com a escola e a professora de 2026).
+  // Família: turma VIGENTE para exibição (a do ano corrente), mas o ano do relatório que ela
+  // pode ver é `anoFamilia`, calculado da turma ATUAL do cadastro — a turma vigente não pode
+  // reabrir o ano anterior de quem já passou de turma. Equipe: turma atual, mas vale também a
+  // turma em que o aluno estudou antes (o relatório de 2026 de quem já está em 2027 continua
+  // com a escola e a professora de 2026, inclusive para completar e editar quando 2026 virar
+  // ano anterior).
+  const anoFamilia = anoRelatorioDaFamilia(cadastro.class?.year);
   const aluno = papel === "FAMILIA" ? { ...resto, class: await turmaVigente(resto) } : resto;
   const anteriores = turmasPorAno ?? [];
   const turmasDoAluno = [aluno.classId, ...anteriores.map((t) => t.classId)];
@@ -100,7 +106,7 @@ export async function acessoRelatorio(studentId: string) {
   }
   const algumaInfantil = [aluno.class?.name, ...anteriores.map((t) => t.class.name)].some((n) => turmaDaEducacaoInfantil(n));
   if (!algumaInfantil) throw new ErroDeUsuario(MENSAGEM_SO_INFANTIL, 400);
-  return { session, papel, aluno };
+  return { session, papel, aluno, anoFamilia };
 }
 
 export function exigirEscola(papel: PapelRelatorio) {

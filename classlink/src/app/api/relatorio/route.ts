@@ -15,7 +15,9 @@ const SEM_CACHE = { "Cache-Control": "private, no-store" };
  * - direção e coordenação: os alunos ativos da Educação Infantil, com a turma, as professoras da
  *   turma (para preencher o cabeçalho) e a situação do relatório no semestre (?ano=&semestre=);
  * - professora: o mesmo, só dos alunos das turmas em que leciona.
- * Nenhum texto de relatório sai daqui.
+ * A equipe recebe também `anosComRelatorio` (anos com relatório lançado no alcance dela): o
+ * seletor mostra ano anterior só se houver relatório nele, para a escola consultar, completar,
+ * editar e baixar (Francis, 08/12/2026). Nenhum texto de relatório sai daqui.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -69,7 +71,29 @@ export async function GET(request: NextRequest) {
           situacao: !r ? "SEM_RELATORIO" : r.liberadoEm ? "LIBERADO" : "RASCUNHO",
         };
       });
-    return NextResponse.json({ papel, ano, semestre, alunos }, { headers: SEM_CACHE });
+    // Anos com relatório lançado (para o seletor: ano anterior só aparece se houver relatório
+    // nele). Professora: só anos dos alunos das turmas em que leciona (atual ou anterior).
+    const anosLancados = await prisma.relatorioInfantil.findMany({
+      where: {
+        schoolId: session.schoolId,
+        ...(papel === "PROFESSORA"
+          ? {
+              student: {
+                deletedAt: null,
+                OR: [
+                  { class: { teachers: { some: { teacherId: session.sub } } } },
+                  { turmasPorAno: { some: { class: { teachers: { some: { teacherId: session.sub } } } } } },
+                ],
+              },
+            }
+          : {}),
+      },
+      distinct: ["ano"],
+      select: { ano: true },
+      orderBy: { ano: "asc" },
+    });
+    const anosComRelatorio = anosLancados.map((r) => r.ano);
+    return NextResponse.json({ papel, ano, semestre, alunos, anosComRelatorio }, { headers: SEM_CACHE });
   } catch (error) {
     return handleApiError(error);
   }
