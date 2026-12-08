@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ErroDeUsuario } from "@/lib/erros";
+import { anoAtualNaEscola } from "@/lib/relatorio-infantil";
 
 /**
  * Turma do aluno em cada ano letivo (tabela AlunoTurmaAno, Francis 08/12/2026).
@@ -71,4 +72,46 @@ export async function turmaDoAlunoNoContexto(
   });
   if (!vinculo) throw new ErroDeUsuario("Este aluno não estudou nesta turma.", 404);
   return vinculo.class;
+}
+
+/**
+ * Turma VIGENTE do aluno: a do ano letivo corrente (calendário de Brasília). Regra do Francis
+ * (08/12/2026): a família vê só o ano atual; quem já foi passado para a turma de 2027 continua,
+ * até 31/12/2026, na turma de 2026 para a família (mural, agenda, comunicados, frequência,
+ * boletim, relatório, rotina, boletos) e, a partir de 1º/01/2027, só na de 2027. Os dados de
+ * 2026 não passam para 2027: depois da virada ficam só com a escola.
+ *
+ * Só muda algo para quem está hoje em turma de ano FUTURO e tem turma registrada no ano corrente;
+ * nos demais casos é a turma atual do cadastro.
+ */
+export async function turmasVigentes<T extends { id: string; classId: string; class: { name: string; year: number } | null }>(
+  alunos: T[],
+  ano: number = anoAtualNaEscola(),
+): Promise<Map<string, TurmaResumo>> {
+  const resultado = new Map<string, TurmaResumo>();
+  const adiantados: string[] = [];
+  for (const a of alunos) {
+    if (!a.class) continue; // defensivo: sem turma, sem turma vigente
+    resultado.set(a.id, { id: a.classId, name: a.class.name, year: a.class.year });
+    if (a.class.year > ano) adiantados.push(a.id);
+  }
+  if (adiantados.length > 0) {
+    const registros = await prisma.alunoTurmaAno.findMany({
+      where: { studentId: { in: adiantados }, anoLetivo: ano },
+      select: { studentId: true, class: { select: { id: true, name: true, year: true } } },
+    });
+    for (const r of registros) resultado.set(r.studentId, r.class);
+  }
+  return resultado;
+}
+
+/** Turma vigente de um aluno (ver `turmasVigentes`). */
+export async function turmaVigente(aluno: { id: string; classId: string; class: { name: string; year: number } }): Promise<TurmaResumo> {
+  return (await turmasVigentes([aluno])).get(aluno.id)!;
+}
+
+/** Ids das turmas em que o aluno estudou em anos anteriores (sem a atual). */
+export async function turmasAnterioresDoAluno(studentId: string): Promise<string[]> {
+  const registros = await prisma.alunoTurmaAno.findMany({ where: { studentId }, select: { classId: true } });
+  return registros.map((r) => r.classId);
 }

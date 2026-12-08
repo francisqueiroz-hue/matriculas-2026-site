@@ -8,10 +8,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const prismaMock = vi.hoisted(() => ({
   student: { findFirst: vi.fn(), findMany: vi.fn() },
   class: { findFirst: vi.fn() },
-  alunoTurmaAno: { findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+  alunoTurmaAno: { findFirst: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   disciplina: { findMany: vi.fn(), findFirst: vi.fn() },
   nota: { findMany: vi.fn(), upsert: vi.fn() },
   resultadoProvaFinal: { findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+  attendance: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
@@ -40,7 +41,8 @@ vi.mock("@/lib/session", async (orig) => {
 import { GET as boletimDoAluno, PUT as lancarNota } from "@/app/api/notas/[studentId]/route";
 import { PUT as provaFinal } from "@/app/api/notas/[studentId]/prova-final/route";
 import { GET as alunosDaTurma } from "@/app/api/notas/turma/[classId]/alunos/route";
-import { registrarTrocaDeTurma } from "@/lib/turma-no-ano";
+import { registrarTrocaDeTurma, turmasVigentes } from "@/lib/turma-no-ano";
+import { GET as chamada, POST as marcarChamada } from "@/app/api/attendance/route";
 
 const T2026 = { id: "t1-2026", name: "1º Ano A (2026)", year: 2026 };
 const T2027 = { id: "t2-2027", name: "2º Ano A (2027)", year: 2027 };
@@ -55,6 +57,10 @@ beforeEach(() => {
   prismaMock.student.findFirst.mockResolvedValue(GIOVANNA);
   prismaMock.alunoTurmaAno.findFirst.mockImplementation(async ({ where }: { where: { classId: string } }) =>
     where.classId === T2026.id ? { class: T2026 } : null,
+  );
+  // Registro por ano: em 2026 a Giovanna estava no 1º Ano A (2026).
+  prismaMock.alunoTurmaAno.findMany.mockImplementation(async ({ where }: { where: { anoLetivo: number } }) =>
+    where.anoLetivo === 2026 ? [{ studentId: "gi", class: T2026 }] : [],
   );
   prismaMock.disciplina.findMany.mockResolvedValue([{ id: "d1", nome: "Matemática" }]);
   prismaMock.disciplina.findFirst.mockResolvedValue({ id: "d1", nome: "Matemática" });
@@ -91,11 +97,20 @@ describe("tela de Notas na turma de 2026 de quem já está em 2027", () => {
     expect(prismaMock.nota.findMany.mock.calls[0][0].where).toEqual({ studentId: "gi", anoLetivo: 2026 });
   });
 
-  it("sem ?turma (família e telas antigas): ano da turma atual", async () => {
+  it("família: ano corrente — 2026 até 31/12 (mesmo já na turma de 2027), só 2027 a partir de 1º/01", async () => {
     atual.sessao = { sub: "fam", role: "GUARDIAN", schoolId: "s1" };
-    const r = await boletimDoAluno(new NextRequest(`http://t?turma=${T2026.id}`), ctxAluno);
-    expect(r.status).toBe(200);
-    expect(prismaMock.nota.findMany.mock.calls[0][0].where).toEqual({ studentId: "gi", anoLetivo: 2027 });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-08T12:00:00-03:00"));
+      // ?turma é ignorado para a família.
+      expect((await boletimDoAluno(new NextRequest("http://t?turma=outra"), ctxAluno)).status).toBe(200);
+      expect(prismaMock.nota.findMany.mock.calls[0][0].where).toEqual({ studentId: "gi", anoLetivo: 2026 });
+      vi.setSystemTime(new Date("2027-01-01T00:30:00-03:00"));
+      expect((await boletimDoAluno(new NextRequest("http://t"), ctxAluno)).status).toBe(200);
+      expect(prismaMock.nota.findMany.mock.calls[1][0].where).toEqual({ studentId: "gi", anoLetivo: 2027 });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(acesso.podeVer).toHaveBeenCalled();
   });
 
@@ -156,5 +171,55 @@ describe("registro da turma por ano ao trocar de turma", () => {
   it("mesma turma: nada a gravar", async () => {
     await registrarTrocaDeTurma(tx(), "gi", T2026, T2026);
     expect(prismaMock.alunoTurmaAno.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("turma vigente (o que a família enxerga)", () => {
+  const aluno = (id: string, turma: { id: string; name: string; year: number }) => ({ id, classId: turma.id, class: turma });
+
+  it("em 2026, quem já está na turma de 2027 conta na de 2026; quem não mudou fica onde está", async () => {
+    const v = await turmasVigentes([aluno("gi", T2027), aluno("br", T2026)], 2026);
+    expect(v.get("gi")).toEqual(T2026);
+    expect(v.get("br")).toEqual(T2026);
+    // Só consulta o registro de quem está em turma de ano futuro.
+    expect(prismaMock.alunoTurmaAno.findMany.mock.calls[0][0].where).toEqual({ studentId: { in: ["gi"] }, anoLetivo: 2026 });
+  });
+
+  it("em 2027, só a turma de 2027 (os dados de 2026 ficam com a escola)", async () => {
+    const v = await turmasVigentes([aluno("gi", T2027)], 2027);
+    expect(v.get("gi")).toEqual(T2027);
+    expect(prismaMock.alunoTurmaAno.findMany).not.toHaveBeenCalled();
+  });
+
+  it("aluno novo, só com turma de 2027 (sem turma em 2026): fica na de 2027", async () => {
+    const v = await turmasVigentes([aluno("novo", T2027)], 2026);
+    expect(v.get("novo")).toEqual(T2027);
+  });
+});
+
+describe("Frequência da turma de 2026 com quem já foi passado para 2027", () => {
+  it("a chamada lista a turma toda (atuais + já passados) e traz os registros deles", async () => {
+    prismaMock.class.findFirst.mockResolvedValue({ id: T2026.id, name: T2026.name, year: 2026 });
+    prismaMock.student.findMany.mockResolvedValue([{ id: "br", name: "Bruno" }, { id: "gi", name: "Giovanna" }]);
+    prismaMock.attendance.findMany.mockResolvedValue([{ studentId: "gi", status: "PRESENT" }]);
+    const r = await chamada(new NextRequest(`http://t?classId=${T2026.id}&date=2026-12-08`));
+    expect(r.status).toBe(200);
+    expect((await r.json()).students).toHaveLength(2);
+    expect(prismaMock.student.findMany.mock.calls[0][0].where).toMatchObject({
+      OR: [{ classId: T2026.id }, { turmasPorAno: { some: { classId: T2026.id } } }],
+    });
+    expect(prismaMock.attendance.findMany.mock.calls[0][0].where.studentId).toEqual({ in: ["br", "gi"] });
+  });
+
+  it("marcar a chamada aceita o aluno já passado para 2027", async () => {
+    prismaMock.class.findFirst.mockResolvedValue({ id: T2026.id, name: T2026.name, year: 2026 });
+    prismaMock.student.findMany.mockResolvedValue([{ id: "gi" }]);
+    prismaMock.attendance.count.mockResolvedValue(0);
+    prismaMock.attendance.createMany.mockResolvedValue({ count: 1 });
+    const r = await marcarChamada(
+      new NextRequest("http://t", { method: "POST", body: JSON.stringify({ classId: T2026.id, date: "2026-12-08", marks: [{ studentId: "gi", status: "PRESENT" }] }) }),
+    );
+    expect(r.status).toBe(200);
+    expect(prismaMock.student.findMany.mock.calls[0][0].where).toMatchObject({ OR: [{ classId: T2026.id }, { turmasPorAno: { some: { classId: T2026.id } } }] });
   });
 });

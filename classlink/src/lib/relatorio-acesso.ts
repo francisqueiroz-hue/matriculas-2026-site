@@ -4,6 +4,7 @@ import { ErroDeUsuario } from "@/lib/erros";
 import { ehCoordenacao, ehDirecao, type PerfilAcesso } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { MENSAGEM_SO_INFANTIL, turmaDaEducacaoInfantil } from "@/lib/relatorio-infantil";
+import { turmaVigente } from "@/lib/turma-no-ano";
 
 /** ESCOLA = direção e coordenação; PROFESSORA = professora da turma (só rascunho). */
 export type PapelRelatorio = "ESCOLA" | "PROFESSORA" | "FAMILIA";
@@ -59,7 +60,7 @@ export async function papelEquipeRelatorio(session: Sessao): Promise<"ESCOLA" | 
  * - demais: 403.
  * Aluno do Fundamental I: 400 (lá vale a aba Notas).
  * O ano da turma vem junto (`aluno.class.year`): as rotas fecham para a família o relatório de
- * ano diferente do da turma atual do aluno (Francis, 07/12/2026).
+ * ano diferente do da turma VIGENTE do aluno (Francis, 07 e 08/12/2026).
  */
 export async function acessoRelatorio(studentId: string) {
   const session = await requireSession();
@@ -75,16 +76,30 @@ export async function acessoRelatorio(studentId: string) {
   } else {
     papel = await papelEquipeRelatorio(session);
   }
-  const aluno = await prisma.student.findFirst({
+  const cadastro = await prisma.student.findFirst({
     where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-    select: { id: true, name: true, classId: true, class: { select: { name: true, year: true } } },
+    select: {
+      id: true,
+      name: true,
+      classId: true,
+      class: { select: { name: true, year: true } },
+      turmasPorAno: { select: { classId: true, class: { select: { name: true } } } },
+    },
   });
-  if (!aluno) throw new AuthError("Aluno não encontrado", 404);
+  if (!cadastro) throw new AuthError("Aluno não encontrado", 404);
+  const { turmasPorAno, ...resto } = cadastro;
+  // Família: turma VIGENTE (a do ano corrente; quem já foi passado para 2027 segue em 2026 até
+  // 31/12). Equipe: turma atual, mas vale também a turma em que o aluno estudou antes (o relatório
+  // de 2026 de quem já está em 2027 continua com a escola e a professora de 2026).
+  const aluno = papel === "FAMILIA" ? { ...resto, class: await turmaVigente(resto) } : resto;
+  const anteriores = turmasPorAno ?? [];
+  const turmasDoAluno = [aluno.classId, ...anteriores.map((t) => t.classId)];
   if (papel === "PROFESSORA") {
-    const leciona = await prisma.classTeacher.findFirst({ where: { classId: aluno.classId, teacherId: session.sub }, select: { id: true } });
+    const leciona = await prisma.classTeacher.findFirst({ where: { classId: { in: turmasDoAluno }, teacherId: session.sub }, select: { id: true } });
     if (!leciona) throw new AuthError("Você só escreve o relatório dos alunos da sua turma.", 403);
   }
-  if (!turmaDaEducacaoInfantil(aluno.class?.name)) throw new ErroDeUsuario(MENSAGEM_SO_INFANTIL, 400);
+  const algumaInfantil = [aluno.class?.name, ...anteriores.map((t) => t.class.name)].some((n) => turmaDaEducacaoInfantil(n));
+  if (!algumaInfantil) throw new ErroDeUsuario(MENSAGEM_SO_INFANTIL, 400);
   return { session, papel, aluno };
 }
 

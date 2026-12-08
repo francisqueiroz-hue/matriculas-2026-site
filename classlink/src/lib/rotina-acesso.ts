@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireSession } from "@/lib/session";
 import { exigirArea, papelDaSessao } from "@/lib/visibilidade-server";
+import { turmaVigente } from "@/lib/turma-no-ano";
 
 export type PapelRotina = "ESCOLA" | "FAMILIA";
 
@@ -16,7 +17,7 @@ const RESTRITO = "Rotina restrita à direção, à secretaria, à coordenação 
  * - professores e demais: 403.
  * Escrever (preencher, corrigir, apagar) é só da escola: `exigirEscola`.
  * O ano da turma vem junto (`aluno.class.year`): a rota fecha para a família a rotina de ano
- * anterior ao da turma atual do aluno (Francis, 07/12/2026).
+ * anterior ao da turma VIGENTE do aluno (Francis, 07 e 08/12/2026).
  */
 export async function acessoRotina(studentId: string) {
   const session = await requireSession();
@@ -35,11 +36,14 @@ export async function acessoRotina(studentId: string) {
     await exigirCoordenacao(session);
     papel = "ESCOLA";
   }
-  const aluno = await prisma.student.findFirst({
+  const cadastro = await prisma.student.findFirst({
     where: { id: studentId, schoolId: session.schoolId, deletedAt: null },
-    select: { id: true, name: true, class: { select: { name: true, year: true } } },
+    select: { id: true, name: true, classId: true, class: { select: { name: true, year: true } } },
   });
-  if (!aluno) throw new AuthError("Aluno não encontrado", 404);
+  if (!cadastro) throw new AuthError("Aluno não encontrado", 404);
+  // Família: turma VIGENTE (a do ano corrente): quem já foi passado para 2027 segue com a rotina
+  // de 2026 até 31/12 e, a partir de 2027, só a de 2027 (Francis, 08/12/2026).
+  const aluno = papel === "FAMILIA" ? { ...cadastro, class: await turmaVigente(cadastro) } : cadastro;
   return { session, papel, aluno };
 }
 

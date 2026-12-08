@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  // Turma do aluno por ano (sem registro: a turma atual vale).
+  alunoTurmaAno: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   student: { findFirst: vi.fn() },
   attendance: { findMany: vi.fn() },
 }));
@@ -140,6 +142,21 @@ describe("GET /api/attendance/[studentId]: fechamento do ano anterior para a fam
     expect(r.status).toBe(200);
     expect((await r.json()).registros).toHaveLength(1);
     expect(prismaMock.attendance.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("já passado para 2027 mas com turma em 2026: a família vê 2026 até 31/12 e, em 2027, só 2027 (Francis, 08/12/2026)", async () => {
+    prismaMock.alunoTurmaAno.findMany.mockResolvedValue([{ studentId: "al1", class: { id: "t26", name: "1º Ano A", year: 2026 } }]);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-08T12:00:00-03:00"));
+      expect((await (await get("2026-11")).json()).registros).toHaveLength(1);
+      expect((await (await get("2027-02")).json()).registros).toEqual([]);
+      vi.setSystemTime(new Date("2027-01-02T12:00:00-03:00"));
+      expect((await (await get("2026-11")).json()).registros).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      prismaMock.alunoTurmaAno.findMany.mockResolvedValue([]);
+    }
   });
 
   it("equipe continua vendo mês do ano anterior", async () => {
