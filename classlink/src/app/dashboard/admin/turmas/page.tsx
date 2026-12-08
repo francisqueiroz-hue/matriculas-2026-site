@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
+import { AcoesPdf } from "@/components/AcoesPdf";
 import { apiJson } from "@/lib/api-client";
+import { rotuloTurno } from "@/lib/turno-aluno";
 
 interface ClassItem {
   id: string;
@@ -11,11 +13,27 @@ interface ClassItem {
   _count: { students: number };
 }
 
+interface AlunoDaTurma {
+  id: string;
+  name: string;
+  birthDate: string | null;
+  turno: string | null;
+}
+
+type ListaAlunos = { alunos: AlunoDaTurma[]; total: number } | "carregando" | "erro";
+
+// birthDate é gravada como data (meia-noite UTC): formata em UTC para não voltar um dia.
+const dataBR = (iso: string) =>
+  new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" }).format(new Date(iso));
+
 function TurmasContent() {
   const [classes, setClasses] = useState<ClassItem[] | null>(null);
   const [name, setName] = useState("");
   const [year, setYear] = useState(new Date().getFullYear());
   const [error, setError] = useState<string | null>(null);
+  // Turma aberta (clique mostra os alunos matriculados) e a lista já buscada de cada uma.
+  const [abertaId, setAbertaId] = useState<string | null>(null);
+  const [listas, setListas] = useState<Record<string, ListaAlunos>>({});
 
   const years = Array.from(
     new Set([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()]),
@@ -23,9 +41,30 @@ function TurmasContent() {
   const visibleClasses = classes?.filter((c) => c.year === year) ?? [];
 
   function load() {
+    setListas({});
     apiJson<{ classes: ClassItem[] }>("/api/admin/classes").then((data) => setClasses(data.classes));
   }
   useEffect(load, []);
+
+  async function buscarAlunos(id: string) {
+    setListas((atual) => ({ ...atual, [id]: "carregando" }));
+    try {
+      const data = await apiJson<{ alunos: AlunoDaTurma[]; total: number }>(`/api/admin/classes/${id}/alunos`);
+      setListas((atual) => ({ ...atual, [id]: { alunos: data.alunos, total: data.total } }));
+    } catch {
+      setListas((atual) => ({ ...atual, [id]: "erro" }));
+    }
+  }
+
+  function alternarTurma(id: string) {
+    if (abertaId === id) {
+      setAbertaId(null);
+      return;
+    }
+    setAbertaId(id);
+    const lista = listas[id];
+    if (!lista || lista === "erro") void buscarAlunos(id);
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -66,7 +105,10 @@ function TurmasContent() {
           <select
             id="turma-ano"
             value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
+            onChange={(e) => {
+              setYear(Number(e.target.value));
+              setAbertaId(null);
+            }}
             className="w-28 rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
           >
             {years.map((y) => (
@@ -82,11 +124,22 @@ function TurmasContent() {
         {error && <p className="text-sm text-red-600">{error}</p>}
       </form>
 
-      <p className="text-sm text-slate-500">
-        {classes === null
-          ? "Carregando turmas…"
-          : `${visibleClasses.length} turma(s) em ${year}`}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          {classes === null
+            ? "Carregando turmas…"
+            : `${visibleClasses.length} turma(s) em ${year} — clique numa turma para ver os alunos matriculados`}
+        </p>
+        <AcoesPdf
+          url={`/api/admin/planilha-alunos/pdf?ano=${year}`}
+          nome={`planilha-de-alunos-${year}.pdf`}
+          rotuloBaixar="Imprimir planilha de alunos (PDF)"
+          rotuloAbrir="Abrir planilha (PDF)"
+          tituloCompartilhar={`Planilha de Alunos ${year}`}
+          classePrimario="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          classeSecundario="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"
+        />
+      </div>
 
       <ul className="space-y-2">
         {classes !== null && visibleClasses.length === 0 && (
@@ -94,19 +147,83 @@ function TurmasContent() {
             Nenhuma turma em {year}.
           </li>
         )}
-        {visibleClasses.map((c) => (
-          <li
-            key={c.id}
-            className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
-          >
-            <span>
-              {c.name} <span className="text-xs text-slate-500">({c.year}) · {c._count.students} aluno(s)</span>
-            </span>
-            <button type="button" onClick={() => handleDelete(c.id)} className="text-xs text-red-600 hover:underline">
-              Remover
-            </button>
-          </li>
-        ))}
+        {visibleClasses.map((c) => {
+          const aberta = abertaId === c.id;
+          const lista = listas[c.id];
+          return (
+            <li
+              key={c.id}
+              className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => alternarTurma(c.id)}
+                  aria-expanded={aberta}
+                  className="flex-1 text-left hover:underline"
+                  title={aberta ? "Fechar a lista de alunos" : "Ver os alunos matriculados nesta turma"}
+                >
+                  <span aria-hidden="true" className="mr-1 text-xs text-slate-500">{aberta ? "▾" : "▸"}</span>
+                  {c.name} <span className="text-xs text-slate-500">({c.year}) · {c._count.students} aluno(s)</span>
+                </button>
+                <button type="button" onClick={() => handleDelete(c.id)} className="text-xs text-red-600 hover:underline">
+                  Remover
+                </button>
+              </div>
+
+              {aberta && (
+                <div className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+                  {(!lista || lista === "carregando") && (
+                    <p className="text-sm text-slate-500">Carregando alunos…</p>
+                  )}
+                  {lista === "erro" && (
+                    <p className="text-sm text-red-600">
+                      Não foi possível carregar os alunos desta turma.{" "}
+                      <button type="button" onClick={() => void buscarAlunos(c.id)} className="underline">
+                        Tentar de novo
+                      </button>
+                    </p>
+                  )}
+                  {lista && lista !== "carregando" && lista !== "erro" && (
+                    <>
+                      <p className="mb-2 text-sm font-medium">
+                        {lista.total} aluno(s) matriculado(s) em {c.name} ({c.year})
+                      </p>
+                      {lista.alunos.length === 0 ? (
+                        <p className="text-sm text-slate-500">Nenhum aluno matriculado nesta turma.</p>
+                      ) : (
+                        <ol className="list-decimal space-y-1 pl-5 text-sm">
+                          {lista.alunos.map((aluno) => (
+                            <li key={aluno.id}>
+                              {aluno.name}
+                              {aluno.turno && (
+                                <span className="text-xs text-slate-500"> · {rotuloTurno(aluno.turno)}</span>
+                              )}
+                              {aluno.birthDate && (
+                                <span className="text-xs text-slate-500"> · Nascimento: {dataBR(aluno.birthDate)}</span>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                      <div className="mt-3">
+                        <AcoesPdf
+                          url={`/api/admin/planilha-alunos/pdf?turmaId=${c.id}`}
+                          nome={`planilha-de-alunos-${c.year}.pdf`}
+                          rotuloBaixar="Imprimir esta turma (PDF)"
+                          rotuloAbrir={null}
+                          tituloCompartilhar={`Planilha de Alunos ${c.year} — ${c.name}`}
+                          classePrimario="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium dark:border-slate-700"
+                          classeSecundario="rounded-md border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700"
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

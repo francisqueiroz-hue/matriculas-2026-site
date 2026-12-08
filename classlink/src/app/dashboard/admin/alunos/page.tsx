@@ -9,6 +9,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { ehDirecao } from "@/lib/equipe";
 import { BuscaAluno } from "@/components/BuscaAluno";
 import { filtrarAlunos } from "@/lib/busca-aluno";
+import { ROTULO_TURNO, TURNOS_ALUNO, rotuloTurno } from "@/lib/turno-aluno";
 
 interface ClassOption {
   id: string;
@@ -29,6 +30,7 @@ interface StudentItem {
   id: string;
   name: string;
   codigoInep?: string | null;
+  turno?: string | null;
   class: { id: string; name: string; year: number };
   guardians: {
     responsavelFinanceiro?: boolean;
@@ -51,6 +53,7 @@ function AlunosContent() {
   // matricular na turma do ano errado (os nomes se repetem entre os anos).
   const [cadastroAno, setCadastroAno] = useState(new Date().getFullYear());
   const [classId, setClassId] = useState("");
+  const [turno, setTurno] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guardianForms, setGuardianForms] = useState<
     Record<string, { email: string; guardianName: string; phone: string; relation: string }>
@@ -68,6 +71,7 @@ function AlunosContent() {
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [editStudentName, setEditStudentName] = useState("");
   const [editStudentInep, setEditStudentInep] = useState("");
+  const [editStudentTurno, setEditStudentTurno] = useState("");
   const [editStudentError, setEditStudentError] = useState<string | null>(null);
   // Histórico de alterações aberto (um aluno por vez); null = carregando.
   const [historicoAlunoId, setHistoricoAlunoId] = useState<string | null>(null);
@@ -96,7 +100,7 @@ function AlunosContent() {
     setError(null);
     try {
       const enviar = (confirmarSemelhante: boolean) =>
-        apiFetch("/api/admin/students", { method: "POST", body: JSON.stringify({ name, classId, confirmarSemelhante }) });
+        apiFetch("/api/admin/students", { method: "POST", body: JSON.stringify({ name, classId, turno: turno || null, confirmarSemelhante }) });
       let resposta = await enviar(false);
       if (resposta.status === 409) {
         // Nome parecido com aluno já cadastrado: evita o mesmo aluno com dois cadastros (e duas cobranças).
@@ -113,6 +117,7 @@ function AlunosContent() {
         throw new Error(dados.error ?? "Erro ao cadastrar aluno");
       }
       setName("");
+      setTurno("");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao cadastrar aluno");
@@ -271,6 +276,7 @@ function AlunosContent() {
     setEditingStudentId(student.id);
     setEditStudentName(student.name);
     setEditStudentInep(student.codigoInep ?? "");
+    setEditStudentTurno(student.turno ?? "");
     setEditStudentError(null);
   }
 
@@ -281,7 +287,7 @@ function AlunosContent() {
     try {
       await apiJson(`/api/admin/students/${editingStudentId}`, {
         method: "PATCH",
-        body: JSON.stringify({ name: editStudentName, codigoInep: editStudentInep }),
+        body: JSON.stringify({ name: editStudentName, codigoInep: editStudentInep, turno: editStudentTurno || null }),
       });
       setFeedback((prev) => ({ ...prev, [editingStudentId]: "Cadastro do aluno atualizado." }));
       setEditingStudentId(null);
@@ -480,6 +486,22 @@ function AlunosContent() {
             ))}
           </select>
         </div>
+        <div>
+          <label htmlFor="aluno-novo-turno" className="mb-1 block text-xs font-medium">Turno</label>
+          <select
+            id="aluno-novo-turno"
+            value={turno}
+            onChange={(e) => setTurno(e.target.value)}
+            className="rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="">Não informado</option>
+            {TURNOS_ALUNO.map((t) => (
+              <option key={t} value={t}>
+                {ROTULO_TURNO[t]}
+              </option>
+            ))}
+          </select>
+        </div>
         <button type="submit" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           Cadastrar aluno
         </button>
@@ -554,6 +576,21 @@ function AlunosContent() {
                         className="mt-1 block w-48 rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800"
                       />
                     </label>
+                    <label className="text-xs text-slate-500">
+                      Turno
+                      <select
+                        value={editStudentTurno}
+                        onChange={(e) => setEditStudentTurno(e.target.value)}
+                        className="mt-1 block rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800"
+                      >
+                        <option value="">Não informado</option>
+                        {TURNOS_ALUNO.map((t) => (
+                          <option key={t} value={t}>
+                            {ROTULO_TURNO[t]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <button type="submit" className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700">
                       Salvar
                     </button>
@@ -568,10 +605,11 @@ function AlunosContent() {
                 <span className="font-medium">
                   {s.name} <span className="text-xs text-slate-500">({s.class.name} · {s.class.year})</span>
                   {s.codigoInep && <span className="ml-2 text-xs text-slate-500">INEP {s.codigoInep}</span>}
+                  {s.turno && <span className="ml-2 text-xs text-slate-500">{rotuloTurno(s.turno)}</span>}
                 </span>
                 <span className="flex items-center gap-3">
                   <button type="button" onClick={() => startEditStudent(s)} className="text-xs text-indigo-600 hover:underline">
-                    Editar nome e INEP
+                    Editar nome, INEP e turno
                   </button>
                   <button
                     type="button"

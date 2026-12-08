@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
           class: { teachers: { some: { teacherId: session.sub } } },
           ...(classId ? { classId } : {}),
         },
-        select: { id: true, name: true, classId: true, class: { select: { id: true, name: true, year: true } } },
+        select: { id: true, name: true, classId: true, turno: true, class: { select: { id: true, name: true, year: true } } },
         orderBy: { name: "asc" },
       });
       return NextResponse.json({ students: alunos });
@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
         classId: body.classId,
         schoolId: session.schoolId,
         birthDate: body.birthDate ? new Date(body.birthDate) : undefined,
+        turno: body.turno ?? undefined,
       },
     });
     return NextResponse.json({ student }, { status: 201 });

@@ -9,11 +9,24 @@ export const createClassSchema = z.object({
 
 export const updateClassSchema = createClassSchema.partial();
 
+import { TURNOS_ALUNO } from "@/lib/turno-aluno";
+
+/**
+ * Turno do aluno: um dos quatro horários do modelo da planilha, ou vazio/nulo
+ * (não informado). Qualquer outro valor é recusado.
+ */
+export const turnoAlunoSchema = z
+  .union([z.enum(TURNOS_ALUNO), z.literal("")])
+  .transform((v) => (v === "" ? null : v))
+  .nullable()
+  .optional();
+
 export const createStudentSchema = z.object({
   // trim: um nome só de espaços não passa, e "Sara " não vira um aluno diferente de "Sara".
   name: z.string().trim().min(1).max(150),
   classId: z.string().min(1),
   birthDate: z.string().datetime().optional(),
+  turno: turnoAlunoSchema,
 });
 
 /** Código do aluno no Censo Escolar (INEP): 12 dígitos; vazio apaga. */

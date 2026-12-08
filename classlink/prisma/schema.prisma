@@ -89,6 +89,15 @@ enum SolicitacaoMatriculaOrigem {
   CLASSLINK // formulário da página /matriculas ou aviso do painel, dentro do app
 }
 
+// Turno do aluno, nos horários do modelo da Planilha de Alunos (Francis, 08/12/2026).
+// Opcional: aluno sem turno sai em branco na coluna "Horário:" da planilha.
+enum TurnoAluno {
+  INTEGRAL
+  SEMI_INTEGRAL
+  PARCIAL
+  ESCOLAR
+}
+
 enum MessageChannel {
   APP // enviada/lida só dentro do ClassLink
   WHATSAPP
@@ -356,6 +365,9 @@ model Student {
   // Código do aluno no Censo Escolar (INEP, 12 dígitos). Preenchido no cadastro pela direção ou
   // secretaria; sai no histórico escolar.
   codigoInep String?
+  // Turno (Integral, Semi-integral, Parcial, Escolar): sai na coluna "Horário:" da
+  // Planilha de Alunos. Opcional; a mudança fica no histórico de cadastro.
+  turno      TurnoAluno?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   deletedAt  DateTime?
