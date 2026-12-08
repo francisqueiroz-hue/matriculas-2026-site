@@ -7,6 +7,7 @@ import { acessoRelatorio, exigirEscola, exigirEscreve, responsaveisDoAluno } fro
 import {
   ROTULO_SEMESTRE,
   acaoRelatorioSchema,
+  anoAtualNaEscola,
   anoPermitido,
   avisoRelatorioFamilia,
   conteudoDoBanco,
@@ -44,19 +45,41 @@ async function lerCorpo<T>(request: NextRequest, schema: { safeParse: (v: unknow
 }
 
 /**
+ * A escola escreve até o ano seguinte. Em ano anterior, só completa/edita ano que já tem
+ * relatório lançado na escola (o mesmo critério do seletor): ano anterior vazio não é criado
+ * pela API. Liberar/recolher/excluir já pressupõem um relatório existente.
+ */
+async function exigirAnoDeEscrita(ano: number, schoolId: string, criarSeNaoExistir = false) {
+  if (!anoPermitido(ano)) {
+    throw new ErroDeUsuario("Ano letivo inválido: lance o relatório até o ano seguinte.");
+  }
+  if (criarSeNaoExistir && ano < anoAtualNaEscola()) {
+    const lancado = await prisma.relatorioInfantil.findFirst({
+      where: { schoolId, ano },
+      select: { id: true },
+    });
+    if (!lancado) {
+      throw new ErroDeUsuario("Ano anterior sem relatório lançado não está disponível para lançamento.");
+    }
+  }
+}
+
+/**
  * Relatórios do aluno, do mais recente para o mais antigo. Direção, coordenação e a professora da
- * turma veem todos (inclusive os ainda não liberados); a família vê só os liberados do próprio
- * filho e só os do ano letivo da turma atual dele — o relatório do ano anterior fecha ao passar
- * de turma. Sem ano da turma (defensivo), a família recebe a lista vazia.
+ * turma veem todos os anos (inclusive os ainda não liberados e os de ano anterior, que a
+ * escola pode completar e editar); a família vê só os liberados do próprio filho e só os do
+ * `anoFamilia` (o maior entre o ano da turma atual e o ano corrente) — ano anterior não volta
+ * para a família, mesmo
+ * com o aluno matriculado.
  */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio">) {
   try {
     const { id } = await ctx.params;
-    const { papel, aluno } = await acessoRelatorio(id);
+    const { papel, aluno, anoFamilia } = await acessoRelatorio(id);
     const linhas = await prisma.relatorioInfantil.findMany({
       where: {
         studentId: id,
-        ...(papel === "FAMILIA" ? { liberadoEm: { not: null }, ano: aluno.class?.year ?? -1 } : {}),
+        ...(papel === "FAMILIA" ? { liberadoEm: { not: null }, ano: anoFamilia } : {}),
       },
       orderBy: [{ ano: "desc" }, { semestre: "desc" }],
       select: SELECT_RELATORIO,
@@ -82,7 +105,7 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/alunos/[
     const { session, papel, aluno } = await acessoRelatorio(id);
     exigirEscreve(papel);
     const { ano, semestre, conteudo } = await lerCorpo(request, salvarRelatorioSchema);
-    if (!anoPermitido(ano)) throw new ErroDeUsuario("Ano letivo inválido: lance o relatório do ano atual ou do anterior.");
+    await exigirAnoDeEscrita(ano, session.schoolId, true);
     if (!relatorioTemTexto(conteudo)) throw new ErroDeUsuario("Escreva ao menos um campo de experiência ou as considerações finais antes de salvar.");
 
     const outros = await prisma.relatorioInfantil.findMany({
@@ -136,6 +159,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/alunos
     const { session, papel, aluno } = await acessoRelatorio(id);
     exigirEscola(papel);
     const { ano, semestre, acao } = await lerCorpo(request, acaoRelatorioSchema);
+    await exigirAnoDeEscrita(ano, session.schoolId);
     const chave = { studentId_ano_semestre: { studentId: id, ano, semestre } };
     const atual = await prisma.relatorioInfantil.findUnique({ where: chave, select: { conteudo: true, liberadoEm: true, familiaAvisadaEm: true } });
     if (!atual) throw new ErroDeUsuario(`Não há relatório lançado no ${ROTULO_SEMESTRE[semestre as Semestre]} de ${ano}.`, 404);
@@ -154,7 +178,9 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/alunos
     });
 
     let familiaAvisada = false;
-    if (!atual.familiaAvisadaEm) {
+    // Ano anterior pode ser completado/liberado pela escola, mas a família não tem acesso a
+    // ele: não faz sentido avisá-la de um relatório que ela não consegue abrir.
+    if (ano >= anoAtualNaEscola() && !atual.familiaAvisadaEm) {
       // Marca antes de enviar: dois cliques ao mesmo tempo não avisam duas vezes.
       const marcado = await prisma.relatorioInfantil.updateMany({
         where: { studentId: id, ano, semestre, familiaAvisadaEm: null },
@@ -181,11 +207,12 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/alunos
 export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio">) {
   try {
     const { id } = await ctx.params;
-    const { papel } = await acessoRelatorio(id);
+    const { session, papel } = await acessoRelatorio(id);
     exigirEscola(papel);
     const ano = Number(request.nextUrl.searchParams.get("ano"));
     const semestre = Number(request.nextUrl.searchParams.get("semestre"));
     if (!Number.isInteger(ano) || (semestre !== 1 && semestre !== 2)) throw new ErroDeUsuario("Informe o ano e o semestre.");
+    await exigirAnoDeEscrita(ano, session.schoolId);
     const { count } = await prisma.relatorioInfantil.deleteMany({ where: { studentId: id, ano, semestre, liberadoEm: null } });
     if (count === 0) throw new ErroDeUsuario("Não há rascunho para apagar (relatório liberado precisa ser recolhido antes).", 404);
     return NextResponse.json({ ok: true }, { headers: SEM_CACHE });

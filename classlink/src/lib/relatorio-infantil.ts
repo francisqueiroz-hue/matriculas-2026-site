@@ -127,10 +127,44 @@ export function semestreAtualNaEscola(agora: Date = new Date()): Semestre {
   return mes >= 7 ? 2 : 1;
 }
 
-/** Lança só o ano corrente e o anterior (correção do relatório de dezembro em janeiro). */
+/**
+ * Escrita da escola (lançar, editar, liberar, recolher, excluir) é permitida até o ano
+ * seguinte (Francis, 08/12/2026). Ano anterior com relatório lançado continua editável pela
+ * escola, para completar informação que faltou, visualizar e baixar; a rota só não cria
+ * relatório em ano anterior vazio. A família, porém, perde o acesso ao ano anterior, mesmo
+ * com o aluno matriculado (quem não baixou, não baixa mais).
+ */
 export function anoPermitido(ano: number, agora: Date = new Date()): boolean {
+  return Number.isInteger(ano) && ano <= anoAtualNaEscola(agora) + 1;
+}
+
+/** Ano anterior ao corrente (a escola pode consultar, completar, editar e baixar). */
+export function anoAnterior(ano: number, agora: Date = new Date()): boolean {
+  return ano < anoAtualNaEscola(agora);
+}
+
+/**
+ * Anos do seletor da equipe: o corrente e o seguinte sempre; ano anterior só aparece se houver
+ * relatório lançado nele (para a escola consultar, completar, editar e baixar). Hoje, dez/2026:
+ * 2026 e 2027, sem 2025 (não há relatório de 2025). Em jan/2027, havendo relatório de 2026:
+ * 2026, 2027 e 2028.
+ */
+export function anosDoSeletorRelatorio(anosComRelatorio: number[], agora: Date = new Date()): number[] {
   const atual = anoAtualNaEscola(agora);
-  return ano === atual || ano === atual - 1;
+  const anteriores = anosComRelatorio.filter((a) => Number.isInteger(a) && a < atual);
+  return [...new Set([...anteriores, atual, atual + 1])].sort((a, b) => a - b);
+}
+
+/**
+ * Único ano de relatório que a família pode ver/baixar: o maior entre o ano da turma ATUAL do
+ * aluno no cadastro e o ano corrente do calendário. Quem já passou para a turma de 2027 não vê
+ * mais o relatório de 2026 (mesmo em dez/2026, com registro turma-por-ano de 2026); e em
+ * jan/2027, aluno ainda apontando para turma de 2026 também não vê o de 2026 — só o do ano
+ * vigente em diante.
+ */
+export function anoRelatorioDaFamilia(anoTurmaAtual: number | null | undefined, agora: Date = new Date()): number {
+  if (!anoTurmaAtual) return -1; // sem turma no cadastro, a família não vê relatório nenhum
+  return Math.max(anoTurmaAtual, anoAtualNaEscola(agora));
 }
 
 export function primeiroNome(nome: string): string {
