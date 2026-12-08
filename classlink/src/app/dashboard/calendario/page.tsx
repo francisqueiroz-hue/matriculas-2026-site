@@ -336,7 +336,7 @@ export default function CalendarioPage() {
       <div className="calendario-imprimir space-y-3 bg-white text-slate-900">
         <header
           className="flex items-center gap-3 rounded-t-lg px-3 py-2 text-white print:rounded-none"
-          style={{ backgroundColor: AZUL_ESCOLA }}
+          style={{ backgroundColor: AZUL_ESCOLA, color: "#fff" }}
         >
           <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 print:h-12 print:w-12">
             <Image
@@ -348,13 +348,13 @@ export default function CalendarioPage() {
             />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold leading-tight print:text-lg">
+            <h1 className="text-xl font-bold leading-tight text-white print:text-lg">
               {TITULO_CALENDARIO} {calendario.ano}
             </h1>
-            <p className="truncate text-sm print:text-xs">{SUBTITULO_CALENDARIO}</p>
+            <p className="truncate text-sm text-white print:text-xs">{SUBTITULO_CALENDARIO}</p>
             <p className="truncate text-xs text-slate-200">{ENDERECO_CALENDARIO}</p>
           </div>
-          <p className="shrink-0 text-right text-lg font-bold leading-tight print:text-base">
+          <p className="shrink-0 text-right text-lg font-bold leading-tight text-white print:text-base">
             {calendario.totalDiasLetivos} dias
             <br />
             letivos
