@@ -35,7 +35,10 @@ describe("arquivo do boletim avulso", () => {
     expect(lido.avisos).toEqual([]);
     expect(lido.rascunho.disciplinas).toEqual(r.disciplinas);
     expect(lido.rascunho.comum).toEqual(r.comum);
-    expect(lido.rascunho.alunos[0]).toEqual(r.alunos[0]);
+    // Faltas em branco do arquivo antigo abrem no padrão atual (0 faltas, 100%); o resto volta igual.
+    const esperado = structuredClone(r.alunos[0]);
+    esperado.notas[1][0].faltas = "0";
+    expect(lido.rascunho.alunos[0]).toEqual(esperado);
     expect(lido.rascunho.alunos[1].nome).toBe("Aluna Fictícia Dois");
     expect(lido.rascunho.alunos[1].aprovadoProvaFinal).toEqual([false, false]);
   });
@@ -73,7 +76,7 @@ describe("arquivo do boletim avulso", () => {
     if (!lido.ok) return;
     expect(lido.rascunho.alunos[1].notas).toHaveLength(2);
     expect(lido.rascunho.alunos[1].notas[0]).toHaveLength(3);
-    expect(lido.rascunho.alunos[1].notas[0][0]).toEqual({ trabalho: "5", teste: "8", prova: "", nota: "", faltas: "" });
+    expect(lido.rascunho.alunos[1].notas[0][0]).toEqual({ trabalho: "5", teste: "8", prova: "", nota: "", faltas: "0" });
     expect(lido.avisos.join(" ")).toMatch(/2 nota\(s\) acima do máximo/);
   });
 

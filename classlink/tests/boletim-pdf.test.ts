@@ -199,6 +199,11 @@ describe("conteúdo do boletim", () => {
     expect(l.freqTotal).toBe(97);
     b.linhas[0].trimestres[2].nota = "";
     expect(calcularLinhas(b)[0]).toMatchObject({ media: null, mediaParcial: 6.25, situacao: "Em andamento" });
+    // Zero falta é 100% mesmo sem aulas dadas (padrão do modelo impresso, app e avulso iguais).
+    b.aulasDadas = ["", "", ""];
+    b.linhas[0].trimestres = [{ nota: "8", faltas: "0" }, { nota: "8", faltas: "0" }, { nota: "8", faltas: "0" }];
+    expect(calcularLinhas(b)[0].trimestres.map((t) => t.freq)).toEqual([100, 100, 100]);
+    expect(calcularLinhas(b)[0].freqTotal).toBe(100);
     b.linhas[0].trimestres[1].nota = "11";
     b.aulasDadas[0] = "x";
     expect(errosDoBoletim(b)).toHaveLength(2);
@@ -246,7 +251,7 @@ describe("boletim editável antes do PDF", () => {
       expect(d.modelo).toEqual(MODELO_PADRAO);
       expect(d.boletins).toHaveLength(1);
       expect(d.boletins[0]).toMatchObject({ studentId: "al1", aluno: "Maria Ávila", turma: "1º Ano A", professor: "Prof. Helena", aulasDadas: ["", "", ""] });
-      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", aprovadoProvaFinal: false, trimestres: [{ nota: "8,25", faltas: "" }, { nota: "", faltas: "" }, { nota: "", faltas: "" }] });
+      expect(d.boletins[0].linhas[0]).toEqual({ disciplina: "Matemática", aprovadoProvaFinal: false, trimestres: [{ nota: "8,25", faltas: "0" }, { nota: "", faltas: "0" }, { nota: "", faltas: "0" }] });
     }
     expect((await (await editavel(reqEditavel("turma=t1"))).json()).boletins).toHaveLength(2);
   });
@@ -293,7 +298,7 @@ describe("boletim editável antes do PDF", () => {
     expect(r.status).toBe(200);
     const d = await r.json();
     // Média de 2027 (8,25), não a de 2026 (10).
-    expect(d.boletins[0].linhas[0].trimestres[0]).toEqual({ nota: "8,25", faltas: "" });
+    expect(d.boletins[0].linhas[0].trimestres[0]).toEqual({ nota: "8,25", faltas: "0" });
     expect(prismaMock.nota.findMany.mock.calls.at(-1)![0].where).toMatchObject({ anoLetivo: { in: [2027] } });
     expect(prismaMock.resultadoProvaFinal.findMany.mock.calls.at(-1)![0].where).toMatchObject({ anoLetivo: { in: [2027] } });
   });

@@ -8,6 +8,7 @@ import { podeExportarBoletim } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
 import { LIMITES, avulsoParaEditavel, avisosDoBoletimAvulso, calcularLinhas, errosDoBoletimAvulso, formatarNumero, notaDoTrimestreAvulso, temPartesAvulso, type BoletimAvulso, type ModeloBoletim } from "@/lib/boletim-modelo";
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
+import { ModeloBoletimEditor } from "@/components/ModeloBoletimEditor";
 import {
   TAMANHO_MAXIMO_ARQUIVO,
   alinharRascunhoAoApp,
@@ -258,7 +259,7 @@ function EditorAvulso() {
     // As notas, faltas e "Aprovado na prova final" vão junto com cada disciplina, sem mudar.
     const alinhado = alinharRascunhoAoApp(lidoBruto.rascunho, doApp);
     const lido = { rascunho: alinhado.rascunho, avisos: [...lidoBruto.avisos, ...alinhado.avisos] };
-    const temAlgo = r!.alunos.some((x) => x.nome.trim() || x.notas.some((l) => l.some((c) => c.trabalho || c.teste || c.prova || c.faltas)));
+    const temAlgo = r!.alunos.some((x) => !alunoEmBranco(x));
     if (temAlgo && !window.confirm("Abrir o arquivo substitui o que está digitado nesta tela agora. Continuar?")) return;
     // Campos comuns deixados em branco no arquivo (local e data, coordenação...) vêm do modelo da escola.
     const comum = { ...lido.rascunho.comum };
@@ -327,6 +328,8 @@ function EditorAvulso() {
           </ul>
         )}
       </section>
+
+      <ModeloBoletimEditor modelo={modelo} onMudar={setModelo} />
 
       <section className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2 dark:border-slate-800">
         <h2 className="font-semibold md:col-span-2">Dados iguais para todos os boletins desta lista</h2>

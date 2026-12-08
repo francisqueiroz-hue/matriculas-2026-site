@@ -50,8 +50,9 @@ export async function carregarModeloBoletim(schoolId: string): Promise<ModeloBol
 
 /**
  * Boletins já preenchidos com as notas lançadas (nota do trimestre = média ponderada do app),
- * prontos para a direção ou a coordenação ajustar antes de imprimir. Faltas e aulas dadas ficam
- * em branco: a frequência do app é por dia, não por disciplina nem por trimestre.
+ * prontos para a direção ou a coordenação ajustar antes de imprimir. Faltas começam em 0
+ * (frequência 100%), igual ao boletim avulso e ao modelo impresso da escola, e são editáveis
+ * na tela: a frequência do app é por dia, não por disciplina nem por trimestre.
  */
 export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim[], modelo: ModeloBoletim, agora = new Date()): Promise<BoletimParaImpressao[]> {
   const classIds = [...new Set(alunos.map((a) => a.classId))];
@@ -89,7 +90,7 @@ export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim
         aprovadoProvaFinal: l.aprovadoProvaFinal,
         trimestres: TRIMESTRES.map((t) => {
           const m = l.trimestres[t].media;
-          return { nota: m === null ? "" : formatarNumero(m), faltas: "" };
+          return { nota: m === null ? "" : formatarNumero(m), faltas: "0" };
         }),
       })),
       aulasDadas: ["", "", ""],
