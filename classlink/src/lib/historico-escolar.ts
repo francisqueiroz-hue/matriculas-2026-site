@@ -117,7 +117,17 @@ const historicoBaseSchema = z.object({
     localData: texto(120),
   });
 
-const conferirColunas = (h: z.infer<typeof historicoBaseSchema>, ctx: z.RefinementCtx) => {
+/**
+ * Conferência de colunas compartilhada pelos três schemas (cadastrado, avulso e backup).
+ * O parâmetro é só o subconjunto de campos conferido: o avulso e o backup não têm
+ * studentId, então tipar pelo schema base inteiro quebrava o typecheck.
+ */
+type ColunasHistorico = Pick<
+  z.infer<typeof historicoBaseSchema>,
+  "series" | "disciplinas" | "cargaHoraria" | "frequencia" | "resultado"
+>;
+
+const conferirColunas = (h: ColunasHistorico, ctx: z.RefinementCtx) => {
     const n = h.series.length;
     const conferir = (lista: unknown[], caminho: (string | number)[]) => {
       if (lista.length !== n) ctx.addIssue({ code: "custom", path: caminho, message: "Quantidade de anos não confere." });
