@@ -98,6 +98,55 @@
   }
 }
 
+/* Liquid glass (08/12/2026): superfícies de vidro translúcido nas molduras do
+   app — cabeçalho do celular, menu e barra lateral — e no cartão de acesso
+   (esse usa o GlassCard real do kit liquid-glass, em
+   src/components/liquid-glass/, copiado sem edição). Vidro só na moldura:
+   listas longas e tabelas continuam sólidas, por leitura e desempenho.
+   Sem suporte a backdrop-filter, ou com "reduzir transparência" ligado no
+   sistema, volta o fundo sólido de antes. */
+.vidro-liquido {
+  background-color: rgb(255 255 255 / 0.72);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.65),
+    inset 0 -1px 0 rgb(20 54 94 / 0.10);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vidro-liquido {
+    background-color: #ffffff;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vidro-liquido {
+    background-color: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Fundo do painel com um respiro azul-marinho/dourado bem claros (identidade
+   da escola) para o vidro da moldura ter o que refratar. Continua claro o
+   bastante para o texto dos cartões sólidos, que não mudam. */
+.tema-familia {
+  background-image:
+    radial-gradient(60rem 30rem at 110% -10%, rgb(240 138 60 / 0.14), transparent 60%),
+    radial-gradient(50rem 26rem at -10% 0%, rgb(20 54 94 / 0.12), transparent 60%);
+  background-attachment: fixed;
+}
+@media print {
+  .tema-familia {
+    background-image: none;
+  }
+  .vidro-liquido {
+    background-color: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
 /* Foco visível em todo o app: muitas telas usam `focus:outline-none` e só
    trocam a cor da borda, o que quase não aparece. O anel só surge na
    navegação por teclado (`:focus-visible`), não ao tocar ou clicar.
