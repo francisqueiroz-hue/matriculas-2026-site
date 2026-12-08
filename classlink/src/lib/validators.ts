@@ -12,14 +12,15 @@ export const updateClassSchema = createClassSchema.partial();
 import { TURNOS_ALUNO } from "@/lib/turno-aluno";
 
 /**
- * Turno do aluno: um dos quatro horários do modelo da planilha, ou vazio/nulo
- * (não informado). Qualquer outro valor é recusado.
+ * Período de contratação do aluno (turno): um dos quatro horários do modelo da
+ * planilha. Obrigatório (Francis, 08/12/2026): todo aluno tem período contratado,
+ * sem opção "não informado" — vazio, nulo ou outro valor é recusado. Alunos
+ * antigos ainda sem período no banco só ganham um ao serem editados (a coluna
+ * continua anulável; a obrigatoriedade é na entrada).
  */
-export const turnoAlunoSchema = z
-  .union([z.enum(TURNOS_ALUNO), z.literal("")])
-  .transform((v) => (v === "" ? null : v))
-  .nullable()
-  .optional();
+export const turnoAlunoSchema = z.enum(TURNOS_ALUNO, {
+  error: "Informe o período de contratação do aluno (Integral, Semi-integral, Parcial ou Escolar).",
+});
 
 export const createStudentSchema = z.object({
   // trim: um nome só de espaços não passa, e "Sara " não vira um aluno diferente de "Sara".
@@ -36,6 +37,12 @@ export const codigoInepAlunoSchema = z
   .transform((v) => v.replace(/\D/g, ""))
   .refine((v) => v === "" || /^\d{12}$/.test(v), { message: "O código Censo INEP do aluno tem 12 dígitos." });
 
+/**
+ * Edição do aluno: campos parciais (a troca de turma manda só classId), mas o
+ * período, quando enviado, tem de ser um dos quatro — não dá para apagar. Quem
+ * ainda não tem período só salva a edição do cadastro escolhendo um (a rota
+ * confere o resultado); a troca de turma sozinha não é bloqueada.
+ */
 export const updateStudentSchema = createStudentSchema.partial().extend({ codigoInep: codigoInepAlunoSchema.optional() });
 
 /** No cadastro: a direção confirma quando o nome parece de aluno já cadastrado (irmão, homônimo). */

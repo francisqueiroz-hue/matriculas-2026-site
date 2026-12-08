@@ -1,7 +1,8 @@
 /**
  * Turno do aluno (Francis, 08/12/2026): os quatro horários do modelo da Planilha
- * de Alunos — Integral, Semi-integral, Parcial e Escolar. Opcional no cadastro
- * (aluno sem turno sai em branco na coluna "Horário:" da planilha).
+ * de Alunos — Integral, Semi-integral, Parcial e Escolar. Período de contratação
+ * obrigatório no cadastro e na edição (sem "não informado"); aluno antigo ainda
+ * sem turno no banco sai em branco na coluna "Horário:" da planilha até ser editado.
  *
  * Os valores são os do enum TurnoAluno do Prisma; os rótulos são os do modelo.
  */

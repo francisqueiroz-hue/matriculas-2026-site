@@ -42,6 +42,54 @@ interface StudentItem {
   bolsista: boolean;
 }
 
+/**
+ * Seção "Período de contratação" do cadastro do aluno (Francis, 08/12/2026):
+ * Integral, Semi-integral, Parcial ou Escolar. É o campo `turno` do aluno —
+ * sai na coluna "Horário:" da Planilha de Alunos (geral e por turma) e no
+ * painel da turma na aba Turmas. Obrigatório: todo aluno tem período
+ * contratado, sem opção "Não informado" — não cadastra nem salva a edição
+ * sem escolher (aluno antigo sem período aparece com nenhuma opção marcada).
+ */
+function SecaoPeriodoContratacao({
+  nome,
+  valor,
+  onChange,
+}: {
+  nome: string;
+  valor: string;
+  onChange: (valor: string) => void;
+}) {
+  const opcoes = TURNOS_ALUNO.map((t) => ({ valor: t, rotulo: ROTULO_TURNO[t] }));
+  return (
+    <fieldset className="w-full rounded-md border border-slate-200 p-3 dark:border-slate-800">
+      <legend className="px-1 text-xs font-semibold">Período de contratação (obrigatório)</legend>
+      <div className="flex flex-wrap gap-2">
+        {opcoes.map((opcao) => (
+          <label
+            key={opcao.valor}
+            className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm ${
+              valor === opcao.valor
+                ? "border-indigo-600 bg-indigo-600 font-semibold text-white"
+                : "border-slate-300 hover:border-indigo-400 dark:border-slate-700"
+            }`}
+          >
+            <input
+              type="radio"
+              name={nome}
+              value={opcao.valor}
+              checked={valor === opcao.valor}
+              onChange={() => onChange(opcao.valor)}
+              className="sr-only"
+            />
+            {opcao.rotulo}
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Consta na Planilha de Alunos, na aba Turmas (geral e por turma).</p>
+    </fieldset>
+  );
+}
+
 function AlunosContent() {
   // Mensalidade e bolsa: só a direção vê e altera (o servidor nem envia esses dados aos demais).
   const usuario = useCurrentUser();
@@ -98,9 +146,13 @@ function AlunosContent() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!turno) {
+      setError("Escolha o período de contratação do aluno (Integral, Semi-integral, Parcial ou Escolar).");
+      return;
+    }
     try {
       const enviar = (confirmarSemelhante: boolean) =>
-        apiFetch("/api/admin/students", { method: "POST", body: JSON.stringify({ name, classId, turno: turno || null, confirmarSemelhante }) });
+        apiFetch("/api/admin/students", { method: "POST", body: JSON.stringify({ name, classId, turno, confirmarSemelhante }) });
       let resposta = await enviar(false);
       if (resposta.status === 409) {
         // Nome parecido com aluno já cadastrado: evita o mesmo aluno com dois cadastros (e duas cobranças).
@@ -284,10 +336,14 @@ function AlunosContent() {
     e.preventDefault();
     if (!editingStudentId) return;
     setEditStudentError(null);
+    if (!editStudentTurno) {
+      setEditStudentError("Escolha o período de contratação do aluno (Integral, Semi-integral, Parcial ou Escolar).");
+      return;
+    }
     try {
       await apiJson(`/api/admin/students/${editingStudentId}`, {
         method: "PATCH",
-        body: JSON.stringify({ name: editStudentName, codigoInep: editStudentInep, turno: editStudentTurno || null }),
+        body: JSON.stringify({ name: editStudentName, codigoInep: editStudentInep, turno: editStudentTurno }),
       });
       setFeedback((prev) => ({ ...prev, [editingStudentId]: "Cadastro do aluno atualizado." }));
       setEditingStudentId(null);
@@ -486,22 +542,7 @@ function AlunosContent() {
             ))}
           </select>
         </div>
-        <div>
-          <label htmlFor="aluno-novo-turno" className="mb-1 block text-xs font-medium">Turno</label>
-          <select
-            id="aluno-novo-turno"
-            value={turno}
-            onChange={(e) => setTurno(e.target.value)}
-            className="rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
-          >
-            <option value="">Não informado</option>
-            {TURNOS_ALUNO.map((t) => (
-              <option key={t} value={t}>
-                {ROTULO_TURNO[t]}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SecaoPeriodoContratacao nome="aluno-novo-periodo-contratacao" valor={turno} onChange={setTurno} />
         <button type="submit" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           Cadastrar aluno
         </button>
@@ -576,21 +617,11 @@ function AlunosContent() {
                         className="mt-1 block w-48 rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800"
                       />
                     </label>
-                    <label className="text-xs text-slate-500">
-                      Turno
-                      <select
-                        value={editStudentTurno}
-                        onChange={(e) => setEditStudentTurno(e.target.value)}
-                        className="mt-1 block rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800"
-                      >
-                        <option value="">Não informado</option>
-                        {TURNOS_ALUNO.map((t) => (
-                          <option key={t} value={t}>
-                            {ROTULO_TURNO[t]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <SecaoPeriodoContratacao
+                      nome={`aluno-${s.id}-periodo-contratacao`}
+                      valor={editStudentTurno}
+                      onChange={setEditStudentTurno}
+                    />
                     <button type="submit" className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700">
                       Salvar
                     </button>
@@ -609,7 +640,7 @@ function AlunosContent() {
                 </span>
                 <span className="flex items-center gap-3">
                   <button type="button" onClick={() => startEditStudent(s)} className="text-xs text-indigo-600 hover:underline">
-                    Editar nome, INEP e turno
+                    Editar nome, INEP e período de contratação
                   </button>
                   <button
                     type="button"

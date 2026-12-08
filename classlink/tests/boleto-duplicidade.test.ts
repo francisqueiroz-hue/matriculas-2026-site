@@ -149,15 +149,23 @@ describe("cadastro de aluno com nome parecido", () => {
   });
 
   it("avisa e não cria sem confirmação", async () => {
-    const r = await post({ name: "Antonella de Souza", classId: "c1" });
+    const r = await post({ name: "Antonella de Souza", classId: "c1", turno: "INTEGRAL" });
     expect(r.status).toBe(409);
     expect((await r.json()).semelhantes).toEqual([{ id: "s1", name: "Antonella Souza", turma: "Infantil 4" }]);
     expect(prismaMock.student.create).not.toHaveBeenCalled();
   });
 
   it("cria quando a direção confirma, e irmão com outro nome passa direto", async () => {
-    expect((await post({ name: "Antonella de Souza", classId: "c1", confirmarSemelhante: true })).status).toBe(201);
-    expect((await post({ name: "Bernardo Souza", classId: "c1" })).status).toBe(201);
+    expect((await post({ name: "Antonella de Souza", classId: "c1", turno: "INTEGRAL", confirmarSemelhante: true })).status).toBe(201);
+    expect((await post({ name: "Bernardo Souza", classId: "c1", turno: "PARCIAL" })).status).toBe(201);
     expect(prismaMock.student.create).toHaveBeenCalledTimes(2);
+    expect(prismaMock.student.create.mock.calls[0][0].data.turno).toBe("INTEGRAL");
+  });
+
+  it("sem período de contratação não cadastra", async () => {
+    expect((await post({ name: "Bernardo Souza", classId: "c1" })).status).toBe(400);
+    expect((await post({ name: "Bernardo Souza", classId: "c1", turno: null })).status).toBe(400);
+    expect((await post({ name: "Bernardo Souza", classId: "c1", turno: "" })).status).toBe(400);
+    expect(prismaMock.student.create).not.toHaveBeenCalled();
   });
 });
