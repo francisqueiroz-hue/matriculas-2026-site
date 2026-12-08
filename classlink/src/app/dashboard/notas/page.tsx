@@ -17,6 +17,8 @@ interface ClassOption {
 interface StudentOption {
   id: string;
   name: string;
+  /** Preenchida só para quem já passou para outra turma (ex.: 2º ano de 2027). */
+  turmaAtual: string | null;
 }
 interface TrimestreValores {
   trabalho: number | null;
@@ -95,7 +97,9 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
   useEffect(() => {
     if (!classId) return;
     let cancelado = false;
-    apiJson<{ students: StudentOption[] }>(`/api/admin/students?classId=${classId}`).then((data) => {
+    // Quem estudou na turma, inclusive quem já passou para a turma do ano seguinte: as notas
+    // daquele ano continuam sendo lançadas e impressas aqui.
+    apiJson<{ students: StudentOption[] }>(`/api/notas/turma/${classId}/alunos`).then((data) => {
       if (!cancelado) setStudents(data.students);
     });
     return () => {
@@ -103,14 +107,16 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     };
   }, [classId]);
 
-  function loadBoletim(id: string) {
-    apiJson<{ boletim: BoletimLinha[] }>(`/api/notas/${id}`).then((data) => setBoletim(data.boletim));
+  // Sempre no contexto da turma escolhida: o ano das notas é o da turma (2026 no 1º ano de 2026,
+  // mesmo para quem já está no 2º ano de 2027).
+  function loadBoletim(id: string, turma: string) {
+    apiJson<{ boletim: BoletimLinha[] }>(`/api/notas/${id}?turma=${turma}`).then((data) => setBoletim(data.boletim));
   }
 
   useEffect(() => {
-    if (!studentId) return;
-    loadBoletim(studentId);
-  }, [studentId]);
+    if (!studentId || !classId) return;
+    loadBoletim(studentId, classId);
+  }, [studentId, classId]);
 
   async function handleAddDisciplina(e: React.FormEvent) {
     e.preventDefault();
@@ -119,7 +125,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     try {
       await apiJson("/api/admin/disciplinas", { method: "POST", body: JSON.stringify({ nome: novaDisciplina.trim() }) });
       setNovaDisciplina("");
-      if (studentId) loadBoletim(studentId);
+      if (studentId) loadBoletim(studentId, classId);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Erro ao criar disciplina");
     }
@@ -135,7 +141,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     try {
       const data = await apiJson<{ boletim: BoletimLinha[] }>(`/api/notas/${studentId}/prova-final`, {
         method: "PUT",
-        body: JSON.stringify({ disciplinaId: linha.disciplinaId, aprovado }),
+        body: JSON.stringify({ disciplinaId: linha.disciplinaId, aprovado, turmaId: classId }),
       });
       setBoletim(data.boletim);
     } catch (err) {
@@ -161,11 +167,11 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     const key = `${disciplinaId}-${trimestre}-${campo}`;
     setSalvando(key);
     try {
-      await apiJson(`/api/notas/${studentId}?disciplinaId=${disciplinaId}`, {
+      await apiJson(`/api/notas/${studentId}?disciplinaId=${disciplinaId}&turma=${classId}`, {
         method: "PUT",
         body: JSON.stringify({ trimestre, [campo]: valor }),
       });
-      loadBoletim(studentId);
+      loadBoletim(studentId, classId);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Erro ao salvar nota");
     } finally {
@@ -259,12 +265,22 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
             <option value="">Selecione</option>
             {students.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {s.turmaAtual ? `${s.name} (hoje no ${s.turmaAtual})` : s.name}
               </option>
             ))}
           </select>
         </div>
       </div>
+
+      {(() => {
+        const movido = students.find((s) => s.id === studentId)?.turmaAtual;
+        const turma = classes.find((c) => c.id === classId);
+        return movido && turma ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Este aluno já está no {movido}. Aqui você vê e lança as notas de {turma.year} da turma {turma.name}; as do novo ano ficam na turma nova.
+          </p>
+        ) : null;
+      })()}
 
       {classes.length > 0 && classesDoAno.length === 0 && (
         <p className="text-sm text-slate-500">Nenhuma turma do Fundamental I em {year}.</p>
@@ -274,7 +290,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
         <div className="flex flex-wrap items-start gap-2">
           {studentId && (
             <Link
-              href={`/dashboard/notas/boletim?aluno=${studentId}`}
+              href={`/dashboard/notas/boletim?aluno=${studentId}&turma=${classId}`}
               className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
             >
               Revisar e imprimir boletim do aluno
@@ -296,7 +312,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
           </Link>
           {studentId && (
             <BaixarBoletimPdf
-              url={`/api/notas/${studentId}/pdf`}
+              url={`/api/notas/${studentId}/pdf?turma=${classId}`}
               nomeArquivo={`boletim-${students.find((s) => s.id === studentId)?.name ?? "aluno"}.pdf`}
               rotulo="PDF direto do aluno"
             />

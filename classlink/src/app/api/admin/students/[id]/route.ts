@@ -5,6 +5,7 @@ import { excluirAluno } from "@/lib/exclusao";
 import { handleApiError } from "@/lib/http";
 import { updateStudentSchema } from "@/lib/validators";
 import { alteracoesAluno } from "@/lib/historico-cadastro";
+import { registrarTrocaDeTurma } from "@/lib/turma-no-ano";
 import {
   CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
   mensagemPendenciaRenovacao,
@@ -56,6 +57,8 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
           ...(body.codigoInep !== undefined ? { codigoInep: novoInep } : {}),
         },
       });
+      // A turma de onde sai fica como a turma dele naquele ano (Notas/boletim do ano anterior).
+      if (novaTurma) await registrarTrocaDeTurma(tx, id, existing.class, novaTurma);
       if (alteracoes.length > 0) {
         await tx.alteracaoCadastro.createMany({
           data: alteracoes.map((a) => ({

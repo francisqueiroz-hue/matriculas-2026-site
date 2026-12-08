@@ -90,6 +90,8 @@ export type BoletimEditavel = z.infer<typeof boletimEditavelSchema>;
 export const pedidoPdfSchema = z.object({
   modelo: modeloBoletimSchema,
   boletins: z.array(boletimEditavelSchema).min(1).max(LIMITES.boletinsPorPdf),
+  // Turma da tela de Notas (o ano do boletim é o dela). Opcional: sem ela, a turma atual do aluno.
+  turmaId: z.string().min(1).max(50).optional(),
 });
 
 /** "8,5" | "8.5" → 8.5; vazio → null; fora de 0–10 ou inválido → erro de validação (undefined). */

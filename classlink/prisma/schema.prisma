@@ -334,6 +334,7 @@ model Class {
   events      Event[]
   comunicados Comunicado[]
   enquetes    Enquete[]
+  alunosPorAno AlunoTurmaAno[]
 
   @@index([schoolId])
 }
@@ -389,8 +390,27 @@ model Student {
   rotinasDiarias         RotinaDiaria[]
   relatoriosInfantis     RelatorioInfantil[]
   pessoasAutorizadas     PessoaAutorizada[]
+  turmasPorAno           AlunoTurmaAno[]
 
   @@index([schoolId])
+  @@index([classId])
+}
+
+// Turma do aluno em cada ano letivo (Francis, 08/12/2026). O cadastro guarda só a turma atual;
+// quem passa para a turma de 2027 antes de fechar 2026 continua na lista de Notas do 1º ano de
+// 2026 por aqui (lançar, prova final, boletim de 2026). Uma linha por aluno e ano: mudar de turma
+// no mesmo ano troca a turma daquele ano. Gravada junto com a troca de turma no cadastro.
+model AlunoTurmaAno {
+  id        String   @id @default(cuid())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId String
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  classId   String
+  anoLetivo Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, anoLetivo])
   @@index([classId])
 }
 

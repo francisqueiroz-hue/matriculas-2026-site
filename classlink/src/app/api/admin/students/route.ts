@@ -82,6 +82,8 @@ export async function POST(request: NextRequest) {
         classId: body.classId,
         schoolId: session.schoolId,
         birthDate: body.birthDate ? new Date(body.birthDate) : undefined,
+        // Turma do aluno no ano dela (Notas do ano seguem o aluno se ele mudar de turma depois).
+        turmasPorAno: { create: { classId: cls.id, anoLetivo: cls.year } },
       },
     });
     return NextResponse.json({ student }, { status: 201 });

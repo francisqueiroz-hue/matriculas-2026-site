@@ -5,10 +5,42 @@ import { TRIMESTRES } from "@/lib/notas";
 import { ErroDeUsuario } from "@/lib/erros";
 import { gerarBoletimPdf, nomeArquivoBoletim, type BoletimParaImpressao } from "@/lib/boletim-pdf";
 import { formatarNumero, localDataPadrao, modeloDe, type ModeloBoletim } from "@/lib/boletim-modelo";
+import { turmaDoAlunoNoContexto, whereAlunoDaTurma } from "@/lib/turma-no-ano";
 
 type AlunoBoletim = { id: string; name: string; classId: string; class: { name: string; year: number } };
 
 export const SELECT_ALUNO_BOLETIM = { id: true, name: true, classId: true, class: { select: { name: true, year: true } } } as const;
+
+const SELECT_ALUNO_CONTEXTO = { id: true, name: true, classId: true, class: { select: { id: true, name: true, year: true } } } as const;
+
+/**
+ * Alunos que estudaram na turma (inclusive quem já passou para a turma do ano seguinte), cada um
+ * com ESTA turma no lugar da atual: o boletim sai com o ano, o nome da turma e os professores dela.
+ */
+export async function alunosDaTurmaParaBoletim(schoolId: string, classId: string, take?: number): Promise<AlunoBoletim[]> {
+  const turma = await prisma.class.findFirst({ where: { id: classId, schoolId }, select: { name: true, year: true } });
+  if (!turma) return [];
+  const alunos = await prisma.student.findMany({
+    where: { schoolId, deletedAt: null, ...whereAlunoDaTurma(classId) },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+    ...(take ? { take } : {}),
+  });
+  return alunos.map((a) => ({ ...a, classId, class: turma }));
+}
+
+/** Os alunos pedidos, cada um na turma do contexto (`classId`, se veio) ou na atual. 404 se faltar algum ou não era da turma. */
+export async function alunosNoContexto(schoolId: string, ids: string[], classId: string | null | undefined): Promise<AlunoBoletim[]> {
+  const unicos = [...new Set(ids)];
+  const alunos = await prisma.student.findMany({ where: { id: { in: unicos }, schoolId, deletedAt: null }, select: SELECT_ALUNO_CONTEXTO });
+  if (alunos.length !== unicos.length) throw new ErroDeUsuario("Aluno não encontrado.", 404);
+  const porId = new Map<string, AlunoBoletim>();
+  for (const a of alunos) {
+    const turma = await turmaDoAlunoNoContexto(schoolId, a, classId);
+    porId.set(a.id, { id: a.id, name: a.name, classId: turma.id, class: { name: turma.name, year: turma.year } });
+  }
+  return ids.map((id) => porId.get(id)!);
+}
 
 /** Modelo do boletim da escola (ou o padrão, se a escola ainda não salvou o seu). */
 export async function carregarModeloBoletim(schoolId: string): Promise<ModeloBoletim> {
@@ -24,8 +56,8 @@ export async function carregarModeloBoletim(schoolId: string): Promise<ModeloBol
 export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim[], modelo: ModeloBoletim, agora = new Date()): Promise<BoletimParaImpressao[]> {
   const classIds = [...new Set(alunos.map((a) => a.classId))];
   const ids = alunos.map((a) => a.id);
-  // Só as notas do ano da turma atual de cada aluno (a lista pode misturar turmas de anos
-  // diferentes): a nota de 2026 não entra no boletim impresso da turma de 2027.
+  // Só as notas do ano da turma de cada aluno (a atual, ou a da tela, via alunosNoContexto /
+  // alunosDaTurmaParaBoletim): a nota de 2026 não entra no boletim impresso da turma de 2027.
   const anos = [...new Set(alunos.map((a) => a.class.year))];
   const [disciplinas, notas, provaFinal, professores] = await Promise.all([
     disciplinasDaEscola(schoolId),
@@ -71,15 +103,6 @@ export async function boletinsPreenchidos(schoolId: string, alunos: AlunoBoletim
       responsavelPedagogico: modelo.responsavelPedagogico,
     };
   });
-}
-
-/** Alunos (da escola da sessão, não excluídos) pelos ids pedidos, na ordem pedida. 404 se faltar algum. */
-export async function alunosDaEscola(schoolId: string, ids: string[]): Promise<AlunoBoletim[]> {
-  const unicos = [...new Set(ids)];
-  const alunos = await prisma.student.findMany({ where: { id: { in: unicos }, schoolId, deletedAt: null }, select: SELECT_ALUNO_BOLETIM });
-  if (alunos.length !== unicos.length) throw new ErroDeUsuario("Aluno não encontrado.", 404);
-  const porId = new Map(alunos.map((a) => [a.id, a]));
-  return ids.map((id) => porId.get(id)!);
 }
 
 /** PDF para download (sem cache). */
