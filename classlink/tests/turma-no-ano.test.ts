@@ -70,17 +70,17 @@ beforeEach(() => {
 });
 
 describe("tela de Notas na turma de 2026 de quem já está em 2027", () => {
-  it("lista quem estudou na turma, avisando a turma atual de quem já mudou", async () => {
+  it("lista quem estudou na turma só com o nome, sem a turma de outro ano", async () => {
     prismaMock.class.findFirst.mockResolvedValue({ name: T2026.name, year: 2026 });
     prismaMock.student.findMany.mockResolvedValue([
-      { id: "br", name: "Bruno", classId: T2026.id, class: { name: T2026.name, year: 2026 } },
-      { id: "gi", name: "Giovanna", classId: T2027.id, class: { name: T2027.name, year: 2027 } },
+      { id: "br", name: "Bruno" },
+      { id: "gi", name: "Giovanna" },
     ]);
     const r = await alunosDaTurma(new NextRequest("http://t"), { params: Promise.resolve({ classId: T2026.id }) } as never);
     expect(r.status).toBe(200);
     expect((await r.json()).students).toEqual([
-      { id: "br", name: "Bruno", turmaAtual: null },
-      { id: "gi", name: "Giovanna", turmaAtual: "2º Ano A (2027)" },
+      { id: "br", name: "Bruno" },
+      { id: "gi", name: "Giovanna" },
     ]);
     // A consulta pega a turma atual OU o registro da turma no ano.
     expect(prismaMock.student.findMany.mock.calls[0][0].where).toMatchObject({
