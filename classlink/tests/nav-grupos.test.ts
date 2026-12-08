@@ -6,6 +6,19 @@ describe("menu lateral agrupado", () => {
     const grupos = agruparLinks(getNavLinks({ role: "GUARDIAN", isCoordenacao: false }));
     expect(grupos.map((g) => g.titulo)).toEqual(["Comunicação", "Dia a dia", "Meu(s) filho(s)", "Ajuda"]);
     expect(grupos[0].links.map((l) => l.label)).toEqual(["Mural", "Comunicados", "Enquetes", "Mensagens"]);
+    expect(grupos[1].links.map((l) => l.label)).toContain("Calendário");
+  });
+
+  it("Calendário fica no Dia a dia para direção, coordenação, professor e família", () => {
+    for (const user of [
+      { role: "ADMIN", isCoordenacao: false },
+      { role: "STAFF", isCoordenacao: true },
+      { role: "STAFF", isCoordenacao: false },
+      { role: "GUARDIAN", isCoordenacao: false },
+    ] as const) {
+      const diaADia = agruparLinks(getNavLinks(user)).find((g) => g.titulo === "Dia a dia");
+      expect(diaADia?.links.some((l) => l.href === "/dashboard/calendario" && l.label === "Calendário")).toBe(true);
+    }
   });
 
   it("direção: o que não tem seção própria cai em Gestão e nenhum link se perde", () => {
