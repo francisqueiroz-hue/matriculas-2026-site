@@ -348,7 +348,7 @@ export default function CalendarioPage() {
             />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold leading-tight text-white print:text-lg">
+            <h1 className="text-xl font-bold leading-tight text-white print:text-lg" style={{ color: "#fff" }}>
               {TITULO_CALENDARIO} {calendario.ano}
             </h1>
             <p className="truncate text-sm text-white print:text-xs">{SUBTITULO_CALENDARIO}</p>
