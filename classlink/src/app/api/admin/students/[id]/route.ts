@@ -5,6 +5,7 @@ import { excluirAluno } from "@/lib/exclusao";
 import { handleApiError } from "@/lib/http";
 import { updateStudentSchema } from "@/lib/validators";
 import { alteracoesAluno } from "@/lib/historico-cadastro";
+import { rotuloTurno } from "@/lib/turno-aluno";
 import { registrarTrocaDeTurma } from "@/lib/turma-no-ano";
 import {
   CODIGO_CONTRATO_ANTERIOR_NAO_QUITADO,
@@ -43,9 +44,22 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
 
       const novoNascimento = body.birthDate ? new Date(body.birthDate) : existing.birthDate;
       const novoInep = body.codigoInep === undefined ? existing.codigoInep : body.codigoInep || null;
+      const novoTurno = body.turno === undefined ? existing.turno : body.turno;
       const alteracoes = alteracoesAluno(
-        { nome: existing.name, turma: existing.class, nascimento: existing.birthDate, codigoInep: existing.codigoInep },
-        { nome: body.name || existing.name, turma: novaTurma ?? existing.class, nascimento: novoNascimento, codigoInep: novoInep },
+        {
+          nome: existing.name,
+          turma: existing.class,
+          nascimento: existing.birthDate,
+          codigoInep: existing.codigoInep,
+          turno: rotuloTurno(existing.turno) || null,
+        },
+        {
+          nome: body.name || existing.name,
+          turma: novaTurma ?? existing.class,
+          nascimento: novoNascimento,
+          codigoInep: novoInep,
+          turno: rotuloTurno(novoTurno) || null,
+        },
       );
 
       const atualizado = await tx.student.update({
@@ -55,6 +69,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
           ...(body.classId ? { classId: body.classId } : {}),
           ...(body.birthDate ? { birthDate: novoNascimento } : {}),
           ...(body.codigoInep !== undefined ? { codigoInep: novoInep } : {}),
+          ...(body.turno !== undefined ? { turno: novoTurno } : {}),
         },
       });
       // A turma de onde sai fica como a turma dele naquele ano (Notas/boletim do ano anterior).
