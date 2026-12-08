@@ -68,9 +68,9 @@ async function exigirAnoDeEscrita(ano: number, schoolId: string, criarSeNaoExist
  * Relatórios do aluno, do mais recente para o mais antigo. Direção, coordenação e a professora da
  * turma veem todos os anos (inclusive os ainda não liberados e os de ano anterior, que a
  * escola pode completar e editar); a família vê só os liberados do próprio filho e só os do
- * `anoFamilia` (o maior entre o ano da turma atual e o ano corrente) — ano anterior não volta
- * para a família, mesmo
- * com o aluno matriculado.
+ * ano corrente do calendário (`anoFamilia`) — até 31/12/2026, o de 2026, mesmo com o aluno já
+ * em turma de 2027; virado o ano, o ano anterior não volta para a família, mesmo com o aluno
+ * matriculado.
  */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/alunos/[id]/relatorio">) {
   try {
@@ -178,9 +178,10 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/alunos
     });
 
     let familiaAvisada = false;
-    // Ano anterior pode ser completado/liberado pela escola, mas a família não tem acesso a
-    // ele: não faz sentido avisá-la de um relatório que ela não consegue abrir.
-    if (ano >= anoAtualNaEscola() && !atual.familiaAvisadaEm) {
+    // A família só vê o relatório do ano corrente: liberar ano anterior (só a escola acessa) ou
+    // ano seguinte (ela só abre quando o calendário virar) não gera aviso de algo que ela ainda
+    // não consegue abrir.
+    if (ano === anoAtualNaEscola() && !atual.familiaAvisadaEm) {
       // Marca antes de enviar: dois cliques ao mesmo tempo não avisam duas vezes.
       const marcado = await prisma.relatorioInfantil.updateMany({
         where: { studentId: id, ano, semestre, familiaAvisadaEm: null },

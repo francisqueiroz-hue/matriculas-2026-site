@@ -335,17 +335,17 @@ describe("menu", () => {
   });
 });
 
-describe("fechamento do ano anterior para a família (Francis, 07/12/2026)", () => {
-  const aluno2027 = { id: "a1", name: "Lia Souza", classId: "t27", class: { name: "Pré I", year: 2027 } };
+describe("ano corrente para a família, mesmo com aluno já na turma do ano seguinte (Francis, 08/12/2026)", () => {
+  const alunoAnoSeguinte = { id: "a1", name: "Lia Souza", classId: "t-seguinte", class: { name: "Pré I", year: ANO + 1 } };
 
-  it("família com turma de 2027: a lista só pede relatório de 2027; a equipe continua vendo todos os anos", async () => {
-    prismaMock.student.findFirst.mockResolvedValue(aluno2027);
+  it("família com turma do ano seguinte: a lista pede o relatório liberado do ano corrente; a equipe continua vendo todos os anos", async () => {
+    prismaMock.student.findFirst.mockResolvedValue(alunoAnoSeguinte);
     sessaoMock.atual = MAE;
     expect((await GET(req(), ctx)).status).toBe(200);
     expect(prismaMock.relatorioInfantil.findMany.mock.calls.at(-1)![0].where).toEqual({
       studentId: "a1",
       liberadoEm: { not: null },
-      ano: 2027,
+      ano: ANO,
     });
 
     sessaoMock.atual = DIRECAO;
@@ -353,21 +353,23 @@ describe("fechamento do ano anterior para a família (Francis, 07/12/2026)", () 
     expect(prismaMock.relatorioInfantil.findMany.mock.calls.at(-1)![0].where).toEqual({ studentId: "a1" });
   });
 
-  it("PDF: família com turma de 2027 não baixa o relatório de 2026 (404 de inexistente); equipe baixa", async () => {
-    prismaMock.student.findFirst.mockResolvedValue(aluno2027);
+  it("PDF: família baixa o relatório liberado do ano corrente mesmo com turma do ano seguinte; ano seguinte e anterior são 404", async () => {
+    prismaMock.student.findFirst.mockResolvedValue(alunoAnoSeguinte);
     prismaMock.relatorioInfantil.findFirst.mockResolvedValue({ conteudo: completo() });
 
     sessaoMock.atual = MAE;
-    const r = await pdf(new NextRequest("http://t/api/alunos/a1/relatorio/pdf?ano=2026&semestre=2"), ctx);
+    // Até 31/12 do ano corrente, a família baixa o relatório dele (liberado após a reunião).
+    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx)).status).toBe(200);
+
+    prismaMock.relatorioInfantil.findFirst.mockClear();
+    const r = await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO + 1}&semestre=1`), ctx);
     expect(r.status).toBe(404);
     expect((await r.json()).error).toBe("Relatório não encontrado.");
     expect(prismaMock.relatorioInfantil.findFirst).not.toHaveBeenCalled();
-
-    // No ano da turma atual, a família baixa normalmente.
-    expect((await pdf(new NextRequest("http://t/api/alunos/a1/relatorio/pdf?ano=2027&semestre=2"), ctx)).status).toBe(200);
+    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO - 1}&semestre=2`), ctx)).status).toBe(404);
 
     sessaoMock.atual = DIRECAO;
-    expect((await pdf(new NextRequest("http://t/api/alunos/a1/relatorio/pdf?ano=2026&semestre=2"), ctx)).status).toBe(200);
+    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx)).status).toBe(200);
   });
 });
 
@@ -395,14 +397,11 @@ describe("anos do seletor e ano anterior editável pela escola (Francis, 08/12/2
     expect(anosDoSeletorRelatorio([], janeiro2027)).toEqual([2027, 2028]);
   });
 
-  it("ano da família: maior entre turma atual e ano corrente", () => {
-    // Já passou para turma de 2027: em dez/2026 a família já não vê o de 2026.
-    expect(anoRelatorioDaFamilia(2027, dezembro2026)).toBe(2027);
-    // Ainda apontando para turma de 2026 em jan/2027: também não vê o de 2026.
-    expect(anoRelatorioDaFamilia(2026, janeiro2027)).toBe(2027);
-    expect(anoRelatorioDaFamilia(2026, dezembro2026)).toBe(2026);
-    expect(anoRelatorioDaFamilia(2027, janeiro2027)).toBe(2027);
-    expect(anoRelatorioDaFamilia(null, dezembro2026)).toBe(-1);
+  it("ano da família: o ano corrente do calendário, sem depender da turma do aluno", () => {
+    // Até 31/12/2026, a família vê o relatório liberado de 2026, mesmo com o aluno já em
+    // turma de 2027; virado o ano, só o de 2027 — o de 2026 fica só com a escola.
+    expect(anoRelatorioDaFamilia(dezembro2026)).toBe(2026);
+    expect(anoRelatorioDaFamilia(janeiro2027)).toBe(2027);
   });
 
   it("escola completa/edita, libera, recolhe e exclui rascunho de ano anterior com relatório", async () => {
@@ -437,6 +436,14 @@ describe("anos do seletor e ano anterior editável pela escola (Francis, 08/12/2
     });
   });
 
+  it("liberar relatório do ano seguinte não avisa a família (ela só abre quando o calendário virar)", async () => {
+    prismaMock.relatorioInfantil.findUnique.mockResolvedValue({ conteudo: completo(), liberadoEm: null, familiaAvisadaEm: null });
+    const liberar = await PATCH(req("PATCH", { ano: ANO + 1, semestre: 1, acao: "LIBERAR" }), ctx);
+    expect(liberar.status).toBe(200);
+    expect((await liberar.json()).familiaAvisada).toBe(false);
+    expect(pushMock.notifyUsers).not.toHaveBeenCalled();
+  });
+
   it("ano anterior vazio não é criado pela API (ele nem aparece no seletor)", async () => {
     prismaMock.relatorioInfantil.findFirst.mockResolvedValue(null);
     const put = await PUT(req("PUT", { ano: ANO - 1, semestre: 2, conteudo: completo() }), ctx);
@@ -468,9 +475,9 @@ describe("anos do seletor e ano anterior editável pela escola (Francis, 08/12/2
     expect(prismaMock.relatorioInfantil.findFirst).not.toHaveBeenCalled();
   });
 
-  it("família com aluno já em turma do ano seguinte e registro do ano corrente: não vê o ano corrente", async () => {
-    // Cadastro já na turma de ANO+1, com registro turma-por-ano de ANO (a turma vigente de
-    // exibição seria a de ANO — ela não pode reabrir o relatório de ANO para a família).
+  it("família com aluno já em turma do ano seguinte e registro do ano corrente: vê o ano corrente até 31/12", async () => {
+    // Cadastro já na turma de ANO+1, com registro turma-por-ano de ANO: até o fim do ano
+    // corrente a família visualiza e baixa o relatório liberado de ANO; o de ANO+1, ainda não.
     prismaMock.student.findFirst.mockResolvedValue({
       id: "a1",
       name: "Lia Souza",
@@ -488,10 +495,10 @@ describe("anos do seletor e ano anterior editável pela escola (Francis, 08/12/2
     expect(prismaMock.relatorioInfantil.findMany.mock.calls.at(-1)![0].where).toEqual({
       studentId: "a1",
       liberadoEm: { not: null },
-      ano: ANO + 1,
+      ano: ANO,
     });
-    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx)).status).toBe(404);
-    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO + 1}&semestre=1`), ctx)).status).toBe(200);
+    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO}&semestre=2`), ctx)).status).toBe(200);
+    expect((await pdf(new NextRequest(`http://t/api/alunos/a1/relatorio/pdf?ano=${ANO + 1}&semestre=1`), ctx)).status).toBe(404);
   });
 
   it("família com aluno ainda apontando para turma do ano anterior: não vê o ano anterior", async () => {
