@@ -18,8 +18,9 @@ import {
  *   npm run semear:2027            → só simula e relata (não grava nada)
  *   npm run semear:2027 -- --aplicar → grava, de forma idempotente
  *
- * - Agenda: datas do Calendário Escolar 2027 como eventos de toda a escola, com
- *   visualização a partir de 01/01/2027 (famílias/professores só veem então).
+ * - Agenda: datas do Calendário Escolar 2027 como eventos de toda a escola,
+ *   liberados no dia 28 do mês anterior ao mês do evento (janeiro a partir de
+ *   28/12/2026; famílias/professores só veem a partir da liberação).
  * - Cardápio: cada semana de aula de 2027 com cardápio AGENDADO por turma de 2027,
  *   em rodízio dos dois conteúdos reais de out/2026 por segmento; a publicação
  *   automática de segunda-feira (cron + abertura do app) lança cada semana.
@@ -120,7 +121,7 @@ async function main() {
   console.log(`Escola: ${escola.name} (${schoolId}) · autor: ${autor.name}`);
   console.log(
     `Agenda ${ANO}: ${eventosAgenda.length} eventos do calendário, ${eventosNovos.length} novos, ` +
-      `${eventosAgenda.length - eventosNovos.length} já existentes (pulados). Visualização a partir de 01/01/2027.`,
+      `${eventosAgenda.length - eventosNovos.length} já existentes (pulados). Liberação no dia 28 do mês anterior.`,
   );
   console.log(
     `Cardápio ${ANO}: ${semanas.length} semanas de aula (${semanas[0].semanaInicio} a ${semanas.at(-1)!.semanaInicio}) × ` +

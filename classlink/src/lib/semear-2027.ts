@@ -2,7 +2,7 @@ import { DIAS, somarDias, segundaDaSemana, type ConteudoCardapio, type Dia } fro
 
 /**
  * Semeadura programada de 2027 (Francis, 08/12/2026): as datas do Calendário Escolar
- * 2027 entram na Agenda com visualização a partir de 01/01/2027, e o cardápio de cada
+ * 2027 entram na Agenda liberadas no fim do mês anterior (dia 28), e o cardápio de cada
  * semana de aula de 2027 fica AGENDADO por turma (publicação automática na segunda,
  * pelo mecanismo existente). Este módulo só monta os dados (funções puras, testáveis);
  * quem grava é `scripts/semear-agenda-cardapio-2027.ts`, de forma idempotente.
@@ -22,8 +22,19 @@ export interface EventoCalendarioSemeadura {
   contaLetivo: boolean;
 }
 
-/** Visualização dos eventos de 2027 na agenda: a partir de 01/01/2027 (meia-noite de Brasília). */
-export const VISUALIZACAO_AGENDA_2027 = new Date("2027-01-01T03:00:00.000Z");
+/**
+ * Liberação dos eventos de 2027 na agenda (Francis, 08/12/2026): no fim do mês
+ * anterior ao mês do evento, dia 28 — janeiro a partir de 28/12/2026, fevereiro a
+ * partir de 28/01/2027, e assim sucessivamente. Meia-noite de Brasília; em período
+ * que atravessa meses vale o mês do início.
+ */
+export function visualizacaoAgenda2027(inicio: string): Date {
+  const [ano, mes] = inicio.split("-").map(Number);
+  const anoAnterior = mes === 1 ? ano - 1 : ano;
+  const mesAnterior = mes === 1 ? 12 : mes - 1;
+  const mm = String(mesAnterior).padStart(2, "0");
+  return new Date(`${anoAnterior}-${mm}-28T03:00:00.000Z`);
+}
 
 export interface EventoAgendaSemeadura {
   title: string;
@@ -47,7 +58,7 @@ export function montarEventosAgenda2027(eventos: EventoCalendarioSemeadura[]): E
       description: "Calendário Escolar 2027",
       startsAt: new Date(`${e.inicio}T12:00:00.000Z`),
       endsAt: e.fim > e.inicio ? new Date(`${e.fim}T12:00:00.000Z`) : null,
-      visibleFrom: VISUALIZACAO_AGENDA_2027,
+      visibleFrom: visualizacaoAgenda2027(e.inicio),
     }))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.title.localeCompare(b.title));
 }
