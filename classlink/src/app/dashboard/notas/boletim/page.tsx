@@ -33,7 +33,11 @@ function EditorBoletim() {
   const params = useSearchParams();
   const aluno = params.get("aluno");
   const turma = params.get("turma");
-  const consulta = aluno ? `aluno=${encodeURIComponent(aluno)}` : turma ? `turma=${encodeURIComponent(turma)}` : null;
+  // aluno + turma: o aluno naquela turma (ex.: 1º ano de 2026 de quem já passou para 2027).
+  const consulta =
+    aluno || turma
+      ? [aluno && `aluno=${encodeURIComponent(aluno)}`, turma && `turma=${encodeURIComponent(turma)}`].filter(Boolean).join("&")
+      : null;
 
   const [modelo, setModelo] = useState<ModeloBoletim | null>(null);
   const [ano, setAno] = useState(new Date().getFullYear());
@@ -101,7 +105,7 @@ function EditorBoletim() {
     setOcupado("pdf");
     try {
       const nome = lista.length === 1 ? `boletim-${ano}-${lista[0].aluno}.pdf` : `boletins-${ano}-${lista[0].turma}.pdf`;
-      const corpo = { modelo, boletins: lista.map(({ aluno: _aluno, ...resto }) => (void _aluno, resto)) };
+      const corpo = { modelo, ...(turma ? { turmaId: turma } : {}), boletins: lista.map(({ aluno: _aluno, ...resto }) => (void _aluno, resto)) };
       const arquivo = await obterPdf("/api/notas/boletim-pdf", nome, { method: "POST", body: JSON.stringify(corpo) });
       if (!abrirArquivo(arquivo)) salvarArquivo(arquivo);
     } catch (err) {

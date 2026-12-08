@@ -8,6 +8,7 @@ const prismaMock = vi.hoisted(() => {
     user: { findUnique: vi.fn(async () => ({ role: "ADMIN", funcao: "DIRECAO" })) },
     class: { findFirst: vi.fn() },
     alteracaoCadastro: { createMany: vi.fn(), findMany: vi.fn() },
+    alunoTurmaAno: { upsert: vi.fn(), deleteMany: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(async () => []),
   };
