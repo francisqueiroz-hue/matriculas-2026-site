@@ -55,9 +55,10 @@ export function sugerirTurmas(pacote: Pacote, turmas: { id: string; name: string
   pacote.segmentos.forEach((seg, i) => {
     mapa[i] = turmas
       .filter((t) => {
-        // O padrão começa no início de uma palavra: "1 ano" casa com "1º Ano A", não com "11º Ano".
+        // O padrão casa palavra(s) inteira(s): "1 ano" casa com "1º Ano A", não com
+        // "11º Ano"; e "maternal i" não captura "Maternal II" (Educação Infantil).
         const nome = ` ${normalizar(t.name)} `;
-        const casa = (padrao: string) => nome.includes(` ${normalizar(padrao)}`);
+        const casa = (padrao: string) => nome.includes(` ${normalizar(padrao).trim()} `);
         if (usadas.has(t.id) || (seg.naoSugerir ?? []).some(casa)) return false;
         return (seg.sugestao ?? []).some(casa);
       })

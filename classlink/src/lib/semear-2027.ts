@@ -111,12 +111,18 @@ export function semanasLetivas2027(
   return semanas;
 }
 
-/** Segmentos do cardápio, como em 2026: berçário, maternal, pré e fundamental. */
+/**
+ * Segmentos do cardápio da nutricionista: berçário; maternalzinho e Maternal I;
+ * Educação Infantil (2 a 5 anos) — Maternal II junto com o Pré; fundamental.
+ */
 export type SegmentoCardapio = "BERCARIO" | "MATERNAL" | "PRE" | "FUNDAMENTAL";
 
 export function segmentoDaTurma(nomeTurma: string): SegmentoCardapio | null {
   const nome = nomeTurma.toLowerCase();
   if (nome.startsWith("berçário") || nome.startsWith("bercario")) return "BERCARIO";
+  // Maternal II é Educação Infantil (2 a 5 anos), mesmo cardápio do Pré — antes
+  // da regra genérica do maternal, senão cai no cardápio do Maternal I.
+  if (/^maternal\s+(ii|2)\b/.test(nome)) return "PRE";
   if (nome.startsWith("maternal")) return "MATERNAL";
   if (nome.startsWith("pré") || nome.startsWith("pre")) return "PRE";
   if (/^\d+º ano/.test(nome)) return "FUNDAMENTAL";
@@ -140,6 +146,12 @@ export interface CardapioSemeadura {
  * Cardápios AGENDADOS de 2027: para cada semana de aula e cada turma de 2027, o
  * conteúdo do segmento alternando os dois modelos de 2026 (semana par = modelo A,
  * semana ímpar = modelo B). Dia sem aula: itens em branco + nota, como em 2026.
+ *
+ * Dia de aula nunca fica em branco: o modelo A (semana de 12/10/2026) traz a
+ * quinta vazia por feriado, e copiar literal publicaria quinta letiva sem
+ * cardápio em 2027. Item em branco em dia de aula é reposto pelo mesmo dia do
+ * outro modelo do segmento (itens reais da nutricionista); se os dois modelos
+ * estiverem em branco, a semeadura para com erro em vez de agendar vazio.
  */
 export function montarCardapios2027(
   semanas: SemanaLetiva2027[],
@@ -152,6 +164,7 @@ export function montarCardapios2027(
       const segmento = segmentoDaTurma(turma.name);
       if (!segmento) continue;
       const modelo = modelos[segmento][indice % 2];
+      const outroModelo = modelos[segmento][(indice + 1) % 2];
       const conteudo: ConteudoCardapio = {
         refeicoes: [...modelo.conteudo.refeicoes],
         itens: Object.fromEntries(
@@ -159,7 +172,17 @@ export function montarCardapios2027(
             dia,
             semana.semCardapio[dia]
               ? modelo.conteudo.refeicoes.map(() => "")
-              : [...modelo.conteudo.itens[dia]],
+              : modelo.conteudo.itens[dia].map((item, i) => {
+                  if (item.trim() !== "") return item;
+                  const reposicao = outroModelo.conteudo.itens[dia][i] ?? "";
+                  if (reposicao.trim() === "") {
+                    throw new Error(
+                      `Cardápio de ${turma.name} na semana de ${semana.semanaInicio}: ` +
+                        `dia de aula (${dia}) em branco nos dois modelos de 2026.`,
+                    );
+                  }
+                  return reposicao;
+                }),
           ]),
         ) as ConteudoCardapio["itens"],
         ...(Object.keys(semana.semCardapio).length > 0 ? { semCardapio: { ...semana.semCardapio } } : {}),
