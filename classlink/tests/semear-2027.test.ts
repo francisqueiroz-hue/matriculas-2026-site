@@ -107,12 +107,54 @@ describe("semanas de aula e cardápio 2027", () => {
     expect(conselho.semCardapio).toEqual({ qua: "Conselho de classe (recesso)" });
   });
 
-  it("segmento por nome de turma, como em 2026", () => {
+  it("segmento por nome de turma, como no cardápio da nutricionista", () => {
     expect(segmentoDaTurma("Berçário")).toBe("BERCARIO");
     expect(segmentoDaTurma("Maternalzinho")).toBe("MATERNAL");
+    expect(segmentoDaTurma("Maternal I")).toBe("MATERNAL");
+    // Maternal II é Educação Infantil (2 a 5 anos): mesmo cardápio do Pré.
+    expect(segmentoDaTurma("Maternal II")).toBe("PRE");
+    expect(segmentoDaTurma("Maternal 2")).toBe("PRE");
+    expect(segmentoDaTurma("Pré I")).toBe("PRE");
     expect(segmentoDaTurma("Pré II")).toBe("PRE");
     expect(segmentoDaTurma("2º Ano A (2027)")).toBe("FUNDAMENTAL");
     expect(segmentoDaTurma("5º Ano A (2026)")).toBe("FUNDAMENTAL");
+  });
+
+  it("Maternal II recebe o conteúdo do Pré, não o do Maternal I", () => {
+    const cardapios = montarCardapios2027(semanas, TURMAS_2027, MODELOS);
+    const maternalII = cardapios.filter((c) => c.turma === "Maternal II");
+    const preI = cardapios.filter((c) => c.turma === "Pré I");
+    const maternalI = cardapios.filter((c) => c.turma === "Maternal I");
+    expect(maternalII).toHaveLength(42);
+    maternalII.forEach((c, i) => {
+      expect(c.conteudo).toEqual(preI[i].conteudo);
+      expect(c.conteudo.itens.seg).not.toEqual(maternalI[i].conteudo.itens.seg);
+    });
+  });
+
+  it("quinta em branco do modelo A é reposta pelo modelo B em dia de aula", () => {
+    // Modelo A com a quinta vazia (feriado na semana de 12/10/2026).
+    const modelosComQuintaVazia = structuredClone(MODELOS);
+    for (const segmento of Object.keys(modelosComQuintaVazia) as SegmentoCardapio[]) {
+      modelosComQuintaVazia[segmento][0].conteudo.itens.qui = ["", "", "", "", ""];
+    }
+    const cardapios = montarCardapios2027(semanas, TURMAS_2027, modelosComQuintaVazia);
+    for (const c of cardapios) {
+      for (const dia of ["seg", "ter", "qua", "qui", "sex"] as const) {
+        if (c.conteudo.semCardapio?.[dia]) continue;
+        expect(c.conteudo.itens[dia].every((item) => item.trim() !== "")).toBe(true);
+      }
+    }
+    // Primeira semana (modelo A): quinta de 04/02/2027 vem do modelo B.
+    const primeira = cardapios.find((c) => c.turma === "Berçário" && c.semanaInicio === "2027-02-01")!;
+    expect(primeira.conteudo.itens.qui[1]).toBe("Almoço berçário B");
+  });
+
+  it("dia de aula em branco nos dois modelos para a semeadura com erro", () => {
+    const modelosVazios = structuredClone(MODELOS);
+    modelosVazios.BERCARIO[0].conteudo.itens.qui = ["", "", "", "", ""];
+    modelosVazios.BERCARIO[1].conteudo.itens.qui = ["", "", "", "", ""];
+    expect(() => montarCardapios2027(semanas, TURMAS_2027, modelosVazios)).toThrow(/em branco nos dois modelos/);
   });
 
   it("336 cardápios (42 semanas × 8 turmas), rodízio A/B e conteúdo válido", () => {

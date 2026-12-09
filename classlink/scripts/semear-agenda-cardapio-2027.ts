@@ -93,6 +93,11 @@ async function main() {
       where: { schoolId, semanaInicio: new Date(`${semana}T00:00:00.000Z`) },
       include: { class: { select: { name: true } } },
     });
+    // Modelo de cada segmento vem da turma típica dele: o PRE, do Pré (não do
+    // Maternal II, que em 2026 recebeu o cardápio do Maternal I por engano).
+    const preferencia = (nome: string) =>
+      /^pré|^pre/i.test(nome) ? 0 : /^maternalzinho|^maternal\s+(i|1)\b/i.test(nome) ? 0 : 1;
+    daSemana.sort((a, b) => preferencia(a.class?.name ?? "") - preferencia(b.class?.name ?? ""));
     for (const cardapio of daSemana) {
       const segmento = cardapio.class ? segmentoDaTurma(cardapio.class.name) : null;
       if (!segmento) continue;
