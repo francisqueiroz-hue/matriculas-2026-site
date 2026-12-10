@@ -72,6 +72,7 @@ export async function GET(request: NextRequest) {
         mesReferencia: true,
         status: true,
         valor: true,
+        vencimento: true,
         codigoSolicitacao: true,
         student: {
           select: {
