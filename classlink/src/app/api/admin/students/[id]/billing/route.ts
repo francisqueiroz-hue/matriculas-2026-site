@@ -4,12 +4,12 @@ import { requireDirecao } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { setMensalidadeSchema } from "@/lib/validators";
 import { alteracoesFinanceiro } from "@/lib/historico-cadastro";
-import { DIA_VENCIMENTO_PADRAO } from "@/lib/billing";
 
 /**
- * Configura o valor de mensalidade de um aluno específico (o vencimento é sempre dia 05),
- * ou marca o aluno como isento (bolsista), o que apaga a mensalidade. Mudanças de mensalidade e
- * de isenção ficam no histórico de cadastro.
+ * Configura a mensalidade de um aluno específico, o dia de vencimento do boleto (padrão dia 05;
+ * aluno novo pode ter outro dia, ex.: 10 ou o dia de entrada, com o primeiro mês proporcional)
+ * ou marca o aluno como isento (bolsista), o que apaga a mensalidade. Só a direção altera.
+ * Boletos já emitidos e contratos já configurados não mudam. Mudanças ficam no histórico.
  */
 export async function PUT(request: NextRequest, ctx: RouteContext<"/api/admin/students/[id]/billing">) {
   try {
@@ -21,15 +21,24 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/admin/st
       await tx.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ${id} FOR UPDATE`;
       const student = await tx.student.findFirst({
         where: { id, schoolId: session.schoolId },
-        select: { mensalidadeValor: true, bolsista: true },
+        select: { mensalidadeValor: true, bolsista: true, diaVencimento: true, primeiroMesProporcional: true },
       });
       if (!student) return null;
 
       const bolsista = body.bolsista ?? student.bolsista;
       const mensalidadeValor = bolsista ? null : body.mensalidadeValor;
+      // Ausente = mantém o que está; null = volta ao padrão (dia 05, sem mês proporcional).
+      const diaVencimento = body.diaVencimento === undefined ? student.diaVencimento : body.diaVencimento;
+      const primeiroMesProporcional =
+        body.primeiroMesProporcional === undefined ? student.primeiroMesProporcional : body.primeiroMesProporcional;
       const alteracoes = alteracoesFinanceiro(
-        { mensalidade: student.mensalidadeValor === null ? null : Number(student.mensalidadeValor), bolsista: student.bolsista },
-        { mensalidade: mensalidadeValor, bolsista },
+        {
+          mensalidade: student.mensalidadeValor === null ? null : Number(student.mensalidadeValor),
+          bolsista: student.bolsista,
+          diaVencimento: student.diaVencimento,
+          primeiroMesProporcional: student.primeiroMesProporcional,
+        },
+        { mensalidade: mensalidadeValor, bolsista, diaVencimento, primeiroMesProporcional },
       );
 
       const atualizado = await tx.student.update({
@@ -37,9 +46,10 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/admin/st
         data: {
           mensalidadeValor,
           bolsista,
-          diaVencimento: DIA_VENCIMENTO_PADRAO,
+          diaVencimento,
+          primeiroMesProporcional,
         },
-        select: { id: true, mensalidadeValor: true, diaVencimento: true, bolsista: true },
+        select: { id: true, mensalidadeValor: true, diaVencimento: true, primeiroMesProporcional: true, bolsista: true },
       });
       if (alteracoes.length > 0) {
         await tx.alteracaoCadastro.createMany({

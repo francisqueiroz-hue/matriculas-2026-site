@@ -203,7 +203,10 @@ export const responderComunicadoSchema = z.object({
 
 export const setMensalidadeSchema = z.object({
   mensalidadeValor: z.number().min(0).max(1_000_000).nullable(),
+  // Dia de vencimento escolhido pela direção (padrão 05). Ausente = não muda; null = volta ao padrão.
   diaVencimento: z.number().int().min(1).max(28).nullable().optional(),
+  // Primeiro mês proporcional de quem entra no meio do mês ("AAAA-MM"). Ausente = não muda.
+  primeiroMesProporcional: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().optional(),
   // Isento (bolsista): a mensalidade é apagada. Ausente = não muda.
   bolsista: z.boolean().optional(),
 });

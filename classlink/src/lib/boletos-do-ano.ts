@@ -1,10 +1,12 @@
 // Boletos do ano emitidos pela própria família (regra pura, sem servidor): a partir do contrato
-// assinado, as parcelas do ano letivo, uma por mês, com vencimento no dia 05. Decide o que pode
+// assinado, as parcelas do ano letivo, uma por mês, vencendo no dia do contrato (padrão dia 05;
+// aluno novo pode ter outro dia escolhido pela direção). Decide o que pode
 // ser emitido agora e o que fica de fora, sempre com o motivo. Nunca inventa valor: sem contrato
 // com valor de parcela (ou com desconto de pontualidade, que o boleto ainda não leva), a família
 // não emite e a escola segue como hoje.
 import { DIA_VENCIMENTO_MENSALIDADE, MODELO_CONTRATO_2027, valoresDoContrato, type CondicoesContrato } from "./contrato-modelo/tipos";
 import { conferirValor } from "./contrato-modelo/conferencia";
+import { valorProporcionalPrimeiroMes } from "./billing";
 
 /** Menor valor que o Banco Inter aceita num boleto. */
 export const VALOR_MINIMO_INTER = 2.5;
@@ -15,6 +17,12 @@ export interface ContratoDoAno {
   valores: { parcelas: number; vencimentoDia: number; parcelaBruta: number; parcelaLiquida: number; bolsista: boolean } | null;
   /** "Primeiro e último vencimento" escrito no contrato, ex.: "05/01/2027 a 05/12/2027". */
   primeiroUltimo: string | null;
+  /**
+   * Mês de entrada de quem entra no decorrer do ano ("AAAA-MM", Student.primeiroMesProporcional
+   * ou o gravado no contrato): a 1ª parcela é proporcional e só a escola lança — a família não
+   * emite o valor cheio desse mês.
+   */
+  primeiroMesProporcional?: string | null;
 }
 
 export interface BoletoExistente {
@@ -84,8 +92,8 @@ export function planoDoAno(contrato: ContratoDoAno, existentes: BoletoExistente[
   if (v.parcelaBruta < VALOR_MINIMO_INTER) {
     return { bloqueio: `Parcela abaixo do mínimo do banco (${brl(VALOR_MINIMO_INTER)}). Fale com a secretaria.`, parcela: v.parcelaBruta, meses: [] };
   }
-  if (v.vencimentoDia !== DIA_VENCIMENTO_MENSALIDADE) {
-    return { bloqueio: "O vencimento do contrato é diferente do dia 05. Fale com a secretaria.", parcela: v.parcelaBruta, meses: [] };
+  if (!(Number.isInteger(v.vencimentoDia) && v.vencimentoDia >= 1 && v.vencimentoDia <= 28)) {
+    return { bloqueio: "O dia de vencimento do contrato está fora do padrão. Fale com a secretaria.", parcela: v.parcelaBruta, meses: [] };
   }
   const inicio = primeiroMesDasParcelas(contrato.primeiroUltimo, contrato.anoLetivo);
   if (inicio === null || !(v.parcelas >= 1) || inicio + v.parcelas > 12) {
@@ -98,10 +106,22 @@ export function planoDoAno(contrato: ContratoDoAno, existentes: BoletoExistente[
   for (let i = 0; i < v.parcelas; i++) {
     const mes = inicio + i;
     const mesReferencia = `${contrato.anoLetivo}-${doisDigitos(mes + 1)}`;
-    const vencimento = `${mesReferencia}-${doisDigitos(DIA_VENCIMENTO_MENSALIDADE)}`;
-    const venceEm = new Date(contrato.anoLetivo, mes, DIA_VENCIMENTO_MENSALIDADE);
-    const base = { mesReferencia, vencimento, valor: v.parcelaBruta };
+    const vencimento = `${mesReferencia}-${doisDigitos(v.vencimentoDia)}`;
+    const venceEm = new Date(contrato.anoLetivo, mes, v.vencimentoDia);
+    // Entrada no decorrer do ano: meses antes da entrada não existem para a família, e o mês
+    // de entrada vale o proporcional (lançado pela escola), nunca a parcela cheia.
+    const proporcional = contrato.primeiroMesProporcional ?? null;
+    const ehMesProporcional = proporcional === mesReferencia;
+    const valorDoMes = ehMesProporcional
+      ? valorProporcionalPrimeiroMes(v.parcelaBruta, v.vencimentoDia, mesReferencia)
+      : v.parcelaBruta;
+    const base = { mesReferencia, vencimento, valor: valorDoMes };
     const b = porMes.get(mesReferencia);
+
+    if (proporcional && mesReferencia < proporcional && !b) {
+      meses.push({ ...base, situacao: "COM_A_ESCOLA", motivo: "Antes da entrada do aluno: fale com a secretaria." });
+      continue;
+    }
 
     if (b?.status === "PAGO") {
       meses.push({ ...base, valor: b.valor, situacao: "PAGO" });
@@ -125,10 +145,20 @@ export function planoDoAno(contrato: ContratoDoAno, existentes: BoletoExistente[
         meses.push({ ...base, valor: b.valor, situacao: "COM_A_ESCOLA", motivo: "Lançado para outro responsável." });
         continue;
       }
-      if (Math.round(b.valor * 100) !== Math.round(v.parcelaBruta * 100)) {
+      if (Math.round(b.valor * 100) !== Math.round(valorDoMes * 100)) {
         meses.push({ ...base, valor: b.valor, situacao: "COM_A_ESCOLA", motivo: `Lançado pela escola com ${brl(b.valor)}: fale com a secretaria.` });
         continue;
       }
+    }
+    if (ehMesProporcional && !b) {
+      // Escola ainda não lançou o proporcional: a família não emite (nem o cheio, nem o
+      // proporcional por conta própria) — fica "com a escola" no valor proporcional correto.
+      meses.push({
+        ...base,
+        situacao: "COM_A_ESCOLA",
+        motivo: `Primeira parcela proporcional (${brl(valorDoMes)}): lançada pela escola.`,
+      });
+      continue;
     }
     meses.push({ ...base, situacao: "A_EMITIR" });
   }
@@ -150,7 +180,7 @@ export const STATUS_CONTRATO_COBRAVEL = "COMPLETO";
  * contrato da renovação 2027 assinado com os valores em branco (o caso que a tela de Contratos
  * mostra como "enviado sem os valores de 2027"): vale o mesmo valor corrigido que a tela mostra
  * (mensalidade do cadastro + reajuste de 2027), em 12 parcelas de janeiro a dezembro com
- * vencimento no dia 05. A formalização é por aditivo, fora do app.
+ * vencimento no padrão dia 05 (contrato já configurado não muda). A formalização é por aditivo.
  */
 export function condicoesDeCobranca(
   contrato: { modelo: string | null; anoLetivo: number; condicoes: unknown },
@@ -159,7 +189,13 @@ export function condicoesDeCobranca(
   const c = contrato.condicoes as Partial<CondicoesContrato> | null;
   const primeiroUltimo = c?.config?.parcelas?.primeiroUltimo || null;
   const valores = valoresDoContrato(contrato.condicoes);
-  const base = { anoLetivo: contrato.anoLetivo, valores, primeiroUltimo, corrigidoPeloCadastro: false };
+  const base = {
+    anoLetivo: contrato.anoLetivo,
+    valores,
+    primeiroUltimo,
+    primeiroMesProporcional: c?.config?.parcelas?.primeiroMesProporcional ?? null,
+    corrigidoPeloCadastro: false,
+  };
   if (valores || contrato.modelo !== MODELO_CONTRATO_2027 || contrato.anoLetivo !== 2027 || aluno.bolsista) return base;
   const conf = conferirValor(contrato.condicoes, { mensalidade: aluno.mensalidadeValor, bolsista: false });
   if (conf.situacao !== "SEM_VALOR" || !conf.valorEsperado || !(conf.valorEsperado > 0)) return base;

@@ -68,7 +68,7 @@ export function PainelBancoInter({ aoMudar }: { aoMudar: () => void }) {
 
   async function alternarFamiliaEmite(ativo: boolean) {
     const pergunta = ativo
-      ? "Liberar para as famílias emitirem sozinhas, em Faturas, os boletos do ano do contrato assinado (uma parcela por mês, vencimento dia 05)? A lista de piloto continua valendo."
+      ? "Liberar para as famílias emitirem sozinhas, em Faturas, os boletos do ano do contrato assinado (uma parcela por mês, no dia de vencimento do contrato)? A lista de piloto continua valendo."
       : "Desligar a emissão dos boletos do ano pelas famílias? Os boletos já emitidos continuam valendo.";
     if (!window.confirm(pergunta)) return;
     setOcupado("familia");

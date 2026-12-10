@@ -1,5 +1,47 @@
-/** Vencimento das mensalidades: dia 05 de cada mês (o mesmo do contrato). */
+/**
+ * Vencimento das mensalidades: padrão dia 05 de cada mês (regra geral, decisão da direção).
+ * Aluno novo pode ter outro dia escolhido pela direção (Student.diaVencimento, 1–28); contratos
+ * já configurados/assinados mantêm o dia 05 (Francis, 10/12/2026).
+ */
 export const DIA_VENCIMENTO_PADRAO = 5;
+
+/** Dia de vencimento do aluno: o escolhido pela direção (1–28) ou o padrão da escola (05). */
+export function diaVencimentoDoAluno(diaDoAluno: number | null | undefined, diaPadraoEscola?: number | null): number {
+  const valido = (d: number | null | undefined): d is number => Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 28;
+  if (valido(diaDoAluno)) return diaDoAluno;
+  if (valido(diaPadraoEscola)) return diaPadraoEscola;
+  return DIA_VENCIMENTO_PADRAO;
+}
+
+/**
+ * Primeiro boleto de quem entra no decorrer do mês: proporcional aos dias corridos restantes
+ * do mês de entrada, incluindo o dia de entrada (ex.: entra 15/03 → 17/31 da mensalidade),
+ * vencendo no próprio dia de entrada. Nos meses seguintes, mensalidade cheia nesse dia.
+ * Arredonda para centavos.
+ */
+export function valorProporcionalPrimeiroMes(mensalidade: number, diaEntrada: number, mesReferencia: string): number {
+  const ano = Number(mesReferencia.slice(0, 4));
+  const mes = Number(mesReferencia.slice(5, 7));
+  const diasDoMes = new Date(ano, mes, 0).getDate();
+  const entrada = Math.min(Math.max(diaEntrada, 1), diasDoMes);
+  const diasRestantes = diasDoMes - entrada + 1;
+  return Math.round(((mensalidade * diasRestantes) / diasDoMes) * 100) / 100;
+}
+
+/**
+ * Valor do boleto do mês: cheio, exceto no primeiro mês proporcional configurado pela direção
+ * (Student.primeiroMesProporcional, "AAAA-MM"), em que vale o proporcional do dia de entrada
+ * (= dia de vencimento escolhido).
+ */
+export function valorDoBoletoDoMes(input: {
+  valorCheio: number;
+  diaVencimento: number;
+  primeiroMesProporcional: string | null | undefined;
+  mesReferencia: string;
+}): number {
+  if (input.primeiroMesProporcional !== input.mesReferencia) return input.valorCheio;
+  return valorProporcionalPrimeiroMes(input.valorCheio, input.diaVencimento, input.mesReferencia);
+}
 
 const FUSO_ESCOLA = "America/Sao_Paulo";
 

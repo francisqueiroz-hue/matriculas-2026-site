@@ -383,7 +383,10 @@ model Student {
 
   // Módulo financeiro simplificado (Módulo Boleto — Banco Inter)
   mensalidadeValor Decimal? @db.Decimal(10, 2)
-  diaVencimento    Int? // sobrepõe School.diaVencimentoPadrao quando definido
+  diaVencimento    Int? // dia escolhido pela direção (1–28); sobrepõe o padrão dia 05
+  // Primeiro mês proporcional de quem entra no meio do mês ("AAAA-MM"): nesse mês o boleto é
+  // proporcional aos dias restantes e vence no dia de entrada (= diaVencimento).
+  primeiroMesProporcional String?
   // Isento de mensalidade (bolsa integral): sem boleto e contrato de renovação sem parcelas.
   // Marcado só pela Administração; a mudança fica no histórico de cadastro.
   bolsista         Boolean  @default(false)

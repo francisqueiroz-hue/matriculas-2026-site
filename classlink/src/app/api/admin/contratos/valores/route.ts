@@ -9,7 +9,7 @@ import { gerarContrato2027 } from "@/lib/contrato-modelo/gerar";
 import { CRITERIO_RENOVACAO_2027, ROTULO_SITUACAO, baixaDosEventos, conferirValor, podeDarBaixa, precisaAtualizar } from "@/lib/contrato-modelo/conferencia";
 import {
   MODELO_CONTRATO_2027,
-  comVencimentoFixo,
+  comVencimentoDoAluno,
   formatarDinheiro,
   valoresComReajuste,
   type CondicoesContrato,
@@ -33,7 +33,7 @@ async function contratosDoAno(schoolId: string) {
       studentId: true,
       porResponsavelFinanceiro: true,
       destinatarioId: true,
-      student: { select: { name: true, mensalidadeValor: true, bolsista: true, class: { select: { name: true } } } },
+      student: { select: { name: true, mensalidadeValor: true, bolsista: true, diaVencimento: true, class: { select: { name: true } } } },
       arquivos: { where: { tipo: "ASSINADO" }, select: { id: true }, take: 1 },
       eventos: {
         where: { tipo: "PENDENCIA_VALOR_BAIXADA" },
@@ -116,7 +116,8 @@ export async function POST(request: NextRequest) {
       if (!bolsista && !corrigido) continue;
       const condicoes: CondicoesContrato = {
         ...antes,
-        config: comVencimentoFixo(antes.config),
+        // Mantém o dia do aluno já configurado (padrão dia 05): atualizar valor não muda vencimento.
+        config: comVencimentoDoAluno(antes.config, c.student.diaVencimento ?? antes.config.parcelas.vencimentoDia),
         parcelaBruta: corrigido?.parcelaBruta ?? 0,
         parcelaLiquida: corrigido?.parcelaLiquida ?? 0,
         reajuste: corrigido ? { valorAnterior, percentual: CRITERIO_RENOVACAO_2027.percentual, base: "BRUTA" } : null,

@@ -93,8 +93,8 @@ export async function POST(request: NextRequest) {
   }
 }
 
-function semDadosFinanceiros<T extends { mensalidadeValor: unknown; diaVencimento: unknown; bolsista: unknown }>(aluno: T) {
+function semDadosFinanceiros<T extends { mensalidadeValor: unknown; diaVencimento: unknown; primeiroMesProporcional?: unknown; bolsista: unknown }>(aluno: T) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { mensalidadeValor, diaVencimento, bolsista, ...resto } = aluno;
+  const { mensalidadeValor, diaVencimento, primeiroMesProporcional, bolsista, ...resto } = aluno;
   return resto;
 }

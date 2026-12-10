@@ -4,7 +4,8 @@ import { comVencimentoFixo, configInicial, type ConfigContrato, type DadosFamili
 
 /**
  * Configuração salva do ano (ou o ponto de partida com horários/contatos do contrato original).
- * O vencimento sai sempre no dia 05, mesmo que a configuração tenha sido salva com outro dia.
+ * A configuração da escola sai no padrão dia 05, mesmo salva com outro dia; o dia do aluno
+ * (quando a direção escolheu outro) entra só no contrato novo dele.
  */
 export async function carregarConfig(schoolId: string, anoLetivo: number): Promise<{ config: ConfigContrato; salva: boolean; atualizadaEm: Date | null }> {
   const registro = await prisma.contratoConfig.findUnique({ where: { schoolId_anoLetivo: { schoolId, anoLetivo } } });

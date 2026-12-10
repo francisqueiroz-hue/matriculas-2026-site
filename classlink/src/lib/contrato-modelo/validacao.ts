@@ -36,6 +36,7 @@ export const configContratoSchema = z.object({
     vencimentoDia: z.coerce.number().int().min(1).max(31),
     primeiroUltimo: texto(80),
     periodoAnuidade: texto(80),
+    primeiroMesProporcional: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().optional(),
   }),
   horaExcedente: z.object({ valor, unidade: texto(40), fracionamento: texto(60), tolerancia: texto(60) }),
 });

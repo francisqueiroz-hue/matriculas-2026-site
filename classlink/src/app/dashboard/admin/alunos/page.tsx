@@ -38,6 +38,7 @@ interface StudentItem {
   }[];
   mensalidadeValor: string | null;
   diaVencimento: number | null;
+  primeiroMesProporcional?: string | null;
   /** Isento de mensalidade (bolsa integral). */
   bolsista: boolean;
 }
@@ -110,7 +111,7 @@ function AlunosContent() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [semelhantes, setSemelhantes] = useState<Record<string, Semelhante[]>>({});
   // Link wa.me com a mensagem de acesso, para a escola enviar do próprio WhatsApp.
-  const [billingForms, setBillingForms] = useState<Record<string, { mensalidadeValor: string; diaVencimento: string; bolsista: boolean }>>({});
+  const [billingForms, setBillingForms] = useState<Record<string, { mensalidadeValor: string; diaVencimento: string; primeiroMesProporcional: string; bolsista: boolean }>>({});
   const [marcandoBolsistas, setMarcandoBolsistas] = useState(false);
   const [editingGuardianId, setEditingGuardianId] = useState<string | null>(null);
   const [editGuardianName, setEditGuardianName] = useState("");
@@ -428,7 +429,8 @@ function AlunosContent() {
     return (
       billingForms[student.id] ?? {
         mensalidadeValor: student.mensalidadeValor ?? "",
-        diaVencimento: student.diaVencimento ? String(student.diaVencimento) : "",
+        diaVencimento: student.diaVencimento ? String(student.diaVencimento) : "5",
+        primeiroMesProporcional: student.primeiroMesProporcional ?? "",
         bolsista: student.bolsista,
       }
     );
@@ -442,6 +444,8 @@ function AlunosContent() {
         method: "PUT",
         body: JSON.stringify({
           mensalidadeValor: !form.bolsista && form.mensalidadeValor ? Number(form.mensalidadeValor) : null,
+          diaVencimento: Number(form.diaVencimento) || 5,
+          primeiroMesProporcional: form.primeiroMesProporcional || null,
           bolsista: form.bolsista,
         }),
       });
@@ -917,7 +921,35 @@ function AlunosContent() {
                     className="mt-1 block w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
                   />
                 </label>
-                <p className="self-end pb-2 text-xs text-slate-500">Vencimento: dia 05</p>
+                <label className="text-xs text-slate-500">
+                  Vencimento (dia)
+                  <select
+                    disabled={billingForm(s).bolsista}
+                    value={billingForm(s).diaVencimento}
+                    onChange={(e) =>
+                      setBillingForms((prev) => ({ ...prev, [s.id]: { ...billingForm(s), diaVencimento: e.target.value } }))
+                    }
+                    className="mt-1 block w-20 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                      <option key={d} value={d}>
+                        {String(d).padStart(2, "0")}{d === 5 ? " (padrão)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-slate-500" title="Só para quem entra no meio do mês: nesse mês o boleto é proporcional aos dias restantes e vence no dia de entrada.">
+                  1º mês proporcional
+                  <input
+                    type="month"
+                    disabled={billingForm(s).bolsista}
+                    value={billingForm(s).primeiroMesProporcional}
+                    onChange={(e) =>
+                      setBillingForms((prev) => ({ ...prev, [s.id]: { ...billingForm(s), primeiroMesProporcional: e.target.value } }))
+                    }
+                    className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </label>
                 <label className="flex min-h-9 items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                   <input
                     type="checkbox"

@@ -322,7 +322,13 @@ export async function gerarContrato2027(entrada: EntradaContrato): Promise<Uint8
   const periodo = c.periodo ? cfg.periodos.find((p) => p.chave === c.periodo) : undefined;
   if (c.periodo && !periodo) throw new ErroDeUsuario("Período do contrato não encontrado na configuração");
   const temValores = c.parcelaBruta > 0;
-  const v = calcularValores({ parcelaBruta: c.parcelaBruta, parcelaLiquida: c.parcelaLiquida, quantidade: cfg.parcelas.quantidade });
+  const v = calcularValores({
+    parcelaBruta: c.parcelaBruta,
+    parcelaLiquida: c.parcelaLiquida,
+    quantidade: cfg.parcelas.quantidade,
+    primeiroMesProporcional: cfg.parcelas.primeiroMesProporcional,
+    vencimentoDia: cfg.parcelas.vencimentoDia,
+  });
   const pedagogico = fam.pedagogicoMesmo || !fam.pedagogico ? fam.financeiro : fam.pedagogico;
   const endAluno = fam.aluno.enderecoMesmo
     ? { endereco: fam.financeiro.endereco, numero: fam.financeiro.numero, complemento: fam.financeiro.complemento, bairro: fam.financeiro.bairro, cidade: fam.financeiro.cidade, cep: fam.financeiro.cep }
@@ -381,6 +387,11 @@ export async function gerarContrato2027(entrada: EntradaContrato): Promise<Uint8
         ? `Desconto de pontualidade: ${v.descontoPct.toLocaleString("pt-BR")}% ou R$ ${formatarDinheiro(v.descontoValor)} | Valor líquido: ${dinheiro(c.parcelaLiquida)}`
         : `Desconto de pontualidade: ______% ou ${dinheiro(0)} | Valor líquido: ${dinheiro(0)}`,
       `Vencimento: dia ${diaDoMes(cfg.parcelas.vencimentoDia)} de cada mês | Primeiro/último vencimento: ${ou(cfg.parcelas.primeiroUltimo, 24)}`,
+      ...(cfg.parcelas.primeiroMesProporcional
+        ? [
+            `Primeira parcela proporcional aos dias corridos restantes do mês de entrada (${cfg.parcelas.primeiroMesProporcional.slice(5, 7)}/${cfg.parcelas.primeiroMesProporcional.slice(0, 4)}), vencendo no dia ${diaDoMes(cfg.parcelas.vencimentoDia)}: ${dinheiro(v.primeiraParcela)}; as demais, cheias, no mesmo dia de cada mês.`,
+          ]
+        : []),
       ];
   linhasValores.forEach((l, i) => doc.textoAjustado(l, X0, doc.y + 3 + i * 11, X1 - X0, f.helv, 9));
   doc.y += 3 + linhasValores.length * 11 + 6;

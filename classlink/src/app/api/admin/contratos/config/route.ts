@@ -29,7 +29,8 @@ export async function PUT(request: NextRequest) {
   try {
     const session = await requireDirecao();
     const anoLetivo = anoDa(request);
-    // O dia do vencimento não é escolhido no painel: é sempre 05.
+    // A configuração da escola é o padrão dia 05; aluno novo pode ter outro dia no cadastro,
+    // aplicado só no envio do contrato dele (comVencimentoDoAluno).
     const config = comVencimentoFixo(configContratoSchema.parse(await request.json()));
     await prisma.contratoConfig.upsert({
       where: { schoolId_anoLetivo: { schoolId: session.schoolId, anoLetivo } },

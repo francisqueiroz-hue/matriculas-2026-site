@@ -55,7 +55,7 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     prisma.user.findUnique({ where: { id: guardianId }, select: { cpf: true, enderecoCobranca: true, active: true } }),
     prisma.guardianStudent.findMany({
       where: { guardianId, student: { schoolId, deletedAt: null } },
-      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true, class: { select: { year: true } } } } },
+      select: { student: { select: { id: true, name: true, bolsista: true, mensalidadeValor: true, primeiroMesProporcional: true, class: { select: { year: true } } } } },
     }),
   ]);
   const alunos = vinculos.map((v) => v.student);
@@ -118,11 +118,14 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     else if (!responsavel?.active) bloqueio = "Conta desativada.";
     else if (semDados) bloqueio = semDados;
 
+    const condicoes = condicoesDeCobranca(contrato, {
+      mensalidadeValor: aluno.mensalidadeValor === null ? null : Number(aluno.mensalidadeValor),
+      bolsista: aluno.bolsista,
+    });
     const plano = planoDoAno(
-      condicoesDeCobranca(contrato, {
-        mensalidadeValor: aluno.mensalidadeValor === null ? null : Number(aluno.mensalidadeValor),
-        bolsista: aluno.bolsista,
-      }),
+      // O cadastro manda no proporcional (a direção pode configurar depois do contrato);
+      // sem ele, vale o gravado no contrato.
+      { ...condicoes, primeiroMesProporcional: aluno.primeiroMesProporcional ?? condicoes.primeiroMesProporcional },
       boletos
         .filter((b) => b.studentId === aluno.id)
         .map((b) => ({ ...b, valor: Number(b.valor) })),
@@ -167,8 +170,8 @@ export async function emitirBoletosDoAno(guardianId: string, schoolId: string, s
   const resultado: ResultadoEmissaoDoAno = { emitidos: 0, erros: 0 };
 
   const tarefas = aEmitir.map((mes) => async () => {
-    const [a, m] = mes.vencimento.split("-").map(Number);
-    const vencimento = new Date(a, m - 1, 5, 12, 0, 0);
+    const [a, m, d] = mes.vencimento.split("-").map(Number);
+    const vencimento = new Date(a, m - 1, d, 12, 0, 0);
     let boleto = await prisma.boleto.findUnique({ where: { studentId_mesReferencia: { studentId, mesReferencia: mes.mesReferencia } } });
     if (!boleto) {
       try {

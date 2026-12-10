@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { mesReferenciaAtual, calcularVencimento, formatarDataISO, agoraNoFusoDaEscola } from "@/lib/billing";
+import {
+  mesReferenciaAtual,
+  calcularVencimento,
+  formatarDataISO,
+  agoraNoFusoDaEscola,
+  diaVencimentoDoAluno,
+  valorProporcionalPrimeiroMes,
+  valorDoBoletoDoMes,
+} from "@/lib/billing";
 
 describe("mesReferenciaAtual", () => {
   it("formata como AAAA-MM com zero à esquerda", () => {
@@ -36,6 +44,34 @@ describe("calcularVencimento", () => {
     const vencimento = calcularVencimento(31, new Date(2026, 1, 1)); // fevereiro/2026 (não bissexto) tem 28 dias
     expect(vencimento.getDate()).toBe(28);
     expect(vencimento.getMonth()).toBe(1);
+  });
+});
+
+describe("diaVencimentoDoAluno", () => {
+  it("usa o dia escolhido; sem escolha, o padrão dia 05", () => {
+    expect(diaVencimentoDoAluno(10)).toBe(10);
+    expect(diaVencimentoDoAluno(15, 5)).toBe(15);
+    expect(diaVencimentoDoAluno(null)).toBe(5);
+    expect(diaVencimentoDoAluno(undefined, null)).toBe(5);
+    expect(diaVencimentoDoAluno(31)).toBe(5);
+    expect(diaVencimentoDoAluno(0)).toBe(5);
+  });
+});
+
+describe("proporcional do primeiro mês", () => {
+  it("entra dia 15/03: 17/31 da mensalidade", () => {
+    expect(valorProporcionalPrimeiroMes(3100, 15, "2027-03")).toBe(1700);
+    expect(valorProporcionalPrimeiroMes(1500, 15, "2027-03")).toBe(822.58);
+  });
+  it("entra dia 01: mensalidade cheia; último dia: 1 dia", () => {
+    expect(valorProporcionalPrimeiroMes(1500, 1, "2027-02")).toBe(1500);
+    expect(valorProporcionalPrimeiroMes(2800, 28, "2027-02")).toBe(100);
+  });
+  it("só no mês configurado; nos seguintes, cheia", () => {
+    const base = { valorCheio: 3100, diaVencimento: 15, primeiroMesProporcional: "2027-03" };
+    expect(valorDoBoletoDoMes({ ...base, mesReferencia: "2027-03" })).toBe(1700);
+    expect(valorDoBoletoDoMes({ ...base, mesReferencia: "2027-04" })).toBe(3100);
+    expect(valorDoBoletoDoMes({ ...base, primeiroMesProporcional: null, mesReferencia: "2027-03" })).toBe(3100);
   });
 });
 

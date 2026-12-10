@@ -32,7 +32,7 @@ const SITUACAO: Record<SituacaoMes, { texto: string; cor: string }> = {
 
 /**
  * "Boletos do ano": a família emite de uma vez, no Banco Inter, as parcelas do contrato
- * assinado (uma por mês, vencimento dia 05). Só aparece quando a direção liga a opção.
+ * assinado (uma por mês, no dia de vencimento do contrato). Só aparece quando a direção liga.
  */
 export function BoletosDoAno({ aoEmitir }: { aoEmitir: () => void }) {
   const [estado, setEstado] = useState<Estado | null>(null);
@@ -50,7 +50,7 @@ export function BoletosDoAno({ aoEmitir }: { aoEmitir: () => void }) {
 
   async function emitir(a: AnoDoAluno) {
     const qtd = a.meses.filter((m) => m.situacao === "A_EMITIR").length;
-    if (!window.confirm(`Emitir ${qtd} boleto(s) de ${a.anoLetivo} de ${a.alunoNome}, de ${brl(a.parcela ?? 0)} cada, com vencimento no dia 05 de cada mês?`)) return;
+    if (!window.confirm(`Emitir ${qtd} boleto(s) de ${a.anoLetivo} de ${a.alunoNome}, de ${brl(a.parcela ?? 0)} cada, com vencimento no dia do contrato de cada mês?`)) return;
     setEmitindo(a.studentId);
     setMensagem(null);
     setErro(null);
@@ -74,7 +74,7 @@ export function BoletosDoAno({ aoEmitir }: { aoEmitir: () => void }) {
     <section className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/30">
       <h2 className="text-sm font-semibold text-indigo-900 dark:text-indigo-200">Boletos do ano</h2>
       <p className="text-xs text-slate-600 dark:text-slate-300">
-        Se preferir, emita de uma vez os boletos do ano, um por mês, com vencimento no dia 05. O valor é o do contrato assinado.
+        Se preferir, emita de uma vez os boletos do ano, um por mês, com vencimento no dia do contrato. O valor é o do contrato assinado.
       </p>
       {estado.alunos.map((a) => {
         const aEmitir = a.meses.filter((m) => m.situacao === "A_EMITIR").length;
