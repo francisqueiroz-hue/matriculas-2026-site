@@ -108,6 +108,17 @@ export async function acessoRelatorio(studentId: string) {
   return { session, papel, aluno, anoFamilia };
 }
 
+/**
+ * Só a direção (sem a secretaria) pode gravar texto igual ao de outro aluno, confirmando na tela
+ * (Francis, 07/12/2026: relatórios do Maternalzinho escritos no mesmo modelo). Coordenação e
+ * professoras continuam recebendo 409.
+ */
+export async function podeGravarTextoIgual(session: Sessao): Promise<boolean> {
+  if (session.role !== "ADMIN") return false;
+  const p = await perfil(session);
+  return Boolean(p && ehDirecao(p));
+}
+
 export function exigirEscola(papel: PapelRelatorio) {
   if (papel !== "ESCOLA") throw new AuthError("Só a direção e a coordenação corrigem, lançam e liberam o relatório", 403);
 }

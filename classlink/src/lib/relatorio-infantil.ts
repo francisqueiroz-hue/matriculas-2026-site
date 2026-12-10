@@ -11,7 +11,8 @@ import { ErroDeUsuario } from "@/lib/erros";
  * Regras (Francis, 04/12/2026):
  * - só Educação Infantil (no Fundamental I continua a aba Notas);
  * - a professora escreve fora do app; a direção ou a coordenação corrige e lança, um aluno por
- *   vez (não existe lançamento em grupo, e texto igual ao de outro aluno é recusado);
+ *   vez (não existe lançamento em grupo, e texto igual ao de outro aluno é recusado; exceção de
+ *   07/12/2026: a direção pode gravar texto igual depois de confirmar na tela);
  * - a família vê e baixa o PDF só do próprio filho, e só depois de liberado (LGPD).
  *
  * Este arquivo não acessa o banco: é usado também no navegador.
@@ -44,6 +45,9 @@ export const LIMITES_RELATORIO = {
 
 /** Texto igual ao de outro aluno só é recusado a partir deste tamanho (frases curtas podem coincidir). */
 export const MINIMO_PARA_COMPARAR = 60;
+
+/** Código da resposta 409 quando a direção pode confirmar e gravar mesmo assim. */
+export const CODIGO_TEXTO_IGUAL_CONFIRMAVEL = "TEXTO_IGUAL_CONFIRMAVEL";
 
 const texto = (max: number) =>
   z
@@ -82,6 +86,8 @@ export const salvarRelatorioSchema = z
     ano: z.number().int(),
     semestre: z.union([z.literal(1), z.literal(2)]),
     conteudo: conteudoRelatorioSchema,
+    /** Direção confirmou gravar mesmo com texto igual ao de outro aluno (ver `podeGravarTextoIgual`). */
+    confirmarTextoIgual: z.boolean().optional(),
   })
   .strict();
 
