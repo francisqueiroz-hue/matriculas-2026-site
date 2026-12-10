@@ -7,6 +7,8 @@ import {
   diaVencimentoDoAluno,
   valorProporcionalPrimeiroMes,
   valorDoBoletoDoMes,
+  ajustarVencimentosFuturos,
+  type BoletoParaAjusteVencimento,
 } from "@/lib/billing";
 
 describe("mesReferenciaAtual", () => {
@@ -79,5 +81,85 @@ describe("formatarDataISO", () => {
   it("retorna apenas a parte da data (YYYY-MM-DD)", () => {
     const data = new Date(Date.UTC(2026, 5, 20, 15, 30));
     expect(formatarDataISO(data)).toBe("2026-06-20");
+  });
+});
+
+describe("ajustarVencimentosFuturos", () => {
+  const boleto = (parcial: Partial<BoletoParaAjusteVencimento>): BoletoParaAjusteVencimento => ({
+    id: "b1",
+    mesReferencia: "2027-01",
+    vencimento: new Date(2027, 0, 5, 12),
+    status: "PENDENTE",
+    codigoSolicitacao: null,
+    nossoNumero: null,
+    linhaDigitavel: null,
+    pixCopiaCola: null,
+    pagoEm: null,
+    ...parcial,
+  });
+  const hoje = new Date(2026, 11, 28, 10); // 28/12/2026: janeiro já lançado, vencendo dia 05
+
+  it("recalcula futuro não emitido para o novo dia, no mesmo mês de referência", () => {
+    const r = ajustarVencimentosFuturos([boleto({})], 10, hoje);
+    expect(r.mantidosNovoDiaPassado).toBe(0);
+    expect(r.ajustes).toHaveLength(1);
+    expect(r.ajustes[0].vencimento.getDate()).toBe(10);
+    expect(r.ajustes[0].vencimento.getMonth()).toBe(0);
+    expect(r.ajustes[0].vencimento.getFullYear()).toBe(2027);
+  });
+
+  it("não toca emitidos, pagos, vencidos, cancelados, em erro nem o que vence hoje", () => {
+    const r = ajustarVencimentosFuturos(
+      [
+        boleto({ id: "emitido", codigoSolicitacao: "abc" }),
+        boleto({ id: "linha", linhaDigitavel: "123" }),
+        boleto({ id: "pago", status: "PAGO", pagoEm: new Date(2026, 11, 20) }),
+        boleto({ id: "vencido", mesReferencia: "2026-12", vencimento: new Date(2026, 11, 5, 12) }),
+        boleto({ id: "hoje", mesReferencia: "2026-12", vencimento: new Date(2026, 11, 28, 12) }),
+        boleto({ id: "cancelado", status: "CANCELADO" }),
+        boleto({ id: "erro", status: "ERRO" }),
+      ],
+      10,
+      hoje,
+    );
+    expect(r.ajustes).toEqual([]);
+    expect(r.mantidosNovoDiaPassado).toBe(0);
+  });
+
+  it("novo dia já passou no mês: mantém o vencimento atual e conta", () => {
+    // Hoje 28/12, boleto de dezembro vencendo dia 30; trocar para dia 10 cairia no passado.
+    const r = ajustarVencimentosFuturos(
+      [boleto({ mesReferencia: "2026-12", vencimento: new Date(2026, 11, 30, 12) })],
+      10,
+      hoje,
+    );
+    expect(r.ajustes).toEqual([]);
+    expect(r.mantidosNovoDiaPassado).toBe(1);
+  });
+
+  it("novo dia igual ao atual não conta como ajuste", () => {
+    expect(ajustarVencimentosFuturos([boleto({})], 5, hoje)).toEqual({ ajustes: [], mantidosNovoDiaPassado: 0, emitidosDiaAntigo: [] });
+  });
+});
+
+describe("ajustarVencimentosFuturos — já emitidos no Inter (ano todo)", () => {
+  it("reporta futuros emitidos com dia antigo sem ajustar; emitido já no novo dia não entra", () => {
+    const base = {
+      status: "PENDENTE",
+      nossoNumero: null,
+      pixCopiaCola: null,
+      pagoEm: null,
+    } as const;
+    const r = ajustarVencimentosFuturos(
+      [
+        { ...base, id: "jan", mesReferencia: "2027-01", vencimento: new Date(2027, 0, 5, 12), codigoSolicitacao: "x1", linhaDigitavel: "1" },
+        { ...base, id: "fev", mesReferencia: "2027-02", vencimento: new Date(2027, 1, 5, 12), codigoSolicitacao: "x2", linhaDigitavel: "2" },
+        { ...base, id: "mar", mesReferencia: "2027-03", vencimento: new Date(2027, 2, 10, 12), codigoSolicitacao: "x3", linhaDigitavel: "3" },
+      ],
+      10,
+      new Date(2026, 11, 28, 10),
+    );
+    expect(r.ajustes).toEqual([]);
+    expect(r.emitidosDiaAntigo.map((b) => b.mesReferencia)).toEqual(["2027-01", "2027-02"]);
   });
 });

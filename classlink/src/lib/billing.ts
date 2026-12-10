@@ -82,6 +82,79 @@ export function calcularVencimento(diaVencimento: number, referencia = new Date(
   return new Date(ano, mes, dia, 12, 0, 0);
 }
 
+/** Boleto candidato ao ajuste automático de vencimento (campos mínimos do modelo Boleto). */
+export interface BoletoParaAjusteVencimento {
+  id: string;
+  mesReferencia: string;
+  vencimento: Date;
+  status: string;
+  codigoSolicitacao: string | null;
+  nossoNumero: string | null;
+  linhaDigitavel: string | null;
+  pixCopiaCola: string | null;
+  pagoEm: Date | null;
+}
+
+export interface AjusteVencimentosFuturos {
+  /** Boletos que devem ter o vencimento recalculado para o novo dia, no mesmo mês de referência. */
+  ajustes: { id: string; vencimento: Date }[];
+  /**
+   * Boletos futuros não emitidos em que o novo dia já passou no mês de referência: o
+   * vencimento atual é mantido (nunca se gera vencimento no passado).
+   */
+  mantidosNovoDiaPassado: number;
+  /**
+   * Boletos futuros já emitidos no Banco Inter que ficaram com o dia antigo: o título no
+   * banco tem a data antiga, então o ClassLink NÃO altera o vencimento (não há cancelamento
+   * de cobrança implementado na integração). A direção trata manualmente (cancelar no Inter
+   * e reemitir). Caso típico: família emitiu todos os boletos do ano de uma vez.
+   */
+  emitidosDiaAntigo: { id: string; mesReferencia: string; vencimento: Date }[];
+}
+
+const soData = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/**
+ * Ajuste automático ao trocar o dia de vencimento do aluno (Francis, 10/12/2026): só boletos
+ * com vencimento futuro, status PENDENTE e ainda NÃO emitidos no Banco Inter (nenhum campo de
+ * emissão preenchido) têm o vencimento recalculado para o novo dia no mesmo mês de referência.
+ * Emitidos, pagos, vencidos/passados, cancelados ou em erro não são tocados. Se o novo dia já
+ * passou naquele mês, o vencimento atual fica como está e o boleto entra em
+ * `mantidosNovoDiaPassado`. Novo dia igual ao vencimento atual não conta como ajuste.
+ */
+export function ajustarVencimentosFuturos(
+  boletos: BoletoParaAjusteVencimento[],
+  novoDia: number,
+  hoje: Date,
+): AjusteVencimentosFuturos {
+  const ajustes: { id: string; vencimento: Date }[] = [];
+  const emitidosDiaAntigo: { id: string; mesReferencia: string; vencimento: Date }[] = [];
+  let mantidosNovoDiaPassado = 0;
+  for (const b of boletos) {
+    const naoEmitido = !b.codigoSolicitacao && !b.nossoNumero && !b.linhaDigitavel && !b.pixCopiaCola;
+    if (b.status !== "PENDENTE" || b.pagoEm) continue;
+    if (soData(b.vencimento) <= soData(hoje)) continue; // vencido ou vence hoje: não toca
+    if (!naoEmitido) {
+      // Já emitido no Inter: vencimento não se altera aqui; só reporta se ficou no dia antigo.
+      if (b.vencimento.getDate() !== novoDia) {
+        emitidosDiaAntigo.push({ id: b.id, mesReferencia: b.mesReferencia, vencimento: b.vencimento });
+      }
+      continue;
+    }
+    const ano = Number(b.mesReferencia.slice(0, 4));
+    const mes = Number(b.mesReferencia.slice(5, 7)) - 1;
+    if (!Number.isInteger(ano) || !(mes >= 0 && mes <= 11)) continue;
+    const novoVencimento = calcularVencimento(novoDia, new Date(ano, mes, 1));
+    if (soData(novoVencimento) === soData(b.vencimento)) continue;
+    if (soData(novoVencimento) < soData(hoje)) {
+      mantidosNovoDiaPassado++;
+      continue;
+    }
+    ajustes.push({ id: b.id, vencimento: novoVencimento });
+  }
+  return { ajustes, mantidosNovoDiaPassado, emitidosDiaAntigo };
+}
+
 export function formatarDataISO(date: Date): string {
   return date.toISOString().slice(0, 10);
 }

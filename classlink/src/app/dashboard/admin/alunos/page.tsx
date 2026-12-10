@@ -440,21 +440,41 @@ function AlunosContent() {
     e.preventDefault();
     const form = billingForm(students!.find((s) => s.id === studentId)!);
     try {
-      await apiJson(`/api/admin/students/${studentId}/billing`, {
-        method: "PUT",
-        body: JSON.stringify({
-          mensalidadeValor: !form.bolsista && form.mensalidadeValor ? Number(form.mensalidadeValor) : null,
-          diaVencimento: Number(form.diaVencimento) || 5,
-          primeiroMesProporcional: form.primeiroMesProporcional || null,
-          bolsista: form.bolsista,
-        }),
-      });
+      const r = await apiJson<{
+        boletosAjustados?: number;
+        boletosMantidosNovoDiaPassado?: number;
+        boletosEmitidosDiaAntigo?: { mesReferencia: string; vencimento: string }[];
+      }>(
+        `/api/admin/students/${studentId}/billing`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            mensalidadeValor: !form.bolsista && form.mensalidadeValor ? Number(form.mensalidadeValor) : null,
+            diaVencimento: Number(form.diaVencimento) || 5,
+            primeiroMesProporcional: form.primeiroMesProporcional || null,
+            bolsista: form.bolsista,
+          }),
+        },
+      );
       setBillingForms((prev) => {
         const resto = { ...prev };
         delete resto[studentId];
         return resto;
       });
-      setFeedback((prev) => ({ ...prev, [studentId]: form.bolsista ? "Marcado como isento (bolsista)." : "Mensalidade atualizada." }));
+      const ajuste =
+        (r.boletosAjustados ? ` ${r.boletosAjustados} boleto(s) futuro(s) não emitido(s) ajustado(s) ao novo dia.` : "") +
+        (r.boletosMantidosNovoDiaPassado
+          ? ` ${r.boletosMantidosNovoDiaPassado} boleto(s) mantido(s) no vencimento atual (novo dia já passou no mês).`
+          : "") +
+        (r.boletosEmitidosDiaAntigo?.length
+          ? ` Atenção: ${r.boletosEmitidosDiaAntigo.length} boleto(s) já emitido(s) no Banco Inter continuam com o dia antigo (${r.boletosEmitidosDiaAntigo
+              .map((b) => b.mesReferencia)
+              .join(", ")}) — cancele e reemita manualmente no Inter.`
+          : "");
+      setFeedback((prev) => ({
+        ...prev,
+        [studentId]: (form.bolsista ? "Marcado como isento (bolsista)." : "Mensalidade atualizada.") + ajuste,
+      }));
       load();
     } catch (err) {
       setFeedback((prev) => ({ ...prev, [studentId]: err instanceof Error ? err.message : "Erro ao salvar mensalidade" }));

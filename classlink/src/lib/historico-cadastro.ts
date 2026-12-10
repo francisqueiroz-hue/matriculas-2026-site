@@ -21,6 +21,7 @@ export const ROTULO_CAMPO: Record<string, string> = {
   mensalidade: "Mensalidade (R$)",
   bolsista: "Isento de mensalidade (bolsista)",
   diaVencimento: "Dia de vencimento do boleto",
+  boletosVencimentoAjustados: "Boletos futuros ajustados ao novo vencimento",
   primeiroMesProporcional: "Primeiro mês proporcional",
   responsavelFinanceiro: "Responsável financeiro (assina o contrato)",
 };
