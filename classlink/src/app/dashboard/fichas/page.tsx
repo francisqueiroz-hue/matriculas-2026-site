@@ -56,7 +56,7 @@ function FichasConteudo() {
   const pathname = usePathname();
   const params = useSearchParams();
   const alunoId = params.get("aluno");
-  const [ano, setAno] = useState<number>(() => Number(params.get("ano")) || anoAtual());
+  const [ano, setAno] = useState<number>(() => Math.max(Number(params.get("ano")) || anoAtual(), anoAtual()));
 
   const abrir = useCallback(
     (id: string | null) => {
@@ -92,7 +92,7 @@ function FichasConteudo() {
           onChange={(e) => setAno(Number(e.target.value))}
           className="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
         >
-          {[anoAtual() - 1, anoAtual(), anoAtual() + 1].map((a) => (
+          {[anoAtual(), anoAtual() + 1].map((a) => (
             <option key={a} value={a}>
               {a}
             </option>
