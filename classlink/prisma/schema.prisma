@@ -689,7 +689,7 @@ model BoletoBaixaLog {
   boleto                Boleto       @relation(fields: [boletoId], references: [id], onDelete: Cascade)
   boletoId              String
   schoolId              String
-  acao                  String // "PAGO" | "DESFAZER" | "CORRIGIR" | "CANCELAR" | "REATIVAR"
+  acao                  String // "PAGO" | "DESFAZER" | "CORRIGIR" | "CANCELAR" | "REATIVAR" | "REEMITIR"
   statusAnterior        BoletoStatus
   statusNovo            BoletoStatus
   dataPagamento         DateTime? // data informada na baixa (nula ao desfazer)

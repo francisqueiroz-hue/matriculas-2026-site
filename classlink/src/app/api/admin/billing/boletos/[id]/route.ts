@@ -5,7 +5,13 @@ import { requireDirecao } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { agoraNoFusoDaEscola } from "@/lib/billing";
-import { correcaoBaixa, dataDePagamento, transicaoBaixa, transicaoCancelamento, valorEmReais } from "@/lib/baixa-boleto";
+import { correcaoBaixa, dataDePagamento, transicaoBaixa, transicaoCancelamento, valorEmReais, vencimentoDaReemissao } from "@/lib/baixa-boleto";
+import { emitirBoletoNoInter } from "@/lib/boleto-emissao";
+import { avisarNovoBoleto } from "@/lib/boleto-aviso";
+import { alunoLiberadoNoInter, isBancoInterConfigured } from "@/lib/banco-inter";
+import { destinosDosAlunos } from "@/lib/contratos-server";
+import { escolaEhDemonstracao } from "@/lib/escola-demonstracao";
+import { origemPublica } from "@/lib/push";
 
 const valorSchema = z.union([z.number(), z.string().max(20)]);
 
@@ -14,6 +20,7 @@ const motivo = z.string().trim().min(3, "Informe o motivo.").max(300, "Motivo mu
 const schema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("CANCELAR"), motivo }),
   z.object({ acao: z.literal("REATIVAR"), motivo }),
+  z.object({ acao: z.literal("REEMITIR"), motivo }),
   z.object({
     acao: z.literal("PAGO"),
     dataPagamento: z.string().optional(),
@@ -49,6 +56,107 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
     const hoje = agoraNoFusoDaEscola();
     const valorAtual = Number(boleto.valor);
     const valorPagoAtual = boleto.valorPago === null ? null : Number(boleto.valorPago);
+
+    if (body.acao === "REEMITIR") {
+      // Reemissão de cancelado (inclusive título cancelado no Inter): limpa a emissão antiga,
+      // volta a PENDENTE com vencimento pelo dia atual do aluno e emite título novo.
+      const aluno = await prisma.student.findFirst({
+        where: { id: boleto.studentId, schoolId: session.schoolId },
+        select: {
+          name: true,
+          diaVencimento: true,
+          guardians: {
+            orderBy: { createdAt: "asc" },
+            include: {
+              guardian: { select: { id: true, name: true, cpf: true, enderecoCobranca: true, active: true, phone: true, whatsappUltimaMensagemEm: true } },
+            },
+          },
+        },
+      });
+      if (!aluno) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+      const novoVencimento = vencimentoDaReemissao(boleto, aluno.diaVencimento, hoje);
+      const vencimentoAnterior = boleto.vencimento;
+      await prisma.$transaction(async (tx) => {
+        const { count } = await tx.boleto.updateMany({
+          where: { id, status: "CANCELADO", updatedAt: boleto.updatedAt },
+          data: {
+            status: "PENDENTE",
+            vencimento: novoVencimento,
+            codigoSolicitacao: null,
+            nossoNumero: null,
+            linhaDigitavel: null,
+            pixCopiaCola: null,
+            erroDetalhe: null,
+            pagoEm: null,
+            valorPago: null,
+          },
+        });
+        if (count === 0) throw new ErroDeUsuario("Este boleto foi alterado agora há pouco. Recarregue a tela e confira de novo.", 409);
+        const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        await tx.boletoBaixaLog.create({
+          data: {
+            boletoId: id,
+            schoolId: session.schoolId,
+            acao: "REEMITIR",
+            statusAnterior: boleto.status,
+            statusNovo: "PENDENTE",
+            dataPagamento: null,
+            valor: boleto.valor,
+            valorPago: null,
+            valorPagoAnterior: boleto.valorPago,
+            dataPagamentoAnterior: boleto.pagoEm,
+            motivo: `${body.motivo} (vencimento ${fmt(vencimentoAnterior)} → ${fmt(novoVencimento)})`,
+            porUserId: session.sub,
+            porNome: session.name,
+          },
+        });
+      });
+
+      // Destinatário: responsável financeiro (regra nova) ou 1º vinculado (boletos antigos).
+      const destinos = await destinosDosAlunos([boleto.studentId]);
+      const destinatarioId = boleto.porResponsavelFinanceiro
+        ? (boleto.destinatarioId ?? destinos.get(boleto.studentId)?.ids[0] ?? null)
+        : (aluno.guardians[0]?.guardianId ?? null);
+      const responsavel = aluno.guardians.find((g) => g.guardianId === destinatarioId)?.guardian;
+
+      let emitido = false;
+      let erroEmissao: string | null = null;
+      const demonstracao = await escolaEhDemonstracao(session.schoolId);
+      if (!demonstracao && isBancoInterConfigured() && alunoLiberadoNoInter(boleto.studentId)) {
+        if (!responsavel || !responsavel.active) {
+          erroEmissao = destinatarioId
+            ? "Aluno sem responsável financeiro ativo vinculado"
+            : "Aluno com mais de um responsável: indique o responsável financeiro na tela Contratos";
+          await prisma.boleto.update({ where: { id }, data: { status: "ERRO", erroDetalhe: erroEmissao } });
+        } else {
+          const r = await emitirBoletoNoInter(
+            { id, mesReferencia: boleto.mesReferencia, valor: boleto.valor, vencimento: novoVencimento },
+            aluno.name,
+            responsavel,
+          );
+          emitido = r.ok;
+          erroEmissao = r.ok ? null : (r.erro ?? "Falha na emissão");
+        }
+      }
+      if (!demonstracao && responsavel?.active) {
+        await avisarNovoBoleto({
+          responsavel,
+          alunoNome: aluno.name,
+          valor: valorAtual,
+          vencimento: novoVencimento,
+          origem: origemPublica(),
+        }).catch(() => undefined);
+      }
+      const atual = await prisma.boleto.findUniqueOrThrow({ where: { id }, select: { status: true } });
+      return NextResponse.json({
+        id,
+        status: atual.status,
+        vencimento: novoVencimento.toISOString(),
+        vencimentoAnterior: vencimentoAnterior.toISOString(),
+        emitido,
+        erroEmissao,
+      });
+    }
 
     if (body.acao === "CANCELAR" || body.acao === "REATIVAR") {
       const status = transicaoCancelamento(body.acao, {

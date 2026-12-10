@@ -72,6 +72,7 @@ export async function GET(request: NextRequest) {
         mesReferencia: true,
         status: true,
         valor: true,
+        vencimento: true,
         codigoSolicitacao: true,
         student: {
           select: {
@@ -107,6 +108,8 @@ export async function GET(request: NextRequest) {
         turma: b.student.class.name,
         mesReferencia: b.mesReferencia,
         valor: Number(b.valor),
+        vencimento: b.vencimento.toISOString(),
+        emitidoNoBanco: !!b.codigoSolicitacao,
         canceladoPor: b.baixas[0]?.porNome ?? null,
         canceladoEm: b.baixas[0]?.criadoEm.toISOString() ?? null,
         motivo: b.baixas[0]?.motivo ?? null,

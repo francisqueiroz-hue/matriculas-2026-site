@@ -49,6 +49,8 @@ interface Cancelado {
   turma: string;
   mesReferencia: string;
   valor: number;
+  vencimento: string;
+  emitidoNoBanco: boolean;
   canceladoPor: string | null;
   canceladoEm: string | null;
   motivo: string | null;
@@ -239,6 +241,37 @@ function ConferenciaContent() {
       carregar();
     } catch (err) {
       setAviso(err instanceof Error ? err.message : "Não foi possível concluir");
+    } finally {
+      setDesfazendo(null);
+    }
+  }
+
+  /** Reemitir um cancelado: limpa a emissão antiga, recalcula o vencimento pelo dia do aluno e emite título novo. */
+  async function reemitir(c: Cancelado) {
+    const motivo = window.prompt(
+      `Reemitir o boleto de ${c.aluno} (${competencia(c.mesReferencia)})?\nEle volta para “em aberto” com vencimento pelo dia atual do aluno, um título novo é emitido no banco e a família é avisada.\n\nMotivo (obrigatório):`,
+      "Reemissão com novo vencimento",
+    );
+    if (motivo === null) return;
+    if (motivo.trim().length < 3) {
+      setAviso("Informe o motivo (pelo menos 3 letras).");
+      return;
+    }
+    setDesfazendo(c.id);
+    setAviso(null);
+    try {
+      const r = await apiJson<{ vencimento: string; emitido: boolean; erroEmissao: string | null }>(
+        `/api/admin/billing/boletos/${c.id}`,
+        { method: "PATCH", body: JSON.stringify({ acao: "REEMITIR", motivo: motivo.trim() }) },
+      );
+      setAviso(
+        r.emitido
+          ? `Boleto de ${c.aluno} reemitido, vencimento ${dia(r.vencimento)}. A família foi avisada.`
+          : `Boleto de ${c.aluno} reativado com vencimento ${dia(r.vencimento)}${r.erroEmissao ? `, mas a emissão no banco falhou: ${r.erroEmissao}` : " (sem emissão no banco por enquanto)"}.`,
+      );
+      carregar();
+    } catch (err) {
+      setAviso(err instanceof Error ? err.message : "Não foi possível reemitir");
     } finally {
       setDesfazendo(null);
     }
@@ -526,9 +559,16 @@ function ConferenciaContent() {
                     {c.motivo && `: “${c.motivo}”`}
                   </p>
                 </div>
-                <button type="button" onClick={() => cancelarOuReativar(c, "REATIVAR")} disabled={desfazendo === c.id} className={btnSecundario}>
-                  Reativar
-                </button>
+                <span className="flex gap-2">
+                  {!c.emitidoNoBanco && (
+                    <button type="button" onClick={() => cancelarOuReativar(c, "REATIVAR")} disabled={desfazendo === c.id} className={btnSecundario}>
+                      Reativar
+                    </button>
+                  )}
+                  <button type="button" onClick={() => reemitir(c)} disabled={desfazendo === c.id} className={btnPrimario}>
+                    Reemitir
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
