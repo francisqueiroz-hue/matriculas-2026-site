@@ -167,7 +167,7 @@ describe("POST /api/admin/contratos/vencimento", () => {
 describe("boletos do mês", () => {
   it("vencem no dia do aluno; sem dia escolhido, no padrão dia 05; 1º mês proporcional", async () => {
     vi.resetModules();
-    const criar = vi.fn(async ({ data }: { data: { vencimento: Date } }) => ({ id: "b1", ...data }));
+    const criar = vi.fn(async ({ data }: { data: { vencimento: Date; valor: number } }) => ({ id: "b1", ...data }));
     vi.doMock("@/lib/prisma", () => ({
       prisma: {
         student: {
