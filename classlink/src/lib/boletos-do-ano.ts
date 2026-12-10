@@ -1,5 +1,6 @@
 // Boletos do ano emitidos pela própria família (regra pura, sem servidor): a partir do contrato
-// assinado, as parcelas do ano letivo, uma por mês, com vencimento no dia 05. Decide o que pode
+// assinado, as parcelas do ano letivo, uma por mês, vencendo no dia do contrato (padrão dia 05;
+// aluno novo pode ter outro dia escolhido pela direção). Decide o que pode
 // ser emitido agora e o que fica de fora, sempre com o motivo. Nunca inventa valor: sem contrato
 // com valor de parcela (ou com desconto de pontualidade, que o boleto ainda não leva), a família
 // não emite e a escola segue como hoje.
@@ -84,8 +85,8 @@ export function planoDoAno(contrato: ContratoDoAno, existentes: BoletoExistente[
   if (v.parcelaBruta < VALOR_MINIMO_INTER) {
     return { bloqueio: `Parcela abaixo do mínimo do banco (${brl(VALOR_MINIMO_INTER)}). Fale com a secretaria.`, parcela: v.parcelaBruta, meses: [] };
   }
-  if (v.vencimentoDia !== DIA_VENCIMENTO_MENSALIDADE) {
-    return { bloqueio: "O vencimento do contrato é diferente do dia 05. Fale com a secretaria.", parcela: v.parcelaBruta, meses: [] };
+  if (!(Number.isInteger(v.vencimentoDia) && v.vencimentoDia >= 1 && v.vencimentoDia <= 28)) {
+    return { bloqueio: "O dia de vencimento do contrato está fora do padrão. Fale com a secretaria.", parcela: v.parcelaBruta, meses: [] };
   }
   const inicio = primeiroMesDasParcelas(contrato.primeiroUltimo, contrato.anoLetivo);
   if (inicio === null || !(v.parcelas >= 1) || inicio + v.parcelas > 12) {
@@ -98,8 +99,8 @@ export function planoDoAno(contrato: ContratoDoAno, existentes: BoletoExistente[
   for (let i = 0; i < v.parcelas; i++) {
     const mes = inicio + i;
     const mesReferencia = `${contrato.anoLetivo}-${doisDigitos(mes + 1)}`;
-    const vencimento = `${mesReferencia}-${doisDigitos(DIA_VENCIMENTO_MENSALIDADE)}`;
-    const venceEm = new Date(contrato.anoLetivo, mes, DIA_VENCIMENTO_MENSALIDADE);
+    const vencimento = `${mesReferencia}-${doisDigitos(v.vencimentoDia)}`;
+    const venceEm = new Date(contrato.anoLetivo, mes, v.vencimentoDia);
     const base = { mesReferencia, vencimento, valor: v.parcelaBruta };
     const b = porMes.get(mesReferencia);
 
@@ -150,7 +151,7 @@ export const STATUS_CONTRATO_COBRAVEL = "COMPLETO";
  * contrato da renovação 2027 assinado com os valores em branco (o caso que a tela de Contratos
  * mostra como "enviado sem os valores de 2027"): vale o mesmo valor corrigido que a tela mostra
  * (mensalidade do cadastro + reajuste de 2027), em 12 parcelas de janeiro a dezembro com
- * vencimento no dia 05. A formalização é por aditivo, fora do app.
+ * vencimento no padrão dia 05 (contrato já configurado não muda). A formalização é por aditivo.
  */
 export function condicoesDeCobranca(
   contrato: { modelo: string | null; anoLetivo: number; condicoes: unknown },

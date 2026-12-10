@@ -7,9 +7,8 @@ import { notifyUsers } from "@/lib/push";
 import { avisadosDoContrato, sha256Hex } from "@/lib/contratos-server";
 import { gerarContrato2027 } from "@/lib/contrato-modelo/gerar";
 import {
-  DIA_VENCIMENTO_MENSALIDADE,
   MODELO_CONTRATO_2027,
-  comVencimentoFixo,
+  comVencimentoDoAluno,
   diaDoMes,
   type CondicoesContrato,
   type DadosFamilia,
@@ -19,7 +18,7 @@ import {
 export const maxDuration = 60;
 
 /**
- * Corrige o vencimento (sempre dia 05) nos contratos do modelo do app que a família ainda não
+ * Corrige o vencimento para o dia do aluno (padrão dia 05) nos contratos do modelo do app que a família ainda não
  * assinou: grava a condição corrigida, gera o PDF de novo (já preenchido, se a família tinha
  * preenchido os dados) e avisa a família. O PDF anterior fica no histórico.
  * Contratos com assinatura enviada (em conferência, devolvidos, completos) não são tocados:
@@ -43,17 +42,17 @@ export async function POST(request: NextRequest) {
         destinatarioId: true,
         condicoes: true,
         dadosFamilia: true,
-        student: { select: { name: true } },
+        student: { select: { name: true, diaVencimento: true } },
       },
     });
     const ipOrigem = getClientIp(request);
-    const dia = diaDoMes(DIA_VENCIMENTO_MENSALIDADE);
 
     const corrigidos: { id: string; nome: string }[] = [];
     for (const c of pendentes) {
       const antes = c.condicoes as unknown as CondicoesContrato | null;
       if (!antes?.config?.parcelas) continue;
-      const condicoes: CondicoesContrato = { ...antes, config: comVencimentoFixo(antes.config) };
+      const condicoes: CondicoesContrato = { ...antes, config: comVencimentoDoAluno(antes.config, c.student.diaVencimento) };
+      const dia = diaDoMes(condicoes.config.parcelas.vencimentoDia);
       if (JSON.stringify(condicoes.config.parcelas) === JSON.stringify(antes.config.parcelas)) continue;
 
       const familia = (c.dadosFamilia as DadosFamilia | null) ?? null;

@@ -20,6 +20,8 @@ export const ROTULO_CAMPO: Record<string, string> = {
   turno: "Período de contratação",
   mensalidade: "Mensalidade (R$)",
   bolsista: "Isento de mensalidade (bolsista)",
+  diaVencimento: "Dia de vencimento do boleto",
+  primeiroMesProporcional: "Primeiro mês proporcional",
   responsavelFinanceiro: "Responsável financeiro (assina o contrato)",
 };
 
@@ -62,6 +64,9 @@ export function alteracoesAluno(antes: DadosAluno, depois: DadosAluno): Alteraca
 export interface FinanceiroAluno {
   mensalidade: number | null;
   bolsista: boolean;
+  /** Opcional: chamadas antigas sem o campo não registram mudança nele. */
+  diaVencimento?: number | null;
+  primeiroMesProporcional?: string | null;
 }
 
 const valorTexto = (v: number | null) => (v === null ? null : v.toFixed(2));
@@ -74,6 +79,16 @@ export function alteracoesFinanceiro(antes: FinanceiroAluno, depois: FinanceiroA
   }
   if (antes.bolsista !== depois.bolsista) {
     alteracoes.push({ campo: "bolsista", valorAnterior: simNao(antes.bolsista), valorNovo: simNao(depois.bolsista) });
+  }
+  if (depois.diaVencimento !== undefined && (antes.diaVencimento ?? null) !== (depois.diaVencimento ?? null)) {
+    alteracoes.push({
+      campo: "diaVencimento",
+      valorAnterior: antes.diaVencimento == null ? null : String(antes.diaVencimento).padStart(2, "0"),
+      valorNovo: depois.diaVencimento == null ? null : String(depois.diaVencimento).padStart(2, "0"),
+    });
+  }
+  if (depois.primeiroMesProporcional !== undefined && (antes.primeiroMesProporcional ?? null) !== (depois.primeiroMesProporcional ?? null)) {
+    alteracoes.push({ campo: "primeiroMesProporcional", valorAnterior: antes.primeiroMesProporcional ?? null, valorNovo: depois.primeiroMesProporcional ?? null });
   }
   return alteracoes;
 }

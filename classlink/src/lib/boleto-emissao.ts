@@ -9,7 +9,7 @@ import { ANO_VALOR_PELO_CONTRATO, condicoesDeCobranca, valorDoMesPeloContrato, t
 
 /** Avisos (push + WhatsApp) simultâneos: acelera o lote sem estourar limites dos provedores. */
 const AVISOS_SIMULTANEOS = 5;
-import { DIA_VENCIMENTO_PADRAO, calcularVencimento, formatarDataISO } from "@/lib/billing";
+import { calcularVencimento, diaVencimentoDoAluno, formatarDataISO, valorDoBoletoDoMes } from "@/lib/billing";
 
 export interface ResultadoGeracaoBoletos {
   /** Registros de valor (valor + vencimento) criados agora, com ou sem emissão real. */
@@ -115,9 +115,12 @@ export async function gerarBoletosDoMes(
       valor = doContrato.valor;
     }
 
-    // Vencimento sempre no dia 05 do mês de referência, para todos os alunos (decisão da
-    // direção, out/2026). O lançamento automático do dia 28 já gera o mês seguinte.
-    const vencimento = calcularVencimento(DIA_VENCIMENTO_PADRAO, inicioDoMes(mesReferencia));
+    // Vencimento no dia do aluno (escolhido pela direção para aluno novo; padrão dia 05).
+    // Boleto já emitido nunca muda: aluno com boleto do mês é ignorado acima. No primeiro mês
+    // proporcional configurado, o valor é o proporcional e vence no dia de entrada.
+    const diaVencimento = diaVencimentoDoAluno(aluno.diaVencimento, escola.diaVencimentoPadrao);
+    const vencimento = calcularVencimento(diaVencimento, inicioDoMes(mesReferencia));
+    valor = valorDoBoletoDoMes({ valorCheio: valor, diaVencimento, primeiroMesProporcional: aluno.primeiroMesProporcional, mesReferencia });
 
     // Sem ninguém que conste como responsável financeiro (dois ou mais responsáveis, nenhum
     // indicado): o boleto é criado, mas sem destinatário e sem aviso; a tela Contratos pede a

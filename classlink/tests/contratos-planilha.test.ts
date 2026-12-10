@@ -168,8 +168,8 @@ describe("planilhas dos contratos", () => {
 
   it("12 meses com vencimento dia 05, total = parcela × 12 e linha de TOTAL", () => {
     const cab = mensalidades.linhas[0] as string[];
-    expect(cab[6]).toBe("Jan/2027 (venc. 05/01)");
-    expect(cab[17]).toBe("Dez/2027 (venc. 05/12)");
+    expect(cab[6]).toBe("Jan/2027");
+    expect(cab[17]).toBe("Dez/2027");
     // Ordem por turma: "1º Ano A" (Bruno) antes de "Grupo 4" (Ana).
     const ana = mensalidades.linhas[2];
     expect(ana[0]).toBe("Ana Souza");

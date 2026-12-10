@@ -12,6 +12,7 @@ import { gerarContrato2027 } from "@/lib/contrato-modelo/gerar";
 import { envioLoteSchema } from "@/lib/contrato-modelo/validacao";
 import {
   MODELO_CONTRATO_2027,
+  comVencimentoDoAluno,
   formatarDinheiro,
   percentualEfetivo,
   valoresComReajuste,
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     const [alunos, existentes] = await Promise.all([
       prisma.student.findMany({
         where: { id: { in: ids }, schoolId: session.schoolId, deletedAt: null },
-        select: { id: true, name: true, mensalidadeValor: true, bolsista: true, class: { select: { name: true, year: true } } },
+        select: { id: true, name: true, mensalidadeValor: true, bolsista: true, diaVencimento: true, class: { select: { name: true, year: true } } },
       }),
       prisma.contrato.findMany({
         where: { schoolId: session.schoolId, anoLetivo: body.anoLetivo, modelo: MODELO_CONTRATO_2027, studentId: { in: ids } },
@@ -123,7 +124,9 @@ export async function POST(request: NextRequest) {
         periodo: item.periodo ?? null,
         parcelaBruta: valoresOk ? parcelaBruta : 0,
         parcelaLiquida: valoresOk ? parcelaLiquida : 0,
-        config,
+        // Contrato novo sai com o dia de vencimento do aluno (padrão dia 05). Quem já tem
+        // contrato do ano fica fora do lote, então nenhum contrato configurado muda.
+        config: comVencimentoDoAluno(config, aluno.diaVencimento),
         reajuste,
         bolsista: aluno.bolsista,
       };

@@ -9,7 +9,8 @@ export const MODELO_CONTRATO_2027 = "ESPACO_KIDS_2027";
 /** Correção da renovação 2027 sobre a mensalidade cadastrada (decisão da direção, out/2026). */
 export const REAJUSTE_RENOVACAO_2027 = 9.2;
 
-/** Vencimento das mensalidades: sempre dia 05 de cada mês (decisão da direção, out/2026). */
+/** Vencimento padrão das mensalidades: dia 05 de cada mês (regra geral da direção). Aluno novo
+ * pode ter outro dia escolhido pela direção; contrato já configurado mantém o dia 05. */
 export const DIA_VENCIMENTO_MENSALIDADE = 5;
 
 /** Primeira e última parcela do contrato 2027 (12 parcelas, janeiro a dezembro), definidas pela direção. */
@@ -26,12 +27,25 @@ export function diaDoMes(dia: number): string {
  * "05/01/2027 a 05/12/2027".
  */
 export function comVencimentoFixo<T extends ConfigContrato>(c: T): T {
-  const dia = diaDoMes(DIA_VENCIMENTO_MENSALIDADE);
+  return comVencimentoDoAluno(c, DIA_VENCIMENTO_MENSALIDADE);
+}
+
+/**
+ * Configuração com o vencimento no dia do aluno (escolhido pela direção; null/inválido = padrão
+ * dia 05), inclusive nas datas de "Primeiro e último vencimento". Usado no envio de contrato
+ * novo: contrato já configurado/assinado não é refeito por esta função.
+ */
+export function comVencimentoDoAluno<T extends ConfigContrato>(c: T, diaDoAluno: number | null | undefined): T {
+  const vencimentoDia =
+    Number.isInteger(diaDoAluno) && (diaDoAluno as number) >= 1 && (diaDoAluno as number) <= 28
+      ? (diaDoAluno as number)
+      : DIA_VENCIMENTO_MENSALIDADE;
+  const dia = diaDoMes(vencimentoDia);
   return {
     ...c,
     parcelas: {
       ...c.parcelas,
-      vencimentoDia: DIA_VENCIMENTO_MENSALIDADE,
+      vencimentoDia,
       primeiroUltimo: (c.parcelas.primeiroUltimo.trim() || PRIMEIRO_ULTIMO_VENCIMENTO_2027).replace(/\b\d{1,2}(\/\d{1,2}\/\d{2,4})\b/g, `${dia}$1`),
     },
   };

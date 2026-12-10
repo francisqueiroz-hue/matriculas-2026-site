@@ -2,7 +2,7 @@
 // "Mensalidades <ano>" com o valor de cada parcela já corrigido. Sem dependências de servidor.
 import { METODO_LABEL, STATUS_CONTRATO_LABEL, type ContratoMetodo, type ContratoStatus } from "./contratos";
 import type { SituacaoValor } from "./contrato-modelo/conferencia";
-import { DIA_VENCIMENTO_MENSALIDADE, etapaPelaTurma, type ValoresContrato } from "./contrato-modelo/tipos";
+import { etapaPelaTurma, type ValoresContrato } from "./contrato-modelo/tipos";
 import { gerarXlsx, letraColuna, type Celula, type Planilha } from "./xlsx";
 
 export interface ContratoParaPlanilha {
@@ -140,7 +140,6 @@ function ordenar(contratos: ContratoParaPlanilha[]): ContratoParaPlanilha[] {
 /** As duas abas: "Contratos <ano>" (listagem) e "Mensalidades <ano>" (parcela corrigida mês a mês). */
 export function planilhasDosContratos(contratos: ContratoParaPlanilha[], ano: number): Planilha[] {
   const lista = ordenar(contratos);
-  const dia = String(DIA_VENCIMENTO_MENSALIDADE).padStart(2, "0");
 
   // ---- Aba 1: listagem ----
   const cabContratos = [
@@ -174,7 +173,8 @@ export function planilhasDosContratos(contratos: ContratoParaPlanilha[], ano: nu
   }
 
   // ---- Aba 2: Mensalidades <ano> ----
-  const meses = MESES.map((m, i) => `${m}/${ano} (venc. ${dia}/${String(i + 1).padStart(2, "0")})`);
+  // Sem dia no cabeçalho: o vencimento é o do contrato de cada aluno (padrão dia 05, aba 1).
+  const meses = MESES.map((m) => `${m}/${ano}`);
   const cabMensalidades = ["Aluno", "Turma", "Etapa", "Responsáveis", "Situação do contrato", `Mensalidade ${ano}`, ...meses, `Total ${ano}`, "Origem do valor", "Observação"];
   const colParcela = 5; // F
   const colPrimeiroMes = 6; // G

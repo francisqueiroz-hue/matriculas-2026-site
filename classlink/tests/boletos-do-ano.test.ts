@@ -71,18 +71,30 @@ describe("planoDoAno", () => {
     expect(planoDoAno(contrato, [], new Date(2027, 0, 5, 23, 0), eu).meses[0].situacao).toBe("A_EMITIR");
   });
 
-  it("bloqueia sem valor, isento, desconto de pontualidade, abaixo do mínimo, vencimento ≠ 05 ou parcelas fora do padrão", () => {
+  it("bloqueia sem valor, isento, desconto de pontualidade, abaixo do mínimo, dia inválido ou parcelas fora do padrão", () => {
     const v = contrato.valores!;
     expect(planoDoAno({ ...contrato, valores: null }, [], hoje, eu).bloqueio).toMatch(/valor da parcela/);
     expect(planoDoAno({ ...contrato, valores: { ...v, bolsista: true } }, [], hoje, eu).bloqueio).toMatch(/isento/);
     expect(planoDoAno({ ...contrato, valores: { ...v, parcelaLiquida: 1350 } }, [], hoje, eu).bloqueio).toMatch(/pontualidade/);
     expect(planoDoAno({ ...contrato, valores: { ...v, parcelaBruta: 2, parcelaLiquida: 2 } }, [], hoje, eu).bloqueio).toMatch(/mínimo/);
-    expect(planoDoAno({ ...contrato, valores: { ...v, vencimentoDia: 10 } }, [], hoje, eu).bloqueio).toMatch(/dia 05/);
+    expect(planoDoAno({ ...contrato, valores: { ...v, vencimentoDia: 31 } }, [], hoje, eu).bloqueio).toMatch(/fora do padrão/);
     expect(planoDoAno({ ...contrato, primeiroUltimo: "05/02/2027 a 05/01/2028" }, [], hoje, eu).bloqueio).toMatch(/fora do padrão/);
     expect(planoDoAno({ ...contrato, primeiroUltimo: null }, [], hoje, eu).bloqueio).toMatch(/fora do padrão/);
     for (const c of [{ ...contrato, valores: null }, { ...contrato, valores: { ...v, parcelaLiquida: 1350 } }]) {
       expect(planoDoAno(c, [], hoje, eu).meses).toEqual([]);
     }
+  });
+
+  it("contrato com outro dia (aluno novo): parcelas vencem nesse dia", () => {
+    const p = planoDoAno(
+      { ...contrato, valores: { ...contrato.valores!, vencimentoDia: 10 }, primeiroUltimo: "10/01/2027 a 10/12/2027" },
+      [],
+      hoje,
+      eu,
+    );
+    expect(p.bloqueio).toBeNull();
+    expect(p.meses[0].vencimento).toBe("2027-01-10");
+    expect(p.meses[11].vencimento).toBe("2027-12-10");
   });
 
   it("contrato de fevereiro a dezembro: 11 parcelas", () => {

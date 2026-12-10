@@ -190,7 +190,7 @@ function Configuracao({ ano }: { ano: number }) {
           </label>
           <input id="parc-dia" value={`Dia ${diaDoMes(DIA_VENCIMENTO_MENSALIDADE)} de cada mês`} readOnly aria-describedby="parc-dia-dica" className={`${campo} bg-slate-50 text-slate-700`} />
           <p id="parc-dia-dica" className="mt-1 text-xs text-slate-500">
-            Fixo: as mensalidades vencem sempre no dia {diaDoMes(DIA_VENCIMENTO_MENSALIDADE)}.
+            Padrão da escola: dia {diaDoMes(DIA_VENCIMENTO_MENSALIDADE)}. Aluno novo pode ter outro dia no cadastro (só a direção altera); o contrato dele sai com esse dia. Contrato já configurado mantém o dia {diaDoMes(DIA_VENCIMENTO_MENSALIDADE)}.
           </p>
         </div>
         <div>
@@ -665,7 +665,7 @@ function EnvioLote({ ano, jaTemModelo, onEnviado }: { ano: number; jaTemModelo: 
 }
 
 /**
- * Contratos já enviados com outro dia de vencimento: corrige para o dia 05 os que a família
+ * Contratos já enviados com dia diferente do configurado para o aluno (padrão dia 05): corrige os que a família
  * ainda não assinou (gera o PDF de novo e avisa a família). Os já assinados não mudam.
  */
 function CorrigirVencimento({ onCorrigido }: { onCorrigido: () => void }) {
@@ -674,7 +674,7 @@ function CorrigirVencimento({ onCorrigido }: { onCorrigido: () => void }) {
   const dia = diaDoMes(DIA_VENCIMENTO_MENSALIDADE);
 
   async function corrigir() {
-    if (!window.confirm(`Atualizar para o vencimento dia ${dia} os contratos ainda não assinados? As famílias recebem um aviso para assinar a versão nova.`)) return;
+    if (!window.confirm(`Atualizar para o dia de vencimento de cada aluno (padrão dia ${dia}) os contratos ainda não assinados? As famílias recebem um aviso para assinar a versão nova.`)) return;
     setRodando(true);
     setMsg(null);
     try {
@@ -694,7 +694,7 @@ function CorrigirVencimento({ onCorrigido }: { onCorrigido: () => void }) {
   return (
     <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-slate-700">
       <p>
-        As mensalidades vencem sempre no <strong>dia {dia}</strong>. Contratos enviados antes com outro dia e ainda não assinados podem ser
+        O vencimento padrão é o <strong>dia {dia}</strong> (aluno novo pode ter outro dia no cadastro). Contratos enviados com dia diferente do aluno e ainda não assinados podem ser
         atualizados aqui; os já assinados não mudam.
       </p>
       <button type="button" onClick={corrigir} disabled={rodando} className={btnSecundario}>
