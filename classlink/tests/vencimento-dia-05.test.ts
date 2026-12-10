@@ -33,7 +33,10 @@ import { DIA_VENCIMENTO_PADRAO } from "@/lib/billing";
 import {
   DIA_VENCIMENTO_MENSALIDADE,
   MODELO_CONTRATO_2027,
+  calcularValores,
+  comEntradaDoAluno,
   comVencimentoDoAluno,
+  cronogramaParcelas,
   comVencimentoFixo,
   configInicial,
   diaDoMes,
@@ -76,6 +79,39 @@ describe("vencimento padrão no dia 05", () => {
     expect(c.parcelas.primeiroUltimo).toBe("10/01/2027 a 10/12/2027");
     expect(comVencimentoDoAluno(configInicial(), null).parcelas.vencimentoDia).toBe(5);
     expect(comVencimentoDoAluno(configInicial(), 31).parcelas.vencimentoDia).toBe(5);
+  });
+
+  it("entrada no meio do ano: parcelas reais mar–dez, 1ª proporcional no dia de entrada", () => {
+    const c = comEntradaDoAluno(configInicial(), { diaVencimento: 15, primeiroMesProporcional: "2027-03" }, 2027);
+    expect(c.parcelas.quantidade).toBe(10);
+    expect(c.parcelas.vencimentoDia).toBe(15);
+    expect(c.parcelas.primeiroUltimo).toBe("15/03/2027 a 15/12/2027");
+    expect(c.parcelas.periodoAnuidade).toBe("março a dezembro de 2027");
+    expect(c.parcelas.primeiroMesProporcional).toBe("2027-03");
+
+    // Parcela cheia R$ 1.500: 1ª = 17/31 = R$ 822,58; anuidade = 822,58 + 9 × 1.500.
+    const v = calcularValores({
+      parcelaBruta: 1500,
+      parcelaLiquida: 1500,
+      quantidade: c.parcelas.quantidade,
+      primeiroMesProporcional: c.parcelas.primeiroMesProporcional,
+      vencimentoDia: c.parcelas.vencimentoDia,
+    });
+    expect(v.primeiraParcela).toBe(822.58);
+    expect(v.anuidade).toBe(14322.58);
+
+    const cronograma = cronogramaParcelas(c.parcelas, 1500);
+    expect(cronograma).toHaveLength(10);
+    expect(cronograma[0]).toEqual({ rotulo: "1ª parcela - 15/03/2027 (mar) (proporcional)", valor: 822.58 });
+    expect(cronograma[1]).toEqual({ rotulo: "2ª parcela - 15/04/2027 (abr)", valor: 1500 });
+    expect(cronograma[9].rotulo).toContain("15/12/2027");
+
+    // Sem proporcional (ou de outro ano): contrato como hoje, 12 parcelas jan–dez.
+    const normal = comEntradaDoAluno(configInicial(), { diaVencimento: 10, primeiroMesProporcional: null }, 2027);
+    expect(normal.parcelas.quantidade).toBe(12);
+    expect(normal.parcelas.primeiroUltimo).toBe("10/01/2027 a 10/12/2027");
+    expect(normal.parcelas.primeiroMesProporcional).toBeUndefined();
+    expect(comEntradaDoAluno(configInicial(), { diaVencimento: 15, primeiroMesProporcional: "2026-03" }, 2027).parcelas.quantidade).toBe(12);
   });
 
   it("configuração salva com outro dia é lida com o dia 05", async () => {

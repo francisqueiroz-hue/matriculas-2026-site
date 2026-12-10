@@ -97,6 +97,39 @@ describe("planoDoAno", () => {
     expect(p.meses[11].vencimento).toBe("2027-12-10");
   });
 
+  it("entrada no meio do ano: família não emite o mês proporcional nem meses anteriores", () => {
+    // Entra 15/03/2027, parcela cheia R$ 1.500 → proporcional 17/31 = R$ 822,58.
+    const entrada: ContratoDoAno = {
+      anoLetivo: 2027,
+      valores: { parcelas: 10, vencimentoDia: 15, parcelaBruta: 1500, parcelaLiquida: 1500, bolsista: false },
+      primeiroUltimo: "15/03/2027 a 15/12/2027",
+      primeiroMesProporcional: "2027-03",
+    };
+    const semLancamento = planoDoAno(entrada, [], hoje, eu);
+    expect(semLancamento.meses).toHaveLength(10);
+    expect(semLancamento.meses[0]).toMatchObject({ mesReferencia: "2027-03", vencimento: "2027-03-15", valor: 822.58, situacao: "COM_A_ESCOLA" });
+    expect(semLancamento.meses[0].motivo).toMatch(/proporcional/);
+    expect(semLancamento.meses[1]).toMatchObject({ mesReferencia: "2027-04", valor: 1500, situacao: "A_EMITIR" });
+
+    // Escola lançou o proporcional: a família pode emitir esse lançamento (valor proporcional).
+    const lancado = planoDoAno(entrada, [existente("2027-03", { valor: 822.58 })], hoje, eu);
+    expect(lancado.meses[0]).toMatchObject({ valor: 822.58, situacao: "A_EMITIR" });
+
+    // Lançamento cheio no mês proporcional não é emitido pela família.
+    const cheio = planoDoAno(entrada, [existente("2027-03", { valor: 1500 })], hoje, eu);
+    expect(cheio.meses[0].situacao).toBe("COM_A_ESCOLA");
+
+    // Contrato antigo jan–dez + proporcional configurado depois: jan/fev ficam com a escola.
+    const antigo = planoDoAno(
+      { ...contrato, valores: { ...contrato.valores!, vencimentoDia: 15 }, primeiroUltimo: "15/01/2027 a 15/12/2027", primeiroMesProporcional: "2027-03" },
+      [],
+      hoje,
+      eu,
+    );
+    expect(antigo.meses.slice(0, 3).map((m) => m.situacao)).toEqual(["COM_A_ESCOLA", "COM_A_ESCOLA", "COM_A_ESCOLA"]);
+    expect(antigo.meses[3].situacao).toBe("A_EMITIR");
+  });
+
   it("contrato de fevereiro a dezembro: 11 parcelas", () => {
     const p = planoDoAno({ ...contrato, valores: { ...contrato.valores!, parcelas: 11 }, primeiroUltimo: "05/02/2027 a 05/12/2027" }, [], hoje, eu);
     expect(p.meses.map((m) => m.mesReferencia)).toEqual(Array.from({ length: 11 }, (_, i) => `2027-${String(i + 2).padStart(2, "0")}`));

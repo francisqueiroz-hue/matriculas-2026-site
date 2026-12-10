@@ -1,5 +1,6 @@
 // Tipos e regras puras do contrato gerado pelo app (sem dependências de servidor: usados
 // também nas telas para validar e mostrar valores antes do envio).
+import { valorProporcionalPrimeiroMes } from "../billing";
 
 export type PeriodoChave = "INTEGRAL" | "SEMI_INTEGRAL" | "PARCIAL" | "ESCOLAR";
 export type Etapa = "EI" | "EF1";
@@ -27,7 +28,11 @@ export function diaDoMes(dia: number): string {
  * "05/01/2027 a 05/12/2027".
  */
 export function comVencimentoFixo<T extends ConfigContrato>(c: T): T {
-  return comVencimentoDoAluno(c, DIA_VENCIMENTO_MENSALIDADE);
+  const base = comVencimentoDoAluno(c, DIA_VENCIMENTO_MENSALIDADE);
+  // Proporcional é por aluno (cópia do contrato dele), nunca da configuração da escola.
+  const parcelas = { ...base.parcelas };
+  delete parcelas.primeiroMesProporcional;
+  return { ...base, parcelas };
 }
 
 /**
@@ -47,6 +52,41 @@ export function comVencimentoDoAluno<T extends ConfigContrato>(c: T, diaDoAluno:
       ...c.parcelas,
       vencimentoDia,
       primeiroUltimo: (c.parcelas.primeiroUltimo.trim() || PRIMEIRO_ULTIMO_VENCIMENTO_2027).replace(/\b\d{1,2}(\/\d{1,2}\/\d{2,4})\b/g, `${dia}$1`),
+    },
+  };
+}
+
+const MESES_POR_EXTENSO = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+/**
+ * Contrato novo de quem entra no decorrer do ano letivo (Francis, 10/12/2026): parcelas reais
+ * do mês de entrada até dezembro (ex.: entra 15/03/2027 → 10 parcelas, março a dezembro),
+ * primeiro vencimento no dia de entrada e primeira parcela proporcional aos dias corridos
+ * restantes do mês de entrada. Sem primeiro mês proporcional válido no ano letivo, é só o
+ * vencimento no dia do aluno (12 parcelas jan–dez, como hoje). Contrato já configurado/
+ * assinado não é refeito por esta função — só o envio novo (lote) a usa.
+ */
+export function comEntradaDoAluno<T extends ConfigContrato>(
+  c: T,
+  aluno: { diaVencimento: number | null | undefined; primeiroMesProporcional: string | null | undefined },
+  anoLetivo: number,
+): T {
+  const base = comVencimentoDoAluno(c, aluno.diaVencimento);
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(aluno.primeiroMesProporcional ?? "");
+  if (!m || Number(m[1]) !== anoLetivo) return base;
+  const mesEntrada = Number(m[2]); // 1–12
+  const dia = diaDoMes(base.parcelas.vencimentoDia);
+  return {
+    ...base,
+    parcelas: {
+      ...base.parcelas,
+      quantidade: 13 - mesEntrada,
+      primeiroUltimo: `${dia}/${diaDoMes(mesEntrada)}/${anoLetivo} a ${dia}/12/${anoLetivo}`,
+      periodoAnuidade: `${MESES_POR_EXTENSO[mesEntrada - 1]} a dezembro de ${anoLetivo}`,
+      primeiroMesProporcional: aluno.primeiroMesProporcional,
     },
   };
 }
@@ -81,6 +121,11 @@ export interface ConfigContrato {
     vencimentoDia: number;
     primeiroUltimo: string; // ex.: "10/02/2027 a 10/12/2027"
     periodoAnuidade: string; // ex.: "fevereiro a dezembro de 2027"
+    /**
+     * Só na cópia do contrato de quem entra no decorrer do ano: mês de entrada "AAAA-MM", cuja
+     * primeira parcela é proporcional aos dias corridos restantes. Ausente/null = sem proporcional.
+     */
+    primeiroMesProporcional?: string | null;
   };
   horaExcedente: { valor: number; unidade: string; fracionamento: string; tolerancia: string };
 }
@@ -264,12 +309,26 @@ export function formatarDinheiro(valor: number): string {
   return valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** Valores derivados do quadro de valores do contrato. */
-export function calcularValores(cond: Pick<CondicoesContrato, "parcelaBruta" | "parcelaLiquida"> & { quantidade: number }) {
-  const anuidade = Math.round(cond.parcelaBruta * cond.quantidade * 100) / 100;
+/**
+ * Valores derivados do quadro de valores do contrato. Com primeiro mês proporcional (entrada
+ * no decorrer do ano), a primeira parcela é o proporcional e a anuidade soma ele às demais
+ * parcelas cheias.
+ */
+export function calcularValores(
+  cond: Pick<CondicoesContrato, "parcelaBruta" | "parcelaLiquida"> & {
+    quantidade: number;
+    primeiroMesProporcional?: string | null;
+    vencimentoDia?: number;
+  },
+) {
+  const primeiraParcela =
+    cond.primeiroMesProporcional && cond.vencimentoDia
+      ? valorProporcionalPrimeiroMes(cond.parcelaBruta, cond.vencimentoDia, cond.primeiroMesProporcional)
+      : cond.parcelaBruta;
+  const anuidade = Math.round((primeiraParcela + cond.parcelaBruta * Math.max(cond.quantidade - 1, 0)) * 100) / 100;
   const descontoValor = Math.round((cond.parcelaBruta - cond.parcelaLiquida) * 100) / 100;
   const descontoPct = cond.parcelaBruta > 0 ? Math.round((descontoValor / cond.parcelaBruta) * 10000) / 100 : 0;
-  return { anuidade, descontoValor, descontoPct, primeiraParcela: cond.parcelaBruta };
+  return { anuidade, descontoValor, descontoPct, primeiraParcela };
 }
 
 /** Educação infantil x fundamental I, deduzido do nome da turma ("3º Ano A" → EF1). */
@@ -341,7 +400,13 @@ export function valoresDoContrato(condicoes: unknown): ValoresContrato | null {
     vencimentoDia: c.config.parcelas.vencimentoDia,
     parcelaBruta: Number(c.parcelaBruta),
     parcelaLiquida: Number(c.parcelaLiquida),
-    anuidade: calcularValores({ parcelaBruta: Number(c.parcelaBruta), parcelaLiquida: Number(c.parcelaLiquida), quantidade }).anuidade,
+    anuidade: calcularValores({
+      parcelaBruta: Number(c.parcelaBruta),
+      parcelaLiquida: Number(c.parcelaLiquida),
+      quantidade,
+      primeiroMesProporcional: c.config.parcelas.primeiroMesProporcional,
+      vencimentoDia: c.config.parcelas.vencimentoDia,
+    }).anuidade,
     reajuste: r && r.valorAnterior > 0 ? { valorAnterior: r.valorAnterior, percentual: r.percentual, base: r.base } : null,
     bolsista: false,
   };
@@ -352,16 +417,22 @@ const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "s
 /**
  * As parcelas do contrato, mês a mês, para o quadro da Cláusula 7ª: a primeira data sai de
  * "Primeiro/último vencimento" (ex.: "05/01/2027 a 05/12/2027"); sem data legível, as parcelas
- * saem numeradas ("Parcela 1/12"). Todas com o mesmo valor (Lei 9.870/1999, art. 1º, § 5º).
+ * saem numeradas ("Parcela 1/12"). Mesmo valor em todas (Lei 9.870/1999, art. 1º, § 5º),
+ * exceto a primeira de quem entra no decorrer do ano, proporcional aos dias restantes.
  */
 export function cronogramaParcelas(parcelas: ConfigContrato["parcelas"], valor: number): { rotulo: string; valor: number }[] {
   const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(parcelas.primeiroUltimo);
   const dia = diaDoMes(parcelas.vencimentoDia);
   return Array.from({ length: parcelas.quantidade }, (_, i) => {
-    if (!m) return { rotulo: `Parcela ${i + 1}/${parcelas.quantidade}`, valor };
+    const valorParcela =
+      i === 0 && parcelas.primeiroMesProporcional
+        ? valorProporcionalPrimeiroMes(valor, parcelas.vencimentoDia, parcelas.primeiroMesProporcional)
+        : valor;
+    const sufixo = i === 0 && parcelas.primeiroMesProporcional ? " (proporcional)" : "";
+    if (!m) return { rotulo: `Parcela ${i + 1}/${parcelas.quantidade}${sufixo}`, valor: valorParcela };
     const mes0 = Number(m[2]) - 1 + i;
     const ano = Number(m[3]) + Math.floor(mes0 / 12);
     const mes = mes0 % 12;
-    return { rotulo: `${i + 1}ª parcela - ${dia}/${String(mes + 1).padStart(2, "0")}/${ano} (${MESES_CURTOS[mes]})`, valor };
+    return { rotulo: `${i + 1}ª parcela - ${dia}/${String(mes + 1).padStart(2, "0")}/${ano} (${MESES_CURTOS[mes]})${sufixo}`, valor: valorParcela };
   });
 }
