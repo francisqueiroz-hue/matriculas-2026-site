@@ -1,4 +1,5 @@
 import { ErroDeUsuario } from "@/lib/erros";
+import { calcularVencimento, diaVencimentoDoAluno } from "@/lib/billing";
 
 export type StatusBoleto = "PENDENTE" | "PAGO" | "VENCIDO" | "ERRO" | "CANCELADO";
 
@@ -133,4 +134,43 @@ export function transicaoCancelamento(
   }
   if (boleto.status !== "CANCELADO") throw new ErroDeUsuario("Este boleto não está cancelado.", 409);
   return "PENDENTE";
+}
+
+/**
+ * Reemissão de boleto cancelado (Francis, 10/12/2026): título emitido no Inter e cancelado
+ * no internet banking volta pelo webhook como CANCELADO e ocupava o mês do aluno sem poder
+ * ser reemitido. A direção reemite: limpa a emissão antiga, volta a PENDENTE e recalcula o
+ * vencimento pelo dia atual do aluno (fallback 05) no mês de referência. Cancelado que nunca
+ * foi emitido segue o mesmo caminho (equivale a reativar + emitir). Nunca reemite PAGO nem
+ * cancelado com pagoEm. Regra do vencimento passado: se o dia do aluno já passou no mês de
+ * referência, BLOQUEIA com mensagem clara (o Inter não aceita vencimento no passado e inventar
+ * uma data nova mudaria o combinado com a família sem registro) — a direção ajusta o dia do
+ * aluno ou trata o mês manualmente antes de reemitir.
+ */
+export function vencimentoDaReemissao(
+  boleto: { status: StatusBoleto; pagoEm: Date | null; mesReferencia: string },
+  diaDoAluno: number | null | undefined,
+  hoje: Date,
+): Date {
+  if (boleto.status === "PAGO" || boleto.pagoEm) {
+    throw new ErroDeUsuario("Boleto pago não pode ser reemitido.", 409);
+  }
+  if (boleto.status !== "CANCELADO") {
+    throw new ErroDeUsuario("Só boleto cancelado pode ser reemitido.", 409);
+  }
+  const ano = Number(boleto.mesReferencia.slice(0, 4));
+  const mes = Number(boleto.mesReferencia.slice(5, 7)) - 1;
+  if (!Number.isInteger(ano) || !(mes >= 0 && mes <= 11)) {
+    throw new ErroDeUsuario("Mês de referência do boleto inválido.", 400);
+  }
+  const dia = diaVencimentoDoAluno(diaDoAluno);
+  const vencimento = calcularVencimento(dia, new Date(ano, mes, 1));
+  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+  if (new Date(vencimento.getFullYear(), vencimento.getMonth(), vencimento.getDate()).getTime() < inicioHoje) {
+    throw new ErroDeUsuario(
+      `O dia ${String(dia).padStart(2, "0")} já passou em ${boleto.mesReferencia}: reemitir geraria vencimento no passado, que o banco não aceita. Ajuste o dia de vencimento do aluno ou trate este mês manualmente.`,
+      409,
+    );
+  }
+  return vencimento;
 }
