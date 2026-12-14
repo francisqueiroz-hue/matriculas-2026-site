@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANOS_CALENDARIO,
+  CALENDARIO_2026_SEMENTE,
   CALENDARIO_2027_SEMENTE,
+  podeVerCalendarioAno,
   OBSERVACAO_CALENDARIO,
   contaLetivoPadrao,
   diasLetivosDoCalendario,
@@ -125,5 +128,55 @@ describe("calendário escolar 2027 (datas semeadas)", () => {
 
   it("avisa que as datas podem sofrer ajustes", () => {
     expect(OBSERVACAO_CALENDARIO).toContain("podem sofrer ajustes");
+  });
+});
+
+describe("calendário escolar 2026 (seletor 2026/2027)", () => {
+  it("aba tem 2026 e 2027; 2026 encerra 11/12 com festa de encerramento 15/12", () => {
+    expect(ANOS_CALENDARIO).toEqual([2026, 2027]);
+    expect(CALENDARIO_2026_SEMENTE.fimLetivo).toBe("2026-12-11");
+    const textos = CALENDARIO_2026_SEMENTE.eventos.map((e) => `${e.inicio} ${e.descricao}`);
+    for (const trecho of [
+      "2026-02-14 Carnaval",
+      "2026-04-03 Sexta-feira santa",
+      "2026-06-04 Corpus Christi",
+      "2026-06-24 Feriado de São João",
+      "2026-09-07 Independência",
+      "2026-11-20 Dia da Consciência Negra",
+      "2026-12-11 Encerramento ano letivo",
+      "2026-12-15 Festa de encerramento",
+      "2026-01-06 Colônia de Férias",
+      "2026-06-20 Festa junina",
+      "2026-09-18 Sábado Pedagógico",
+    ]) expect(textos.some((t) => t.includes(trecho))).toBe(true);
+    const cal2026 = {
+      ano: 2026,
+      inicioLetivo: CALENDARIO_2026_SEMENTE.inicioLetivo,
+      fimLetivo: CALENDARIO_2026_SEMENTE.fimLetivo,
+      eventos: CALENDARIO_2026_SEMENTE.eventos.map((e, i) => ({ id: String(i), ...e })),
+    };
+    const { porMes, total } = diasLetivosDoCalendario(cal2026);
+    expect(porMes[1]).toBe(15); // fev como no PDF (semana de Carnaval em recesso)
+    expect(porMes[11]).toBe(9); // dez como no PDF
+    expect(total).toBe(porMes.reduce((a, b) => a + b, 0));
+  });
+});
+
+describe("visibilidade do calendário 2026 até 31/12/2026", () => {
+  const familia = { role: "GUARDIAN", funcao: null, isCoordenacao: false };
+  const professora = { role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false };
+  const secretaria = { role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false };
+  const coordenacao = { role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true };
+  const direcao = { role: "ADMIN", funcao: "DIRECAO", isCoordenacao: false };
+  it("até 31/12/2026 todos veem 2026; depois só direção, coordenação e secretaria", () => {
+    for (const perfil of [familia, professora, secretaria, coordenacao, direcao]) {
+      expect(podeVerCalendarioAno(perfil, 2026, "2026-12-31")).toBe(true);
+      expect(podeVerCalendarioAno(perfil, 2027, "2027-06-01")).toBe(true);
+    }
+    expect(podeVerCalendarioAno(familia, 2026, "2027-01-01")).toBe(false);
+    expect(podeVerCalendarioAno(professora, 2026, "2027-01-01")).toBe(false);
+    expect(podeVerCalendarioAno(secretaria, 2026, "2027-01-01")).toBe(true);
+    expect(podeVerCalendarioAno(coordenacao, 2026, "2027-01-01")).toBe(true);
+    expect(podeVerCalendarioAno(direcao, 2026, "2027-01-01")).toBe(true);
   });
 });

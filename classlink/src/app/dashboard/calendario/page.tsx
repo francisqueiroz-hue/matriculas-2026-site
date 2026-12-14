@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { apiJson } from "@/lib/api-client";
 import {
+  ANO_CALENDARIO_PADRAO,
+  ANOS_CALENDARIO,
   COR_TIPO_CALENDARIO,
   ENDERECO_CALENDARIO,
   NOMES_MESES,
@@ -54,22 +56,25 @@ const CAMPO =
 const DIAS_SEMANA = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
 export default function CalendarioPage() {
+  const [ano, setAno] = useState(ANO_CALENDARIO_PADRAO);
   const [calendario, setCalendario] = useState<CalendarioTela | null>(null);
   const [podeEditar, setPodeEditar] = useState(false);
+  const [anosVisiveis, setAnosVisiveis] = useState<number[]>(ANOS_CALENDARIO);
   const [erro, setErro] = useState<string | null>(null);
   const [form, setForm] = useState<FormEvento | null>(null);
   const [periodo, setPeriodo] = useState<{ inicioLetivo: string; fimLetivo: string } | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   const carregar = useCallback(() => {
-    apiJson<{ podeEditar: boolean; calendario: CalendarioTela | null }>("/api/calendario")
+    apiJson<{ podeEditar: boolean; anosVisiveis?: number[]; calendario: CalendarioTela | null }>(`/api/calendario?ano=${ano}`)
       .then((d) => {
         setPodeEditar(d.podeEditar);
+        if (d.anosVisiveis?.length) setAnosVisiveis(d.anosVisiveis);
         setCalendario(d.calendario);
         setErro(d.calendario ? null : "O calendário desse ano ainda não foi criado.");
       })
       .catch((e) => setErro(e instanceof Error ? e.message : "Não foi possível carregar o calendário"));
-  }, []);
+  }, [ano]);
   useEffect(carregar, [carregar]);
 
   async function salvarEvento() {
@@ -84,7 +89,7 @@ export default function CalendarioPage() {
         contaLetivo: form.contaLetivo,
       });
       if (form.id) await apiJson(`/api/calendario/${form.id}`, { method: "PUT", body: corpo });
-      else await apiJson("/api/calendario", { method: "POST", body: corpo });
+      else await apiJson(`/api/calendario?ano=${ano}`, { method: "POST", body: corpo });
       setForm(null);
       carregar();
     } catch (e) {
@@ -113,7 +118,7 @@ export default function CalendarioPage() {
     if (!periodo || salvando) return;
     setSalvando(true);
     try {
-      await apiJson("/api/calendario", { method: "PATCH", body: JSON.stringify(periodo) });
+      await apiJson(`/api/calendario?ano=${ano}`, { method: "PATCH", body: JSON.stringify(periodo) });
       setPeriodo(null);
       carregar();
     } catch (e) {
@@ -142,6 +147,22 @@ export default function CalendarioPage() {
       `}</style>
 
       <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex overflow-hidden rounded-md border border-slate-300 dark:border-slate-700" role="tablist" aria-label="Ano do calendário">
+          {anosVisiveis.map((a) => (
+            <button
+              key={a}
+              type="button"
+              role="tab"
+              aria-selected={ano === a}
+              onClick={() => { setAno(a); setForm(null); setPeriodo(null); }}
+              className={ano === a
+                ? "bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+                : "bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"}
+            >
+              {a}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={() => window.print()}

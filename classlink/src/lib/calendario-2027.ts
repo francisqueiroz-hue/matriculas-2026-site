@@ -17,6 +17,8 @@ import { z } from "zod";
  */
 
 export const ANO_CALENDARIO_PADRAO = 2027;
+/** Anos com calendário na aba (seletor 2026/2027). */
+export const ANOS_CALENDARIO = [2026, 2027];
 export const TITULO_CALENDARIO = "Calendário Escolar";
 export const SUBTITULO_CALENDARIO = "Espaço Kids | Instituto Fokus — Educação Infantil e Fundamental I";
 export const ENDERECO_CALENDARIO = "Av. Prof. Carlos Nelson Ferreira dos Santos, 658 — Camboinhas, Niterói";
@@ -351,4 +353,113 @@ export const CALENDARIO_2027_SEMENTE: { inicioLetivo: string; fimLetivo: string;
     semente("2027-12-11", "2027-12-11", "Festa de encerramento (sábado letivo)", "FESTA", true),
     semente("2027-12-25", "2027-12-25", "Natal", "FERIADO", false),
   ],
+};
+
+/**
+ * Calendário Escolar 2026 transcrito fielmente do PDF oficial da escola
+ * (Calendario_2026__1.pdf, enviado pela direção em 14/12/2026): principais datas,
+ * feriados e sábados letivos, mês a mês. Dias letivos do PDF: fev 15, mar 22, abr 16,
+ * mai 20, jun 20, jul 13, ago 21, set 21, out 20, nov 19, dez 9. A semana de Carnaval
+ * está pintada de recesso de 16 a 20/02 na grade, por isso o recesso de 18 a 20/02.
+ * O calendário 2026 só é visualizado por famílias e professores até 31/12/2026;
+ * depois, só direção, coordenação e secretaria (registro).
+ */
+export const CALENDARIO_2026_SEMENTE: { inicioLetivo: string; fimLetivo: string; eventos: EventoSemente[] } = {
+  inicioLetivo: "2026-02-02",
+  fimLetivo: "2026-12-11",
+  eventos: [
+    semente("2026-01-01", "2026-01-01", "Confraternização Universal", "FERIADO", false),
+    semente("2026-01-06", "2026-01-31", "Colônia de Férias", "FERIAS", false),
+
+    semente("2026-02-02", "2026-02-02", "Início Ativ.escolares", "AULAS", true),
+    semente("2026-02-02", "2026-02-02", "Reunião de pais 5º ano", "REUNIAO", true),
+    semente("2026-02-12", "2026-02-12", "Reunião de pais 1º ano", "REUNIAO", true),
+    semente("2026-02-14", "2026-02-17", "Carnaval", "FERIADO", false),
+    semente("2026-02-18", "2026-02-20", "Recesso escolar", "RECESSO", false),
+    semente("2026-02-23", "2026-02-27", "Reunião Ed. Infantil", "REUNIAO", true),
+
+    semente("2026-03-23", "2026-03-31", "Testes EF", "AVALIACAO", true),
+
+    semente("2026-04-03", "2026-04-03", "Sexta-feira santa", "FERIADO", false),
+    semente("2026-04-20", "2026-04-20", "Recesso escolar", "RECESSO", false),
+    semente("2026-04-21", "2026-04-21", "Tiradentes", "FERIADO", false),
+    semente("2026-04-23", "2026-04-23", "São Jorge", "FERIADO", false),
+
+    semente("2026-05-01", "2026-05-01", "Dia do Trabalho", "FERIADO", false),
+    semente("2026-05-08", "2026-05-08", "Festa das Mães", "FESTA", true),
+    semente("2026-05-11", "2026-05-19", "Provas EF1", "AVALIACAO", true),
+    semente("2026-05-21", "2026-05-21", "Cons. de Classe EF1", "CONSELHO", false),
+    semente("2026-05-27", "2026-05-27", "Reunião de Pais EF1", "REUNIAO", true),
+    semente("2026-05-28", "2026-05-29", "Recuperação paralela", "AVALIACAO", true),
+
+    semente("2026-06-04", "2026-06-04", "Corpus Christi", "FERIADO", false),
+    semente("2026-06-05", "2026-06-05", "Recesso escolar", "RECESSO", false),
+    semente("2026-06-20", "2026-06-20", "Festa junina", "FESTA", true),
+    semente("2026-06-24", "2026-06-24", "Feriado de São João (Recesso escolar)", "FERIADO", false),
+
+    semente("2026-07-01", "2026-07-01", "Testes EF1", "AVALIACAO", true),
+    semente("2026-07-08", "2026-07-08", "Testes EF1", "AVALIACAO", true),
+    semente("2026-07-13", "2026-07-16", "Reunião Pais Infantil", "REUNIAO", true),
+    semente("2026-07-17", "2026-07-17", "Festa dos Avós", "FESTA", true),
+    semente("2026-07-20", "2026-07-31", "Colônia de férias", "FERIAS", false),
+    semente("2026-07-26", "2026-07-26", "Dia dos Avós", "OUTRO", false),
+
+    semente("2026-08-03", "2026-08-03", "Reinício atividades escolares", "AULAS", true),
+    semente("2026-08-07", "2026-08-07", "Festa dos Pais", "FESTA", true),
+    semente("2026-08-09", "2026-08-09", "Dia dos Pais", "OUTRO", false),
+    semente("2026-08-17", "2026-08-24", "Provas EF1", "AVALIACAO", true),
+    semente("2026-08-28", "2026-08-28", "Cons. de Classe EF1 (recesso)", "CONSELHO", false),
+
+    semente("2026-09-06", "2026-09-06", "Recesso escolar", "RECESSO", false),
+    semente("2026-09-07", "2026-09-07", "Independência do Brasil", "FERIADO", false),
+    semente("2026-09-08", "2026-09-10", "Recup. Paralela", "AVALIACAO", true),
+    semente("2026-09-15", "2026-09-17", "Reunião de Pais", "REUNIAO", true),
+    semente("2026-09-18", "2026-09-18", "Sábado Pedagógico", "FESTA", true),
+    semente("2026-09-20", "2026-09-27", "Testes EF1", "AVALIACAO", true),
+
+    semente("2026-10-01", "2026-10-08", "Testes EF1", "AVALIACAO", true),
+    semente("2026-10-11", "2026-10-11", "Recesso escolar", "RECESSO", false),
+    semente("2026-10-12", "2026-10-12", "Dia da Padroeira do Brasil", "FERIADO", false),
+    semente("2026-10-15", "2026-10-15", "Dia do Professor e auxiliares", "FERIADO", false),
+
+    semente("2026-11-01", "2026-11-01", "Recesso escolar", "RECESSO", false),
+    semente("2026-11-02", "2026-11-02", "Finados", "FERIADO", false),
+    semente("2026-11-15", "2026-11-15", "Proclamação da República", "FERIADO", false),
+    semente("2026-11-20", "2026-11-20", "Dia da Consciência Negra", "FERIADO", false),
+    semente("2026-11-22", "2026-11-29", "Provas EF1", "AVALIACAO", true),
+    semente("2026-11-30", "2026-11-30", "Conselho de Classe EF1 (recesso)", "CONSELHO", false),
+
+    semente("2026-12-04", "2026-12-06", "Recuperação paralela", "AVALIACAO", true),
+    semente("2026-12-08", "2026-12-12", "Reunião de Pais", "REUNIAO", true),
+    semente("2026-12-11", "2026-12-11", "Encerramento ano letivo", "AULAS", true),
+    semente("2026-12-15", "2026-12-15", "Festa de encerramento", "FESTA", true),
+    semente("2026-12-25", "2026-12-25", "Natal", "FERIADO", false),
+  ],
+};
+
+/** Último dia em que famílias e professores veem o calendário 2026. */
+export const FIM_VISIBILIDADE_CALENDARIO_2026 = "2026-12-31";
+
+/**
+ * Quem vê o calendário de cada ano: 2027, toda a escola. 2026, toda a escola até
+ * 31/12/2026; depois dessa data só direção, coordenação e secretaria (registro) —
+ * famílias, professores e auxiliares não veem mais.
+ */
+export function podeVerCalendarioAno(
+  perfil: { role: string; funcao: string | null; isCoordenacao: boolean },
+  ano: number,
+  hojeISO: string,
+): boolean {
+  if (ano !== 2026 || hojeISO <= FIM_VISIBILIDADE_CALENDARIO_2026) return true;
+  if (perfil.role === "ADMIN") return true; // direção e secretaria
+  return perfil.isCoordenacao || perfil.funcao === "COORDENACAO";
+}
+
+/** Semente de cada ano da aba Calendário; ano fora da lista não é semeado. */
+export const CALENDARIOS_SEMENTE: Record<
+  number,
+  { inicioLetivo: string; fimLetivo: string; eventos: EventoSemente[] }
+> = {
+  2026: CALENDARIO_2026_SEMENTE,
+  2027: CALENDARIO_2027_SEMENTE,
 };

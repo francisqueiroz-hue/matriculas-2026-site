@@ -6,6 +6,8 @@ import { podeEditarCalendario } from "@/lib/equipe";
 import { exigirArea } from "@/lib/visibilidade-server";
 import {
   ANO_CALENDARIO_PADRAO,
+  ANOS_CALENDARIO,
+  podeVerCalendarioAno,
   dataCalendarioParaDate,
   salvarCalendarioAnoSchema,
   salvarEventoCalendarioSchema,
@@ -35,10 +37,19 @@ export async function GET(request: NextRequest) {
     const session = await requireSession();
     await exigirArea(session, "CALENDARIO");
     const ano = anoPedido(request);
+    const perfil = await perfilCalendario(session.sub);
+    const hoje = new Date().toISOString().slice(0, 10);
+    const anosVisiveis = ANOS_CALENDARIO.filter((a) => podeVerCalendarioAno(perfil, a, hoje));
+    if (!podeVerCalendarioAno(perfil, ano, hoje)) {
+      return NextResponse.json(
+        { error: "O calendário de 2026 não está mais disponível.", anosVisiveis },
+        { status: 403, headers: SEM_CACHE },
+      );
+    }
     const calendario = await calendarioDaEscola(session.schoolId, ano);
-    const podeEditar = podeEditarCalendario(await perfilCalendario(session.sub));
+    const podeEditar = podeEditarCalendario(perfil);
     return NextResponse.json(
-      { podeEditar, calendario: calendario ? calendarioParaTela(calendario) : null },
+      { podeEditar, anosVisiveis, calendario: calendario ? calendarioParaTela(calendario) : null },
       { headers: SEM_CACHE },
     );
   } catch (error) {

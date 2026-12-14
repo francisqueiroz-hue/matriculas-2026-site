@@ -2,8 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { AuthError } from "@/lib/session";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_CALENDARIO, podeEditarCalendario, type PerfilAcesso } from "@/lib/equipe";
 import {
-  ANO_CALENDARIO_PADRAO,
-  CALENDARIO_2027_SEMENTE,
+  CALENDARIOS_SEMENTE,
   dataCalendarioParaDate,
   dateParaDataCalendario,
   diasLetivosDoCalendario,
@@ -13,7 +12,7 @@ import {
 
 /**
  * Calendário escolar no servidor: leitura para toda a escola, edição só da direção e da
- * coordenação. Na primeira leitura de um ano sem calendário, semeia as datas de 2027
+ * coordenação. Na primeira leitura de um ano sem calendário, semeia as datas do ano (2026/2027)
  * (lib/calendario-2027.ts) naquela escola — idempotente: a unicidade (schoolId, ano) segura
  * duas leituras ao mesmo tempo, e quem perde a corrida relê o que foi semeado.
  */
@@ -62,24 +61,25 @@ async function lerCalendario(schoolId: string, ano: number) {
 }
 
 /**
- * Calendário do ano da escola, semeando as datas de 2027 na primeira leitura.
- * Ano diferente do padrão sem calendário cadastrado devolve null (a tela mostra o padrão).
+ * Calendário do ano da escola, semeando as datas do ano (2026 ou 2027) na primeira leitura.
+ * Ano sem semente e sem calendário cadastrado devolve null.
  */
 export async function calendarioDaEscola(schoolId: string, ano: number) {
   const existente = await lerCalendario(schoolId, ano);
-  if (existente || ano !== ANO_CALENDARIO_PADRAO) return existente;
+  const semente = CALENDARIOS_SEMENTE[ano];
+  if (existente || !semente) return existente;
   try {
     return await prisma.$transaction(async (tx) => {
       const calendario = await tx.calendarioAno.create({
         data: {
           schoolId,
           ano,
-          inicioLetivo: dataCalendarioParaDate(CALENDARIO_2027_SEMENTE.inicioLetivo),
-          fimLetivo: dataCalendarioParaDate(CALENDARIO_2027_SEMENTE.fimLetivo),
+          inicioLetivo: dataCalendarioParaDate(semente.inicioLetivo),
+          fimLetivo: dataCalendarioParaDate(semente.fimLetivo),
         },
       });
       await tx.calendarioEvento.createMany({
-        data: CALENDARIO_2027_SEMENTE.eventos.map((e) => ({
+        data: semente.eventos.map((e) => ({
           schoolId,
           calendarioId: calendario.id,
           ano,
