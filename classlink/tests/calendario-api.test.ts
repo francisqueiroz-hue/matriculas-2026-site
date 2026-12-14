@@ -116,8 +116,8 @@ const COORDENACAO: Sessao = { sub: "c1", role: "STAFF", schoolId: "s1", name: "C
 const PROFESSORA: Sessao = { sub: "p1", role: "STAFF", schoolId: "s1", name: "Prof" };
 const MAE: Sessao = { sub: "g1", role: "GUARDIAN", schoolId: "s1", name: "Ana Souza" };
 
-const pedido = (metodo: string, corpo?: unknown) =>
-  new NextRequest("http://localhost/api/calendario", {
+const pedido = (metodo: string, corpo?: unknown, ano?: number) =>
+  new NextRequest(`http://localhost/api/calendario${ano ? `?ano=${ano}` : ""}`, {
     method: metodo,
     body: corpo ? JSON.stringify(corpo) : undefined,
     headers: { "Content-Type": "application/json" },
@@ -238,5 +238,20 @@ describe("calendário escolar — edição só da direção e da coordenação",
     const id = banco.eventos[0].id;
     expect((await PUT(pedido("PUT", NOVA_DATA), ctx(id))).status).toBe(404);
     expect((await DELETE(pedido("DELETE"), ctx(id))).status).toBe(404);
+  });
+});
+
+describe("calendário escolar 2026 — semeadura pelo seletor", () => {
+  it("GET ?ano=2026 semeia 2026 (encerramento 11/12, festa de encerramento 15/12); família só lê", async () => {
+    sessaoMock.atual = MAE;
+    const resposta = await GET(pedido("GET", undefined, 2026));
+    expect(resposta.status).toBe(200);
+    const dados = await resposta.json();
+    expect(dados.podeEditar).toBe(false);
+    expect(dados.calendario.ano).toBe(2026);
+    expect(dados.calendario.fimLetivo).toBe("2026-12-11");
+    expect(dados.anosVisiveis).toEqual([2026, 2027]);
+    expect(dados.calendario.eventos.some((e: { inicio: string; descricao: string }) =>
+      e.inicio === "2026-12-15" && e.descricao.includes("Festa de encerramento"))).toBe(true);
   });
 });
