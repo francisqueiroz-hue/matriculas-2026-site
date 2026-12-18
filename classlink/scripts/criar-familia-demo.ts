@@ -148,8 +148,8 @@ async function main() {
   });
   await prisma.guardianStudent.createMany({
     data: [
-      { guardianId: FAMILIA_ID, anoLetivo: new Date().getFullYear(), studentId: ALUNO_EI_ID, relation: "Responsável", responsavelFinanceiro: true },
-      { guardianId: FAMILIA_ID, anoLetivo: new Date().getFullYear(), studentId: ALUNO_EF_ID, relation: "Responsável", responsavelFinanceiro: true },
+      { guardianId: FAMILIA_ID, studentId: ALUNO_EI_ID, relation: "Responsável", responsavelFinanceiro: true },
+      { guardianId: FAMILIA_ID, studentId: ALUNO_EF_ID, relation: "Responsável", responsavelFinanceiro: true },
     ],
   });
 
