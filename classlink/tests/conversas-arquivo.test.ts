@@ -13,4 +13,13 @@ describe("arquivamento de conversas", () => {
     expect(src).not.toContain('funcao !== "DIRECAO" && funcao !== "COORDENACAO"');
     expect(src).toContain("Só a direção pode excluir ou arquivar conversas");
   });
+  it("família não consulta arquivo; escola consulta, direção vê toda a escola", () => {
+    const lista = readFileSync("src/app/api/messages/conversations/route.ts", "utf8");
+    const detalhe = readFileSync("src/app/api/messages/conversations/[id]/route.ts", "utf8");
+    expect(lista).toContain("podeConsultarArquivadasMensagens");
+    expect(lista).toContain("staff: { schoolId: session.schoolId }");
+    expect(detalhe).toContain('perfilDoUsuario(session.sub)) !== "gestao"');
+    expect(detalhe).toContain("direcaoConsultandoArquivo");
+    expect(lista).toContain("staffId_guardianId_anoLetivo"); expect(lista).toContain("ano novo = conversa nova limpa");
+  });
 });

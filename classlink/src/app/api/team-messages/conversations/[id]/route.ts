@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { assertTeamConversationParticipant } from "@/lib/messaging";
-import { ehDirecaoMensagens, exigirPodeConversar, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
+import { exigirPodeConversar, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
 import { podeArquivarConversa } from "@/lib/conversas-arquivo";
 import { notifyUsers } from "@/lib/push";
 import { exigirArea } from "@/lib/visibilidade-server";
@@ -16,7 +16,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/team-me
     await exigirArea(session, "MENSAGENS");
     const { id } = await ctx.params;
     const participante = await assertTeamConversationParticipant(id, session.sub);
-    if (participante.archivedAt && !(await ehDirecaoMensagens(session.sub))) return NextResponse.json({ error: "Conversa arquivada após o encerramento do ano letivo." }, { status: 403 });
+    // Arquivada continua consultável pela escola participante; só enviar exige desarquivar.
     await exigirPodeConversar(participante.userAId, participante.userBId);
 
     const [conversation, messages] = await Promise.all([

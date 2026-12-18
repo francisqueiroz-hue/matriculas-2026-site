@@ -75,9 +75,9 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/admin/c
     // Família ↔ direção: mesma regra das Mensagens.
     await exigirPodeConversar(session.sub, responsavel.id);
     const conversa = await prisma.conversation.upsert({
-      where: { staffId_guardianId: { staffId: session.sub, guardianId: responsavel.id } },
+      where: { staffId_guardianId_anoLetivo: { staffId: session.sub, guardianId: responsavel.id, anoLetivo: contrato.anoLetivo } },
       update: {},
-      create: { staffId: session.sub, guardianId: responsavel.id },
+      create: { staffId: session.sub, guardianId: responsavel.id, anoLetivo: contrato.anoLetivo },
       select: { id: true },
     });
 

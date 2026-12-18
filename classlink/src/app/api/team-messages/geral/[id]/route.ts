@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
-import { ehDirecaoMensagens, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
+import { exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
 import { podeArquivarConversa } from "@/lib/conversas-arquivo";
 import { notifyUsers } from "@/lib/push";
 import { exigirArea } from "@/lib/visibilidade-server";
@@ -28,7 +28,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/team-me
       },
     });
 
-    if (mensagem.archivedAt && !(await ehDirecaoMensagens(session.sub))) return NextResponse.json({ error: "Conversa arquivada após o encerramento do ano letivo." }, { status: 403 });
+    // Arquivada continua consultável pela escola; só responder exige desarquivar.
     const agora = new Date();
     await prisma.mensagemEquipeLeitura.upsert({
       where: { mensagemId_userId: { mensagemId: id, userId: session.sub } },

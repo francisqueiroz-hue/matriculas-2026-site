@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const perfil = await perfilDaSessao(session);
     await arquivarConversasDeAnosEncerrados(session.schoolId);
     const souDirecao = await ehDirecaoMensagens(session.sub);
-    const verArquivadas = souDirecao && request.nextUrl.searchParams.get("arquivadas") === "1";
+    const verArquivadas = request.nextUrl.searchParams.get("arquivadas") === "1"; // escola consulta arquivo; excluir/arquivar segue só direção
 
     const mensagens = await prisma.mensagemEquipe.findMany({
       where: { schoolId: session.schoolId, ...(verArquivadas ? { archivedAt: { not: null } } : { archivedAt: null }) },
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     });
 
     return NextResponse.json({
-      podeEscrever: podeEscreverParaEquipe(perfil), podeExcluir: souDirecao, podeArquivar: souDirecao, arquivadas: verArquivadas,
+      podeEscrever: podeEscreverParaEquipe(perfil), podeExcluir: souDirecao, podeArquivar: souDirecao, podeConsultarArquivadas: true, arquivadas: verArquivadas,
       mensagens: mensagens.map((m) => ({
         id: m.id,
         titulo: m.titulo,

@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     const perfil = await perfilDoUsuario(session.sub);
     await arquivarConversasDeAnosEncerrados(session.schoolId);
     const souDirecao = await ehDirecaoMensagens(session.sub);
-    const verArquivadas = souDirecao && request.nextUrl.searchParams.get("arquivadas") === "1";
+    const verArquivadas = request.nextUrl.searchParams.get("arquivadas") === "1"; // escola consulta arquivo; excluir/arquivar segue só direção
 
     const conversations = await prisma.teamConversation.findMany({
       where: {
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json({ conversations, podeExcluir: souDirecao, podeArquivar: souDirecao, arquivadas: verArquivadas });
+    return NextResponse.json({ conversations, podeExcluir: souDirecao, podeArquivar: souDirecao, podeConsultarArquivadas: true, arquivadas: verArquivadas });
   } catch (error) {
     return handleApiError(error);
   }
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
 
     const conversation = await prisma.teamConversation.upsert({
       where: { userAId_userBId: { userAId, userBId } },
-      update: (await ehDirecaoMensagens(session.sub)) ? { archivedAt: null } : {},
+      update: { archivedAt: null },
       create: { userAId, userBId, schoolId: session.schoolId },
       include: {
         userA: { select: { id: true, name: true, role: true } },

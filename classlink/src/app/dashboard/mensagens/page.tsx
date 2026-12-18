@@ -61,6 +61,7 @@ export default function MensagensPage() {
   const [contatosEquipe, setContatosEquipe] = useState<Contact[]>([]);
   const [perfil, setPerfil] = useState<string | null>(null);
   const [podeExcluir, setPodeExcluir] = useState(false);
+  const [podeConsultarArquivadas, setPodeConsultarArquivadas] = useState(false);
   const [verArquivadas, setVerArquivadas] = useState(false);
   const [excluindo, setExcluindo] = useState<string | null>(null);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
@@ -72,12 +73,12 @@ export default function MensagensPage() {
 
   function loadConversations(): Promise<boolean> {
     const pedidos: Promise<ConversaExibida[]>[] = [
-      apiJson<{ conversations: GuardianConversation[]; podeExcluir?: boolean }>(`/api/messages/conversations${verArquivadas ? "?arquivadas=1" : ""}`).then((data) => {
-        setPodeExcluir(Boolean(data.podeExcluir));
+      apiJson<{ conversations: GuardianConversation[]; podeExcluir?: boolean; podeConsultarArquivadas?: boolean }>(`/api/messages/conversations${verArquivadas ? "?arquivadas=1" : ""}`).then((data) => {
+        setPodeExcluir(Boolean(data.podeExcluir)); setPodeConsultarArquivadas(Boolean(data.podeConsultarArquivadas));
         return data.conversations.map((c) => ({
           id: c.id,
           tipo: "responsavel" as const,
-          contraparte: user.id === c.staff.id ? c.guardian.name : c.staff.name,
+          contraparte: user.id === c.staff.id ? c.guardian.name : user.role === "GUARDIAN" ? c.staff.name : `${c.guardian.name} · ${c.staff.name}`,
           ultimaMensagem: c.messages[0]?.body ?? null,
           naoLidas: c._count.messages,
           criadaEm: c.messages[0]?.createdAt ?? "", arquivada: verArquivadas,
@@ -180,7 +181,7 @@ export default function MensagensPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Mensagens</h1>
-        {podeExcluir && <button type="button" onClick={() => setVerArquivadas((v) => !v)} className="rounded-md border px-3 py-1.5 text-sm font-semibold">{verArquivadas ? "Ativas" : "Arquivadas"}</button>}
+        {podeConsultarArquivadas && <button type="button" onClick={() => setVerArquivadas((v) => !v)} className="rounded-md border px-3 py-1.5 text-sm font-semibold">{verArquivadas ? "Ativas" : "Arquivadas"}</button>}
         <button type="button" onClick={openNew} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">
           Nova conversa
         </button>

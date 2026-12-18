@@ -2,6 +2,7 @@ import type { FuncaoEquipe, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AuthError } from "@/lib/session";
 import { FUNCAO_LABEL, ehDirecao, funcaoDoUsuario } from "@/lib/equipe";
+import { anoLetivoAtual } from "@/lib/conversas-arquivo";
 
 /**
  * Quem conversa com quem nas Mensagens do ClassLink (regra da escola):
@@ -72,6 +73,11 @@ export async function exigirPodeExcluirConversa(userId: string): Promise<void> {
 }
 export const exigirPodeArquivarConversa = exigirPodeExcluirConversa;
 
+/** Arquivo do ano encerrado: família não consulta; a escola (gestão) consulta quando necessário. */
+export async function podeConsultarArquivadasMensagens(userId: string): Promise<boolean> {
+  return (await perfilDoUsuario(userId)) === "gestao";
+}
+
 /** Cargo para exibir ao lado do nome ("Direção", "Coordenação", "Professor(a)", "Responsável"). */
 export function cargoParaExibir(user: DadosPerfil): string {
   if (user.role === "GUARDIAN") return "Responsável";
@@ -86,11 +92,11 @@ export function cargoParaExibir(user: DadosPerfil): string {
  */
 export async function conversaDaFamiliaComGestao(guardianId: string, schoolId: string, preferidaId?: string | null) {
   if (preferidaId) {
-    const preferida = await prisma.conversation.findFirst({ where: { id: preferidaId, guardianId, staff: ONDE_GESTAO } });
+    const preferida = await prisma.conversation.findFirst({ where: { id: preferidaId, guardianId, anoLetivo: anoLetivoAtual(), archivedAt: null, staff: ONDE_GESTAO } });
     if (preferida) return preferida.id;
   }
   const ultima = await prisma.conversation.findFirst({
-    where: { guardianId, staff: { ...ONDE_GESTAO, active: true, deletedAt: null } },
+    where: { guardianId, anoLetivo: anoLetivoAtual(), archivedAt: null, staff: { ...ONDE_GESTAO, active: true, deletedAt: null } },
     orderBy: { createdAt: "desc" },
   });
   if (ultima) return ultima.id;
@@ -101,9 +107,9 @@ export async function conversaDaFamiliaComGestao(guardianId: string, schoolId: s
   });
   if (!admin) return null;
   const nova = await prisma.conversation.upsert({
-    where: { staffId_guardianId: { staffId: admin.id, guardianId } },
+    where: { staffId_guardianId_anoLetivo: { staffId: admin.id, guardianId, anoLetivo: anoLetivoAtual() } },
     update: {},
-    create: { staffId: admin.id, guardianId },
+    create: { staffId: admin.id, guardianId, anoLetivo: anoLetivoAtual() },
   });
   return nova.id;
 }

@@ -504,14 +504,15 @@ model Conversation {
   staffId    String
   guardian   User     @relation("ConversationGuardian", fields: [guardianId], references: [id], onDelete: Cascade)
   guardianId String
+  // Uma conversa limpa por ano letivo: a do ano encerrado arquiva para a família e
+  // permanece consultável pela escola; o ano novo cria outra, sem reabrir a antiga.
+  anoLetivo  Int
   createdAt  DateTime @default(now())
-  // Arquivada após o encerramento do ano letivo (Francis, 18/12/2026): sai das listas
-  // ativas, histórico preservado e só a direção consulta/desarquiva/exclui.
   archivedAt DateTime?
 
   messages Message[]
 
-  @@unique([staffId, guardianId])
+  @@unique([staffId, guardianId, anoLetivo])
 }
 
 model Message {

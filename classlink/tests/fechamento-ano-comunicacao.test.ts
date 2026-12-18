@@ -17,7 +17,7 @@ const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
   event: { findMany: vi.fn() },
   cardapio: { findMany: vi.fn() },
-  conversation: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn(async () => ({ count: 0 })) },
+  conversation: { findMany: vi.fn(), findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn(async () => ({ count: 0 })) },
   teamConversation: { updateMany: vi.fn(async () => ({ count: 0 })) }, mensagemEquipe: { updateMany: vi.fn(async () => ({ count: 0 })) },
   message: { findMany: vi.fn(), updateMany: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
   teamMessage: { count: vi.fn(), findFirst: vi.fn() },
@@ -98,6 +98,7 @@ beforeEach(() => {
   prismaMock.event.findMany.mockResolvedValue([]);
   prismaMock.cardapio.findMany.mockResolvedValue([]);
   prismaMock.conversation.findMany.mockResolvedValue([]);
+  prismaMock.conversation.findUnique.mockResolvedValue({ id: "c1", staffId: "staff1", guardianId: "g1", anoLetivo: 2027, archivedAt: null, staff: { schoolId: "s1" } });
   prismaMock.conversation.findUniqueOrThrow.mockResolvedValue({
     id: "c1",
     staff: { id: "staff1", name: "Diretora", role: "ADMIN", isCoordenacao: false, funcao: "DIRECAO", nomeParaFamilias: null },

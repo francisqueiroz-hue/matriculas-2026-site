@@ -6,8 +6,8 @@ import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { ErroDeUsuario } from "@/lib/erros";
 import { assertConversationParticipant } from "@/lib/messaging";
-import { ehDirecaoMensagens, exigirPodeConversar, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
-import { podeArquivarConversa } from "@/lib/conversas-arquivo";
+import { ehDirecaoMensagens, perfilDoUsuario, exigirPodeConversar, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
+import { anoLetivoAtual, podeArquivarConversa } from "@/lib/conversas-arquivo";
 import { sendMessageComAnexoSchema } from "@/lib/validators";
 import { textoPadraoDoArquivo } from "@/lib/anexo-envio";
 import { conferirAnexoEnviadoDireto, guardarAnexoDoFormulario, type AnexoRecebido } from "@/lib/anexo-envio-server";
@@ -86,8 +86,12 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/message
     const session = await requireSession();
     await exigirArea(session, "MENSAGENS");
     const { id } = await ctx.params;
-    const participante = await assertConversationParticipant(id, session.sub);
-    if (participante.archivedAt && !(await ehDirecaoMensagens(session.sub))) return NextResponse.json({ error: "Conversa arquivada após o encerramento do ano letivo." }, { status: 403 });
+    const bruto = await prisma.conversation.findUnique({ where: { id }, include: { staff: { select: { schoolId: true } } } });
+    const souParticipante = Boolean(bruto && (bruto.staffId === session.sub || bruto.guardianId === session.sub));
+    const direcaoConsultandoArquivo = Boolean(bruto?.archivedAt && bruto.staff.schoolId === session.schoolId && await ehDirecaoMensagens(session.sub));
+    if (!bruto || (!souParticipante && !direcaoConsultandoArquivo)) return NextResponse.json({ error: "Conversa não encontrada" }, { status: 404 });
+    const participante = bruto;
+    if ((participante.archivedAt || participante.anoLetivo < anoLetivoAtual()) && (await perfilDoUsuario(session.sub)) !== "gestao") return NextResponse.json({ error: "Conversa arquivada após o encerramento do ano letivo." }, { status: 403 });
     await exigirPodeConversar(participante.staffId, participante.guardianId);
 
     // Fechamento do ano anterior: a família só recebe (e só marca como lidas) as mensagens
@@ -112,7 +116,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/message
       }),
     ]);
 
-    await prisma.message.updateMany({
+    if (souParticipante) await prisma.message.updateMany({
       where: { conversationId: id, senderId: { not: session.sub }, readAt: null, ...filtroPeriodo },
       data: { readAt: new Date() },
     });
@@ -161,7 +165,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/message
     await exigirArea(session, "MENSAGENS");
     const { id } = await ctx.params;
     const conversation = await assertConversationParticipant(id, session.sub);
-    if (conversation.archivedAt) return NextResponse.json({ error: "Conversa arquivada. Peça à direção para desarquivar." }, { status: 409 });
+    if (conversation.archivedAt || conversation.anoLetivo < anoLetivoAtual()) return NextResponse.json({ error: "Conversa do ano anterior arquivada. Inicie uma nova conversa neste ano." }, { status: 409 });
     // Regra da escola: família ↔ direção/coordenação apenas (inclusive conversas antigas).
     await exigirPodeConversar(conversation.staffId, conversation.guardianId);
     const envio = await lerEnvio(request, session.schoolId, id);
