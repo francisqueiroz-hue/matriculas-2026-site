@@ -5,6 +5,8 @@ import { handleApiError } from "@/lib/http";
 import { cancelamentoContratoSchema } from "@/lib/validators";
 import { ContratoErro, proximoStatus } from "@/lib/contratos";
 import { getClientIp } from "@/lib/solicitacoes-matricula";
+import { avisadosDoContrato } from "@/lib/contratos-server";
+import { notifyUsers } from "@/lib/push";
 
 /**
  * Cancela (ou reativa) o ENVIO do contrato de aluno que não irá se rematricular.
@@ -34,6 +36,10 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
         id: true,
         status: true,
         statusAntesCancelamento: true,
+        anoLetivo: true,
+        studentId: true,
+        porResponsavelFinanceiro: true,
+        destinatarioId: true,
         student: { select: { name: true } },
       },
     });
@@ -80,7 +86,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
           ipOrigem,
           detalhe: cancelando
             ? `Envio cancelado: aluno não irá se rematricular${motivo ? ` — ${motivo}` : ""}`
-            : "Envio reativado pela escola; contrato voltou a aguardar a família",
+            : "Contrato reenviado pela escola com os dados já guardados (sem redigitar); voltou a aguardar a família",
         },
       });
       return tx.contrato.findUniqueOrThrow({
@@ -88,6 +94,16 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
         select: { id: true, status: true, canceladoEm: true, motivoCancelamento: true },
       });
     });
+
+    if (!cancelando) {
+      // Reenvio reaproveita o MESMO contrato: cadastro do aluno, dados preenchidos pela
+      // família, condições e PDFs guardados continuam valendo — nada para redigitar.
+      await notifyUsers(await avisadosDoContrato(contrato), {
+        title: `Contrato de matrícula ${contrato.anoLetivo} disponível`,
+        body: `O contrato de ${contrato.student.name.split(" ")[0]} voltou a ficar disponível para assinatura no ClassLink, com os dados já guardados.`,
+        url: "/dashboard/contratos",
+      }).catch((err) => console.error("push notify failed", err));
+    }
 
     return NextResponse.json({ contrato: atualizado, aluno: contrato.student.name });
   } catch (error) {

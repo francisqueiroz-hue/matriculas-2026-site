@@ -21,6 +21,9 @@ const banco = vi.hoisted(() => {
 });
 vi.mock("@/lib/prisma", () => ({ prisma: banco.prisma }));
 vi.mock("@/lib/erros-servidor", () => ({ registrarErroServidor: vi.fn() }));
+const push = vi.hoisted(() => ({ notifyUsers: vi.fn(async () => undefined) }));
+vi.mock("@/lib/push", () => push);
+vi.mock("@/lib/contratos-server", () => ({ avisadosDoContrato: vi.fn(async () => ["resp1"]) }));
 const sessao = vi.hoisted(() => ({ funcao: "SECRETARIA" as string | null }));
 vi.mock("@/lib/session", () => ({
   requireRole: vi.fn(async () => ({ sub: "sec1", role: "ADMIN", schoolId: "escola1", name: "Secretaria" })),
@@ -116,6 +119,9 @@ describe("rota de cancelamento", () => {
       statusAntesCancelamento: null,
     });
     expect(banco.tx.contratoEvento.create.mock.calls[0][0].data.tipo).toBe("REATIVADO");
+    expect(banco.tx.contratoEvento.create.mock.calls[0][0].data.detalhe).toMatch(/dados já guardados/);
+    // Reenvio avisa a família; o contrato/dados são os mesmos (nada redigitado).
+    expect(push.notifyUsers).toHaveBeenCalledWith(["resp1"], expect.objectContaining({ url: "/dashboard/contratos" }));
   });
 
   it("não cancela contrato completo (prova)", async () => {

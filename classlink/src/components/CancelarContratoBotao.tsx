@@ -24,7 +24,7 @@ export function CancelarContratoBotao({
 
   async function agir() {
     if (cancelado) {
-      if (!confirm(`Reativar o envio do contrato de ${nomeAluno}?\n\nO contrato volta a aparecer para a família assinar.`)) return;
+      if (!confirm(`Reenviar o contrato de ${nomeAluno} usando os dados já guardados?\n\nÉ o mesmo contrato, com cadastro, dados preenchidos e PDFs preservados — nada para redigitar. Ele volta a aparecer para a família assinar e ela é avisada no app.`)) return;
     } else {
       const motivo = prompt(
         `Cancelar o envio do contrato de ${nomeAluno} porque não irá se rematricular?\n\n` +
@@ -56,7 +56,7 @@ export function CancelarContratoBotao({
       });
       onMudou();
     } catch (err) {
-      onErro?.(err instanceof Error ? err.message : "Erro ao reativar o envio do contrato");
+      onErro?.(err instanceof Error ? err.message : "Erro ao reenviar o contrato");
     } finally {
       setSalvando(false);
     }
@@ -67,8 +67,8 @@ export function CancelarContratoBotao({
       type="button"
       disabled={salvando}
       onClick={agir}
-      title={cancelado ? "Reativar envio do contrato" : "Cancelar envio — não irá se rematricular"}
-      aria-label={cancelado ? `Reativar envio do contrato de ${nomeAluno}` : `Cancelar envio do contrato de ${nomeAluno}: não irá se rematricular`}
+      title={cancelado ? "Reenviar contrato com os dados guardados" : "Cancelar envio — não irá se rematricular"}
+      aria-label={cancelado ? `Reenviar contrato de ${nomeAluno} com os dados guardados` : `Cancelar envio do contrato de ${nomeAluno}: não irá se rematricular`}
       className={`inline-flex min-h-10 items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 ${
         cancelado
           ? "border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50 focus-visible:outline-emerald-600"
@@ -76,7 +76,7 @@ export function CancelarContratoBotao({
       }`}
     >
       <span aria-hidden="true" className="text-base leading-none">{cancelado ? "↩" : "⊘"}</span>
-      {salvando ? "Salvando…" : cancelado ? "Reativar envio" : "Não irá se rematricular"}
+      {salvando ? "Salvando…" : cancelado ? "Reenviar (dados guardados)" : "Não irá se rematricular"}
     </button>
   );
 }

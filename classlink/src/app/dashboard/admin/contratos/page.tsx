@@ -694,7 +694,7 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
       {c.status === "CANCELADO" && (
         <p className="mt-2 rounded-md bg-slate-100 p-2 text-slate-700">
           Envio cancelado{c.canceladoEm ? ` em ${formatarDataHora(c.canceladoEm)}` : ""}: aluno não irá se rematricular.
-          {c.motivoCancelamento ? ` Motivo: ${c.motivoCancelamento}.` : ""} Nada foi apagado; reative se a família voltar atrás.
+          {c.motivoCancelamento ? ` Motivo: ${c.motivoCancelamento}.` : ""} Nada foi apagado; se a família voltar atrás, reenvie com os dados guardados, sem redigitar.
         </p>
       )}
       {c.status === "DEVOLVIDO" && c.motivoDevolucao && (
