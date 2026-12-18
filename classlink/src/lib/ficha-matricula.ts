@@ -210,7 +210,10 @@ export type AtualizarDocumento = z.infer<typeof atualizarDocumentoSchema>;
 export const registrarConsentimentoSchema = z
   .object({
     finalidade: z.enum(FINALIDADES),
-    versaoTexto: z.string().trim().min(1, "Informe a versão do texto").max(40),
+    // Vazia só é aceita no servidor para USO_DE_IMAGEM quando o Anexo I já está no
+    // contrato assinado do ano (ver resolverVersaoConsentimento); nas demais, exige.
+    versaoTexto: z.string().trim().max(40).optional().default(""),
+    anoLetivo: anoLetivoSchema.optional(),
     /** Responsável cadastrado que consentiu (opcional: pode ter sido em papel, por outra pessoa). */
     consentidoPorId: z.string().trim().min(1).optional(),
     consentidoPorNome: z.string().trim().max(120).optional(),
@@ -234,4 +237,42 @@ export function dadosDaAtualizacao(
   if (entrada.prazo !== undefined) dados.prazo = entrada.prazo;
   if (entrada.observacao !== undefined) dados.observacao = entrada.observacao;
   return dados;
+}
+
+/** Termo de uso de imagem (Anexo I) já anexado ao contrato de matrícula assinado. */
+export interface TermoImagemContrato {
+  versaoTexto: string;
+  autorizacoes: number;
+  totalLinhas: number;
+  anoLetivo: number;
+}
+
+/**
+ * O Anexo I do contrato só vale como termo já anexado quando o contrato do ano está
+ * assinado e conferido (COMPLETO ou aguardando só a via original em papel) e a família
+ * autorizou ao menos uma linha. Anexo todo "NÃO AUTORIZO" não vira consentimento.
+ * Não vale para dados da criança/saúde: o contrato não é consentimento genérico.
+ */
+export function termoImagemDoContrato(
+  contrato: { status: string; anoLetivo: number; modelo?: string | null; dadosFamilia: unknown } | null | undefined,
+): TermoImagemContrato | null {
+  if (!contrato || (contrato.status !== "COMPLETO" && contrato.status !== "AGUARDANDO_ORIGINAL")) return null;
+  const imagem = (contrato.dadosFamilia as { imagem?: unknown } | null)?.imagem;
+  if (!Array.isArray(imagem) || imagem.length === 0) return null;
+  const autorizacoes = imagem.filter((e) => e === "AUTORIZO").length;
+  if (autorizacoes === 0) return null;
+  const versaoTexto = (contrato.modelo ? `Anexo I · ${contrato.modelo}` : `Anexo I · contrato ${contrato.anoLetivo}`).slice(0, 40);
+  return { versaoTexto, autorizacoes, totalLinhas: imagem.length, anoLetivo: contrato.anoLetivo };
+}
+
+/** Versão a gravar: a informada, ou a do Anexo I do contrato (só uso de imagem). Null = exigir. */
+export function resolverVersaoConsentimento(
+  finalidade: Finalidade,
+  versaoTexto: string,
+  termo: TermoImagemContrato | null,
+): string | null {
+  const informada = versaoTexto.trim();
+  if (informada) return informada;
+  if (finalidade === "USO_DE_IMAGEM" && termo) return termo.versaoTexto;
+  return null;
 }

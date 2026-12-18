@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
-import { alunoDaEscola, exigirEquipe } from "@/lib/ficha-matricula-acesso";
-import { registrarConsentimentoSchema } from "@/lib/ficha-matricula";
+import { alunoDaEscola, exigirEquipe, termoImagemContratoDoAluno } from "@/lib/ficha-matricula-acesso";
+import { registrarConsentimentoSchema, resolverVersaoConsentimento } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
 
 /**
@@ -19,6 +19,15 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/fichas-
 
     const aluno = await alunoDaEscola(studentId, session.schoolId);
     if (!aluno) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+
+    // Versão vazia só passa para uso de imagem com o Anexo I já anexado ao contrato
+    // assinado do ano; sem contrato qualificado (ou outra finalidade), a exigência fica.
+    const termo =
+      !entrada.versaoTexto && entrada.finalidade === "USO_DE_IMAGEM" && entrada.anoLetivo
+        ? await termoImagemContratoDoAluno(session.schoolId, studentId, entrada.anoLetivo)
+        : null;
+    const versaoTexto = resolverVersaoConsentimento(entrada.finalidade, entrada.versaoTexto, termo);
+    if (!versaoTexto) return NextResponse.json({ error: "Informe a versão do texto" }, { status: 400 });
 
     let consentidoPorNome = entrada.consentidoPorNome ?? "";
     if (entrada.consentidoPorId) {
@@ -39,7 +48,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/fichas-
           schoolId: session.schoolId,
           studentId,
           finalidade: entrada.finalidade,
-          versaoTexto: entrada.versaoTexto,
+          versaoTexto,
           consentidoPorId: entrada.consentidoPorId ?? null,
           consentidoPorNome,
           consentidoEm: agora,
