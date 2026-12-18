@@ -14,6 +14,8 @@ export interface SessionUser {
   funcao?: FuncaoEquipe | null;
   /** Entrou com senha provisória: o app sugere trocar por uma senha da própria pessoa. */
   senhaProvisoria?: boolean;
+  /** Ainda não confirmou "Li e concordo" com a versão vigente dos Termos e da Política. */
+  precisaAceitarTermos?: boolean;
   /**
    * Etapas que a pessoa acompanha (turmas da escola, das que leciona ou dos filhos). Notas e
    * Boletim aparecem só com Fundamental I; o Relatório individual, só com Educação Infantil.
