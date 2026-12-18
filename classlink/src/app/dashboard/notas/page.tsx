@@ -130,6 +130,20 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
     }
   }
 
+  async function handleExcluirDisciplina(linha: BoletimLinha) {
+    if (!window.confirm(`Excluir a disciplina "${linha.nome}"? Só é possível se ela não tiver nenhuma nota ou prova final lançada.`)) return;
+    setErro(null);
+    setSalvando(`excluir-${linha.disciplinaId}`);
+    try {
+      await apiJson(`/api/admin/disciplinas/${linha.disciplinaId}`, { method: "DELETE" });
+      if (studentId) loadBoletim(studentId, classId);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Não foi possível excluir a disciplina.");
+    } finally {
+      setSalvando(null);
+    }
+  }
+
   async function handleProvaFinal(linha: BoletimLinha, aprovado: boolean) {
     const pergunta = aprovado
       ? `Lançar ${linha.nome} como APROVADO depois da prova final? A média final continua ${linha.mediaFinal ?? "—"}.`
@@ -378,7 +392,20 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
             <tbody>
               {boletim.map((linha) => (
                 <tr key={linha.disciplinaId} className="border-t border-slate-100">
-                  <td className="px-3 py-2 font-medium">{linha.nome}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {linha.nome}
+                    {podeEditar && (
+                      <button
+                        type="button"
+                        disabled={salvando === `excluir-${linha.disciplinaId}`}
+                        onClick={() => handleExcluirDisciplina(linha)}
+                        aria-label={`Excluir disciplina ${linha.nome}`}
+                        className="mt-1 block text-[11px] font-medium text-red-600 hover:underline disabled:opacity-50"
+                      >
+                        Excluir disciplina
+                      </button>
+                    )}
+                  </td>
                   {TRIMESTRES.map((t) => {
                     const v = linha.trimestres[t];
                     return (

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Resto da auditoria de permissões (18/12/2026): secretaria cadastra/edita o operacional,
 // mas não exclui/desativa, não vincula responsável existente, não troca celular de
-// responsável, não vê laudo; coordenação não exclui disciplina; professor não exporta
+// responsável, não vê laudo; coordenação exclui disciplina só sem notas; professor não exporta
 // comunicado, não registra consentimento e só vê ficha das próprias turmas.
 
 type Pessoa = { role: string; funcao: string | null; isCoordenacao?: boolean; active?: boolean; phone?: string | null };
@@ -127,11 +127,24 @@ describe("secretaria não exclui nem desativa", () => {
 });
 
 describe("coordenação e professor", () => {
-  it("coordenação não exclui disciplina (nem sem notas); direção exclui sem notas", async () => {
+  it("direção e coordenação excluem disciplina sem notas; secretaria e professor não", async () => {
     entrarComo("coord");
-    expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(403);
+    expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(200);
     entrarComo("dir");
     expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(200);
+    entrarComo("sec");
+    expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(403);
+    entrarComo("prof");
+    expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(403);
+  });
+
+  it("com notas ou prova final, coordenação e direção recebem 409", async () => {
+    prismaMock.nota.count.mockResolvedValueOnce(1);
+    entrarComo("coord");
+    expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(409);
+    prismaMock.resultadoProvaFinal.count.mockResolvedValueOnce(1);
+    entrarComo("dir");
+    expect((await excluirDisciplina(req(), ctx({ id: "d1" }))).status).toBe(409);
   });
 
   it("professor não exporta comunicado; secretaria exporta", async () => {
