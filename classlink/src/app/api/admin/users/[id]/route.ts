@@ -8,7 +8,15 @@ import { updateUserSchema } from "@/lib/validators";
 import { hashPassword } from "@/lib/auth";
 import { normalizePhoneBR } from "@/lib/whatsapp";
 import { telefoneEmUso } from "@/lib/usuarios";
-import { ehDirecao, perfilDaFuncao } from "@/lib/equipe";
+import {
+  ehDirecao,
+  ehSecretaria,
+  MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES,
+  MENSAGEM_SO_DIRECAO_DESATIVA_EXCLUI_EQUIPE,
+  podeDesativarOuExcluirCadastroEquipe,
+  podeEditarCadastroEquipe,
+  perfilDaFuncao,
+} from "@/lib/equipe";
 import { descreverEnvio, enviarAcessoPeloApp } from "@/lib/envio-acesso";
 import { encerrarTodasAsSessoes } from "@/lib/renovacao-sessao";
 
@@ -21,7 +29,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
     const existing = await prisma.user.findFirst({ where: { id, schoolId: session.schoolId } });
     if (!existing) return NextResponse.json({ error: "Usuário não encontrado" }, { status: 404 });
 
-    const bloqueio = await bloqueioParaQuemNaoEDirecao(session.sub, existing, body.funcao);
+    const bloqueio = await bloqueioCadastroEquipe(session.sub, existing, {
+      novaFuncao: body.funcao,
+      novoIsCoordenacao: body.isCoordenacao,
+      novoActive: body.active,
+    });
     if (bloqueio) return NextResponse.json({ error: bloqueio }, { status: 403 });
 
     // Telefone sempre padronizado (55 + DDD + número): o login por telefone compara exatamente.
@@ -103,7 +115,7 @@ export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/admi
     if (existing.id === session.sub) {
       return NextResponse.json({ error: "Use a exclusão de conta para remover seu próprio usuário" }, { status: 400 });
     }
-    const bloqueio = await bloqueioParaQuemNaoEDirecao(session.sub, existing);
+    const bloqueio = await bloqueioCadastroEquipe(session.sub, existing, { excluir: true });
     if (bloqueio) return NextResponse.json({ error: bloqueio }, { status: 403 });
 
     // Exclusão de quem saiu: some das listas, perde o acesso e tem os contatos apagados;
@@ -116,19 +128,45 @@ export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/admi
 }
 
 /**
- * Quem administra sem ser direção (Secretaria) não pode ganhar nem dar acesso de Direção: não
- * altera, exclui ou troca a senha/celular de alguém da direção, não promove ninguém a Direção e
- * não muda a própria função. Sem isso, bastaria trocar a própria função para ver o financeiro.
+ * Cadastro da equipe (Francis, 18/12/2026): a secretaria cadastra e edita professores e
+ * auxiliares e redefine a senha deles; direção, coordenação e secretaria (inclusive ela mesma
+ * e colegas) ela não edita, assim como não promove ninguém a essas funções nem marca
+ * `isCoordenacao`. Desativar/reativar ou excluir qualquer pessoa da equipe é só da direção
+ * (evitar exclusão proposital). Responsáveis (GUARDIAN) seguem como antes: secretaria edita
+ * e exclui em Alunos/Acessos. A função de quem chama é lida do banco, vale na hora.
  */
-async function bloqueioParaQuemNaoEDirecao(
+async function bloqueioCadastroEquipe(
   sessaoId: string,
-  alvo: { id: string; role: "ADMIN" | "STAFF" | "GUARDIAN"; funcao: Parameters<typeof ehDirecao>[0]["funcao"] },
-  novaFuncao?: string,
+  alvo: {
+    id: string;
+    role: "ADMIN" | "STAFF" | "GUARDIAN";
+    funcao: Parameters<typeof ehDirecao>[0]["funcao"];
+    isCoordenacao: boolean;
+    active: boolean;
+  },
+  opcoes: {
+    novaFuncao?: Parameters<typeof podeEditarCadastroEquipe>[2];
+    novoIsCoordenacao?: boolean;
+    novoActive?: boolean;
+    excluir?: boolean;
+  } = {},
 ): Promise<string | null> {
-  const quem = await prisma.user.findUnique({ where: { id: sessaoId }, select: { role: true, funcao: true } });
-  if (quem && ehDirecao(quem)) return null;
-  if (ehDirecao(alvo)) return "Somente a direção pode alterar ou excluir o cadastro de alguém da direção.";
-  if (novaFuncao === "DIRECAO") return "Somente a direção pode dar a alguém a função Direção.";
-  if (novaFuncao && alvo.id === sessaoId) return "Peça à direção para mudar a sua função.";
-  return null;
+  if (alvo.role === "GUARDIAN") return null;
+  const quem = await prisma.user.findUnique({
+    where: { id: sessaoId },
+    select: { role: true, funcao: true, isCoordenacao: true },
+  });
+  if (!quem) return MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES;
+  if (ehDirecao(quem)) return null;
+  if (
+    (opcoes.excluir || (opcoes.novoActive !== undefined && opcoes.novoActive !== alvo.active)) &&
+    !podeDesativarOuExcluirCadastroEquipe(quem)
+  ) {
+    return MENSAGEM_SO_DIRECAO_DESATIVA_EXCLUI_EQUIPE;
+  }
+  if (ehSecretaria(quem) && opcoes.novoIsCoordenacao === true) {
+    return "A secretaria não pode marcar alguém como coordenação. Peça à direção.";
+  }
+  if (podeEditarCadastroEquipe(quem, alvo, opcoes.novaFuncao)) return null;
+  return MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES;
 }

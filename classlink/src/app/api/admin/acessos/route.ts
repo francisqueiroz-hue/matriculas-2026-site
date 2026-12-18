@@ -87,6 +87,7 @@ export async function GET(request: NextRequest) {
         turmasAlunos: [...new Set(r.studentLinks.map((l) => l.student.class?.name).filter((n): n is string => Boolean(n)))],
         alunos: r.studentLinks.map((l) => (l.student.class ? `${l.student.name} (${l.student.class.name})` : l.student.name)),
         funcao: equipe ? FUNCAO_LABEL[funcaoDoUsuario(r) ?? "PROFESSOR"] : null,
+        funcaoCodigo: equipe ? funcaoDoUsuario(r) : null,
         turmas: r.classesTeaching.map((c) => c.class.name),
         nomeRepetido: repetidos.has(r.id),
         primeiroAcesso: sessaoPor.get(r.id)?._min.createdAt ?? null,

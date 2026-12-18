@@ -6,6 +6,9 @@ import { apiJson } from "@/lib/api-client";
 import { mensagemAtivarAvisos } from "@/lib/adocao";
 import { linkWhatsApp } from "@/lib/busca-aluno";
 import { PainelAdocao } from "./PainelAdocao";
+import { useCurrentUser } from "@/components/UserContext";
+import { ehDirecao, secretariaPodeEditarFuncao } from "@/lib/equipe";
+import type { FuncaoEquipe } from "@prisma/client";
 
 interface Responsavel {
   id: string;
@@ -19,6 +22,7 @@ interface Responsavel {
   alunos: string[];
   turmasAlunos?: string[];
   funcao: string | null;
+  funcaoCodigo?: FuncaoEquipe | null;
   turmas: string[];
   nomeRepetido?: boolean;
 }
@@ -48,6 +52,10 @@ function dataHora(iso: string) {
 }
 
 function AcessosContent() {
+  // Secretaria não mexe no acesso de direção/coordenação/secretaria (só professores,
+  // auxiliares e famílias); enviar acesso gera senha nova. Servidor também confere.
+  const eu = useCurrentUser();
+  const souDirecao = ehDirecao({ role: eu.role, funcao: eu.funcao ?? null });
   // Filtro da lista: nunca entraram (padrão), sem uso há 7 dias, sem notificações no celular, ou todos.
   const [filtro, setFiltro] = useState<"pendentes" | "semUso" | "todos" | "semNotificacao">("pendentes");
   // Turma escolhida no painel de uso (só famílias): filtra a lista sem nova consulta.
@@ -128,7 +136,9 @@ function AcessosContent() {
 
   async function enviarTodos() {
     if (!dados) return;
-    const pendentes = lista.filter((r) => !r.jaEntrou && r.phone);
+    const pendentes = lista.filter(
+      (r) => !r.jaEntrou && r.phone && (publico !== "equipe" || souDirecao || secretariaPodeEditarFuncao(r.funcaoCodigo)),
+    );
     if (pendentes.length === 0) return;
     const daTurma = turma ? ` da turma ${turma}` : "";
     if (!confirm(`Enviar o acesso pelo WhatsApp da escola para ${pendentes.length} pessoa(s)${daTurma} que nunca entraram?`)) return;
@@ -171,8 +181,10 @@ function AcessosContent() {
   }
 
   const lista = (dados?.responsaveis ?? []).filter((r) => publico === "equipe" || !turma || r.turmasAlunos?.includes(turma));
-  // Só conta quem pode receber (tem celular); os sem telefone aparecem destacados na lista.
-  const pendentes = lista.filter((r) => !r.jaEntrou && r.phone).length;
+  const protegido = (r: Responsavel) =>
+    publico === "equipe" && !souDirecao && !secretariaPodeEditarFuncao(r.funcaoCodigo);
+  // Só conta quem pode receber (tem celular e não é protegido); sem telefone aparecem destacados.
+  const pendentes = lista.filter((r) => !r.jaEntrou && r.phone && !protegido(r)).length;
 
   /** Link do WhatsApp (do aparelho da escola) com o passo a passo para ativar as notificações. */
   function linkAtivarAvisos(r: Responsavel) {
@@ -357,7 +369,7 @@ function AcessosContent() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {dados?.whatsappConfigurado && r.phone && (
+                {dados?.whatsappConfigurado && r.phone && !protegido(r) && (
                   <button
                     type="button"
                     disabled={enviando === r.id || enviandoTodos}
@@ -378,24 +390,35 @@ function AcessosContent() {
                     🔔 Pedir para ativar notificações
                   </a>
                 )}
-                <button
-                  type="button"
-                  onClick={() => gerarSenha(r)}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Gerar nova senha
-                </button>
-                <button
-                  type="button"
-                  onClick={() => excluir(r)}
-                  className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                >
-                  Excluir
-                </button>
+                {protegido(r) ? (
+                  <span className="text-xs text-slate-400">Só a direção edita</span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => gerarSenha(r)}
+                      className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Gerar nova senha
+                    </button>
+                    {/* Excluir equipe é só da direção; famílias a secretaria continua excluindo. */}
+                    {(souDirecao || publico === "familias") && (
+                      <button
+                        type="button"
+                        onClick={() => excluir(r)}
+                        className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        Excluir
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             </div>
             {!r.phone && (
-              <p className="mt-1 text-xs text-red-600">Sem telefone: cadastre o celular em {publico === "equipe" ? "Equipe" : "Alunos"} → Editar para poder enviar o acesso.</p>
+              <p className="mt-1 text-xs text-red-600">
+                Sem telefone: {protegido(r) ? "peça à direção para cadastrar o celular." : `cadastre o celular em ${publico === "equipe" ? "Equipe" : "Alunos"} → Editar para poder enviar o acesso.`}
+              </p>
             )}
             {avisos[r.id] && (
               <p className={`mt-2 text-xs ${avisos[r.id].ok ? "text-emerald-700" : "text-red-600"}`}>{avisos[r.id].texto}</p>

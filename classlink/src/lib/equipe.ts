@@ -40,6 +40,50 @@ export function ehDirecao(user: { role: Role; funcao: FuncaoEquipe | null }): bo
 export const MENSAGEM_SO_DIRECAO =
   "Somente a direção tem acesso ao financeiro, às mensalidades, aos contratos e à configuração do aplicativo. Peça à direção.";
 
+/** Secretaria: administra cadastros (ADMIN), mas não é direção. */
+export function ehSecretaria(user: { role: Role; funcao: FuncaoEquipe | null }): boolean {
+  return user.role === "ADMIN" && user.funcao === "SECRETARIA";
+}
+
+/**
+ * Contatos/cadastro da equipe (regra do Francis, 18/12/2026): a secretaria só edita
+ * professores e auxiliares — não direção, não coordenação e nem outra secretaria (inclusive
+ * ela mesma pela tela Equipe; o próprio celular/nome ela ajusta na própria conta). Sem isso,
+ * ela trocaria celular/senha de um superior ou de uma colega e travaria o acesso deles.
+ * Vale para editar, redefinir/enviar acesso e cadastrar: criar coordenação ou secretaria, ou
+ * promover um professor a essas funções, seria o mesmo desvio por outra porta. Desativar ou
+ * excluir qualquer pessoa da equipe — inclusive professor/auxiliar — a secretaria também não
+ * faz (Francis, 18/12/2026: evitar exclusão proposital); só a direção. A direção edita toda a
+ * equipe; a coordenação continua sem acesso à tela Equipe (regra atual).
+ */
+export const FUNCOES_QUE_SECRETARIA_EDITA: FuncaoEquipe[] = ["PROFESSOR", "AUXILIAR"];
+
+export function secretariaPodeEditarFuncao(funcao: FuncaoEquipe | null | undefined): boolean {
+  return funcao != null && FUNCOES_QUE_SECRETARIA_EDITA.includes(funcao);
+}
+
+/** Pode mexer no cadastro de alguém da equipe (alvo já deduzido p/ cadastros antigos). */
+export function podeEditarCadastroEquipe(
+  quem: { role: Role; funcao: FuncaoEquipe | null },
+  alvo: { role: Role; funcao: FuncaoEquipe | null; isCoordenacao: boolean },
+  novaFuncao?: FuncaoEquipe | null,
+): boolean {
+  if (ehDirecao(quem)) return true;
+  if (!ehSecretaria(quem)) return false;
+  return secretariaPodeEditarFuncao(funcaoDoUsuario(alvo)) && (novaFuncao == null || secretariaPodeEditarFuncao(novaFuncao));
+}
+
+export const MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES =
+  "A secretaria só edita o cadastro de professores e auxiliares. Para direção, coordenação ou secretaria, peça à direção.";
+
+/** Desativar/excluir alguém da equipe: só a direção (secretaria cadastra e edita, não apaga). */
+export function podeDesativarOuExcluirCadastroEquipe(quem: { role: Role; funcao: FuncaoEquipe | null }): boolean {
+  return ehDirecao(quem);
+}
+
+export const MENSAGEM_SO_DIRECAO_DESATIVA_EXCLUI_EQUIPE =
+  "Somente a direção pode desativar ou excluir alguém da equipe. A secretaria cadastra e edita professores e auxiliares.";
+
 /** Dados do perfil usados nas regras de acesso (lidos do banco, nunca só do token). */
 export interface PerfilAcesso {
   role: Role;

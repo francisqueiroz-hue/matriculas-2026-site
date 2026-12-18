@@ -8,7 +8,7 @@ import { hashPassword } from "@/lib/auth";
 import { normalizePhoneBR } from "@/lib/whatsapp";
 import { telefoneEmUso } from "@/lib/usuarios";
 import { descreverEnvio, enviarAcessoPeloApp } from "@/lib/envio-acesso";
-import { ehDirecao, perfilDaFuncao } from "@/lib/equipe";
+import { ehDirecao, ehSecretaria, MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES, perfilDaFuncao, secretariaPodeEditarFuncao } from "@/lib/equipe";
 
 
 export async function GET(request: NextRequest) {
@@ -52,12 +52,12 @@ export async function POST(request: NextRequest) {
     const session = await requireRole("ADMIN");
     const body = createUserSchema.parse(await request.json());
 
-    // Só a direção cadastra alguém como Direção (acesso ao financeiro e aos contratos).
-    if (body.funcao === "DIRECAO") {
-      const quem = await prisma.user.findUnique({ where: { id: session.sub }, select: { role: true, funcao: true } });
-      if (!quem || !ehDirecao(quem)) {
-        return NextResponse.json({ error: "Somente a direção pode cadastrar alguém como Direção." }, { status: 403 });
-      }
+    // Cadastro da equipe (Francis, 18/12/2026): secretaria só cadastra professores e
+    // auxiliares; direção, coordenação e secretaria são só da direção (criar seria o desvio
+    // de editar por outra porta). Função de quem chama lida do banco, vale na hora.
+    const quem = await prisma.user.findUnique({ where: { id: session.sub }, select: { role: true, funcao: true } });
+    if (!quem || (!ehDirecao(quem) && !(ehSecretaria(quem) && secretariaPodeEditarFuncao(body.funcao)))) {
+      return NextResponse.json({ error: MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES }, { status: 403 });
     }
 
     const email = body.email?.toLowerCase();
