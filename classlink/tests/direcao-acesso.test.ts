@@ -49,6 +49,10 @@ import { GET as contratosCompartilhado } from "@/app/api/contratos/route";
 import { GET as listarAlunos } from "@/app/api/admin/students/route";
 import { PATCH as editarUsuario, DELETE as excluirUsuario } from "@/app/api/admin/users/[id]/route";
 import { POST as criarUsuario } from "@/app/api/admin/users/route";
+import { GET as saudeSistema, DELETE as limparSaude } from "@/app/api/admin/saude/route";
+import { GET as diagnosticoAvisos } from "@/app/api/admin/diagnostico/route";
+import { POST as testarFirebase } from "@/app/api/admin/diagnostico/firebase/route";
+import { GET as modelosWhatsApp, POST as cadastrarModelosWhatsApp } from "@/app/api/admin/whatsapp/modelos/route";
 
 function entrarComo(id: string, pessoa: Pessoa) {
   estado.pessoas[id] = pessoa;
@@ -103,6 +107,19 @@ describe("Secretaria nas rotas do servidor", () => {
     expect((await contratosCompartilhado(new NextRequest("http://t/api/contratos"))).status).toBe(403);
     expect(prismaMock.boleto.findMany).not.toHaveBeenCalled();
     expect(prismaMock.contrato.findMany).not.toHaveBeenCalled();
+  });
+
+  it("não vê nem mexe em configuração de avisos nem saúde do sistema (403 em todas)", async () => {
+    entrarComo("sec", { role: "ADMIN", funcao: "SECRETARIA" });
+    expect((await saudeSistema()).status).toBe(403);
+    expect((await limparSaude(new NextRequest("http://t/api/admin/saude", { method: "DELETE" }))).status).toBe(403);
+    expect((await diagnosticoAvisos()).status).toBe(403);
+    expect((await testarFirebase(new NextRequest("http://t/api/admin/diagnostico/firebase", { method: "POST" }))).status).toBe(403);
+    expect((await modelosWhatsApp()).status).toBe(403);
+    expect((await cadastrarModelosWhatsApp()).status).toBe(403);
+    entrarComo("coord", { role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true });
+    expect((await saudeSistema()).status).toBe(403);
+    expect((await diagnosticoAvisos()).status).toBe(403);
   });
 
   it("a direção continua vendo o resumo financeiro", async () => {
@@ -215,6 +232,11 @@ describe("varredura das rotas", () => {
     "admin/students/[id]/billing",
     "admin/students/bolsistas",
     "admin/lembretes",
+    // Configuração técnica do Painel (Francis, 18/12/2026): secretaria não vê nem mexe.
+    "admin/diagnostico",
+    "admin/diagnostico/firebase",
+    "admin/whatsapp/modelos",
+    "admin/saude",
   ];
 
   it.each(SO_DIRECAO)("%s usa requireDirecao (não basta ser ADMIN)", (rota) => {
@@ -229,4 +251,11 @@ describe("varredura das rotas", () => {
       expect(ler(rota)).toContain("exigirDirecaoSeAdmin(session)");
     },
   );
+});
+
+describe("Painel: configuração de avisos e saúde do sistema", () => {
+  it("só aparecem para a direção na tela (secretaria não vê)", () => {
+    const fonte = readFileSync(join(__dirname, "..", "src", "app", "dashboard", "admin", "page.tsx"), "utf8");
+    expect(fonte).toMatch(/souDirecao && \([\s\S]*<DiagnosticoAvisos \/>[\s\S]*<SaudeSistema \/>/);
+  });
 });

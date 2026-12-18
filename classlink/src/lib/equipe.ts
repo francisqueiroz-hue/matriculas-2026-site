@@ -29,7 +29,8 @@ export function funcaoDoUsuario(user: { funcao: FuncaoEquipe | null; role: Role;
 
 /**
  * Direção: a única função com acesso ao financeiro (mensalidades, boletos, baixas, conferência),
- * aos contratos (com valores) e aos lembretes de cobrança. Perfil ADMIN com função Direção ou
+ * aos contratos (com valores), aos lembretes de cobrança e à configuração técnica do aplicativo
+ * (avisos/Firebase/WhatsApp e saúde do sistema — Francis, 18/12/2026). Perfil ADMIN com função Direção ou
  * sem função (cadastro antigo de diretor). A Secretaria é ADMIN, mas não é Direção.
  */
 export function ehDirecao(user: { role: Role; funcao: FuncaoEquipe | null }): boolean {
@@ -37,7 +38,7 @@ export function ehDirecao(user: { role: Role; funcao: FuncaoEquipe | null }): bo
 }
 
 export const MENSAGEM_SO_DIRECAO =
-  "Somente a direção tem acesso ao financeiro, às mensalidades e aos contratos. Peça à direção.";
+  "Somente a direção tem acesso ao financeiro, às mensalidades, aos contratos e à configuração do aplicativo. Peça à direção.";
 
 /** Dados do perfil usados nas regras de acesso (lidos do banco, nunca só do token). */
 export interface PerfilAcesso {

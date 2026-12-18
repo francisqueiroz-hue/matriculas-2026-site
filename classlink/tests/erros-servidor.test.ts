@@ -8,6 +8,13 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 const sessao = vi.hoisted(() => ({ role: "ADMIN" }));
 vi.mock("@/lib/session", () => ({
+  requireDirecao: vi.fn(async () => {
+    if (sessao.role !== "ADMIN") {
+      const { AuthError } = await import("@/lib/session");
+      throw new AuthError("Somente a direção", 403);
+    }
+    return { sub: "u1", role: sessao.role, schoolId: "s1" };
+  }),
   requireRole: vi.fn(async (...roles: string[]) => {
     if (!roles.includes(sessao.role)) {
       const { AuthError } = await import("@/lib/session");

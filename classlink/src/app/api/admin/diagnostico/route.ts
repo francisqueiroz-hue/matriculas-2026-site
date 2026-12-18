@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireDirecao } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { erroFirebaseAdmin, getFirebaseAdminApp } from "@/lib/firebase-admin";
 import { getAccessTemplate, isWhatsAppConfigured } from "@/lib/whatsapp";
@@ -13,7 +13,7 @@ import { problemasConfigPublica } from "@/lib/firebase-config-publica";
  */
 export async function GET() {
   try {
-    const session = await requireRole("ADMIN");
+    const session = await requireDirecao();
     const env = (nome: string) => Boolean(process.env[nome]?.trim());
 
     const [dispositivosPush, equipeComAvisoWhatsApp, convite, aviso] = await Promise.all([

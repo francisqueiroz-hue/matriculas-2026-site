@@ -93,7 +93,7 @@ export async function exigirPodePublicar(session: Pick<AccessTokenPayload, "sub"
 
 /**
  * Financeiro (mensalidades, boletos, baixas, conferência), contratos com valores e lembretes de
- * cobrança: só a direção. A função é lida do banco (não fica no JWT), para que trocar alguém de
+ * cobrança e configuração técnica (avisos, saúde do sistema): só a direção. A função é lida do banco (não fica no JWT), para que trocar alguém de
  * Direção para Secretaria valha na hora, sem esperar o token expirar.
  */
 export async function requireDirecao() {
