@@ -273,7 +273,8 @@ function UsuariosContent() {
         <p className="text-sm text-slate-500">
           Direção, coordenação, professores e auxiliares. O cadastro funciona como o dos responsáveis: basta o nome e o
           celular (ou e-mail) — a senha provisória é gerada automaticamente e pode ser enviada pelo WhatsApp.
-          {souSecretaria && " Você edita e cadastra professores e auxiliares; direção, coordenação e secretaria são só da direção."}
+          {souSecretaria &&
+            " Você cadastra e edita professores e auxiliares; direção, coordenação e secretaria são só da direção, assim como desativar ou excluir alguém da equipe."}
         </p>
       </div>
 
@@ -401,9 +402,12 @@ function UsuariosContent() {
                     <button type="button" onClick={() => handleResetPassword(u.id)} className="text-xs text-indigo-600 hover:underline">
                       Redefinir senha
                     </button>
-                    <button type="button" onClick={() => handleExcluir(u)} className="text-xs text-red-600 hover:underline">
-                      Excluir
-                    </button>
+                    {/* Desativar/excluir equipe é só da direção (secretaria cadastra e edita). */}
+                    {souDirecao && (
+                      <button type="button" onClick={() => handleExcluir(u)} className="text-xs text-red-600 hover:underline">
+                        Excluir
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <span className="text-xs text-slate-400">Só a direção edita</span>

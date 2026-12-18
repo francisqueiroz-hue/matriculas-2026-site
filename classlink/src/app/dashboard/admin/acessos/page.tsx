@@ -401,13 +401,16 @@ function AcessosContent() {
                     >
                       Gerar nova senha
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => excluir(r)}
-                      className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                    >
-                      Excluir
-                    </button>
+                    {/* Excluir equipe é só da direção; famílias a secretaria continua excluindo. */}
+                    {(souDirecao || publico === "familias") && (
+                      <button
+                        type="button"
+                        onClick={() => excluir(r)}
+                        className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        Excluir
+                      </button>
+                    )}
                   </>
                 )}
               </div>

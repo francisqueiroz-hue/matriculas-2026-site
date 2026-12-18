@@ -189,11 +189,11 @@ describe("Secretaria nas rotas do servidor", () => {
     const ctx = (id: string) => ({ params: Promise.resolve({ id }) }) as never;
     const patch = (corpo: unknown) => new NextRequest("http://t/api/admin/users/x", { method: "PATCH", body: JSON.stringify(corpo) });
     const alvos = [
-      { id: "dir", role: "ADMIN", funcao: "DIRECAO", isCoordenacao: false },
-      { id: "coord", role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true },
-      { id: "coord-antiga", role: "STAFF", funcao: null, isCoordenacao: true },
-      { id: "sec2", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false },
-      { id: "sec", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false },
+      { id: "dir", role: "ADMIN", funcao: "DIRECAO", isCoordenacao: false, active: true },
+      { id: "coord", role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true, active: true },
+      { id: "coord-antiga", role: "STAFF", funcao: null, isCoordenacao: true, active: true },
+      { id: "sec2", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false, active: true },
+      { id: "sec", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false, active: true },
     ] as const;
     for (const alvo of alvos) {
       prismaMock.user.findFirst.mockResolvedValueOnce(alvo);
@@ -207,8 +207,20 @@ describe("Secretaria nas rotas do servidor", () => {
     }
     // Promover professor a coordenação/secretaria, ou marcar isCoordenacao: também não.
     for (const corpo of [{ funcao: "COORDENACAO" }, { funcao: "SECRETARIA" }, { isCoordenacao: true }]) {
-      prismaMock.user.findFirst.mockResolvedValueOnce({ id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false });
+      prismaMock.user.findFirst.mockResolvedValueOnce({ id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false, active: true });
       expect((await editarUsuario(patch(corpo), ctx("p1"))).status).toBe(403);
+    }
+    // Desativar/reativar ou excluir professor/auxiliar: também não (só a direção).
+    for (const alvo of [
+      { id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false, active: true },
+      { id: "aux1", role: "STAFF", funcao: "AUXILIAR", isCoordenacao: false, active: true },
+    ]) {
+      prismaMock.user.findFirst.mockResolvedValueOnce(alvo);
+      expect((await excluirUsuario(new NextRequest("http://t", { method: "DELETE" }), ctx(alvo.id))).status).toBe(403);
+      prismaMock.user.findFirst.mockResolvedValueOnce(alvo);
+      expect((await editarUsuario(patch({ active: false }), ctx(alvo.id))).status).toBe(403);
+      prismaMock.user.findFirst.mockResolvedValueOnce({ ...alvo, active: false });
+      expect((await editarUsuario(patch({ active: true }), ctx(alvo.id))).status).toBe(403);
     }
     // Cadastrar direção/coordenação/secretaria: não. Professor/auxiliar: sim.
     for (const funcao of ["DIRECAO", "COORDENACAO", "SECRETARIA"]) {
@@ -225,7 +237,7 @@ describe("Secretaria nas rotas do servidor", () => {
     expect((await criarUsuario(novoProf)).status).toBe(201);
 
     // Editar professor continua funcionando.
-    prismaMock.user.findFirst.mockResolvedValueOnce({ id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false });
+    prismaMock.user.findFirst.mockResolvedValueOnce({ id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false, active: true });
     prismaMock.$transaction.mockImplementationOnce(async (cb: never) =>
       (cb as (tx: unknown) => Promise<unknown>)({
         classTeacher: { deleteMany: vi.fn(), createMany: vi.fn() },
@@ -345,9 +357,11 @@ describe("Equipe/Acessos: secretaria só professores e auxiliares na tela", () =
     expect(equipe).toContain("podeEditarCadastroEquipe(meuPerfil, u)");
     expect(equipe).toContain("secretariaPodeEditarFuncao(f)");
     expect(equipe).toContain("Só a direção edita");
+    expect(equipe).toMatch(/souDirecao && \([\s\S]*Excluir/);
     const acessos = readFileSync(join(__dirname, "..", "src", "app", "dashboard", "admin", "acessos", "page.tsx"), "utf8");
     expect(acessos).toContain("protegido(r)");
     expect(acessos).toContain("Só a direção edita");
+    expect(acessos).toContain('souDirecao || publico === "familias"');
   });
 });
 
