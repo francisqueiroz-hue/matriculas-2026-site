@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
-import type { PapelEquipe } from "@/lib/ficha-matricula";
+import { termoImagemDoContrato, type PapelEquipe, type TermoImagemContrato } from "@/lib/ficha-matricula";
 
 /** Ficha da matrícula: só a equipe (direção e STAFF). Devolve a sessão com o papel tipado. */
 export async function exigirEquipe() {
@@ -40,4 +40,22 @@ export async function etapasDoContrato(schoolId: string, anoLetivo: number, stud
     if (etapa) etapas.set(c.studentId, etapa); // o mais recente prevalece
   }
   return etapas;
+}
+
+/** Anexo I já anexado ao contrato assinado do aluno no ano (null se não houver qualificado). */
+export async function termoImagemContratoDoAluno(
+  schoolId: string,
+  studentId: string,
+  anoLetivo: number,
+): Promise<TermoImagemContrato | null> {
+  const contratos = await prisma.contrato.findMany({
+    where: { schoolId, studentId, anoLetivo, status: { in: ["COMPLETO", "AGUARDANDO_ORIGINAL"] } },
+    orderBy: { updatedAt: "desc" },
+    select: { status: true, anoLetivo: true, modelo: true, dadosFamilia: true },
+  });
+  for (const c of contratos) {
+    const termo = termoImagemDoContrato(c);
+    if (termo) return termo;
+  }
+  return null;
 }

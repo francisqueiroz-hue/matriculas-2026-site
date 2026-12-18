@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
-import { alunoDaEscola, etapasDoContrato, exigirEquipe } from "@/lib/ficha-matricula-acesso";
+import { alunoDaEscola, etapasDoContrato, exigirEquipe, termoImagemContratoDoAluno } from "@/lib/ficha-matricula-acesso";
 import { anoLetivoPadrao, anoLetivoSchema, etapaDaFicha, montarChecklist, tiposVisiveis } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -48,6 +48,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/fichas-m
       papel: session.papel,
       documentos: montarChecklist(registros, session.papel, etapa),
       consentimentos,
+      // Anexo I já no contrato assinado do ano: a ficha não pede anexar de novo.
+      termoImagemContrato: await termoImagemContratoDoAluno(session.schoolId, studentId, anoLetivo),
     });
   } catch (error) {
     return handleApiError(error);

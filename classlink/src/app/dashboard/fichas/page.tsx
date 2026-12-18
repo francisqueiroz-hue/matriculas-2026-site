@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
-import { FINALIDADES, ROTULO_ETAPA, ROTULO_FINALIDADE, type Etapa, type Finalidade, type ItemChecklist, type TipoDocumento } from "@/lib/ficha-matricula";
+import { FINALIDADES, ROTULO_ETAPA, ROTULO_FINALIDADE, type Etapa, type Finalidade, type ItemChecklist, type TermoImagemContrato, type TipoDocumento } from "@/lib/ficha-matricula";
 
 interface AlunoResumo {
   id: string;
@@ -32,6 +32,7 @@ interface Ficha {
   papel: "ADMIN" | "STAFF";
   documentos: ItemChecklist[];
   consentimentos: Consentimento[];
+  termoImagemContrato: TermoImagemContrato | null;
 }
 
 const dataBR = (iso: string | null) =>
@@ -475,6 +476,8 @@ function Consentimentos({ alunoId, ficha, recarregar }: { alunoId: string; ficha
   const [erro, setErro] = useState<string | null>(null);
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
 
+  const termoImagem = ficha.termoImagemContrato;
+  const termoAtivo = finalidade === "USO_DE_IMAGEM" && termoImagem !== null;
   const ativoPor = (f: Finalidade) => ficha.consentimentos.find((c) => c.finalidade === f && !c.revogadoEm) ?? null;
   const ultimoRevogado = (f: Finalidade) => ficha.consentimentos.find((c) => c.finalidade === f && c.revogadoEm) ?? null;
 
@@ -488,6 +491,7 @@ function Consentimentos({ alunoId, ficha, recarregar }: { alunoId: string; ficha
         body: JSON.stringify({
           finalidade,
           versaoTexto,
+          anoLetivo: ficha.anoLetivo,
           ...(responsavelId === "outro" ? { consentidoPorNome: nomeOutro } : { consentidoPorId: responsavelId }),
         }),
       });
@@ -537,7 +541,9 @@ function Consentimentos({ alunoId, ficha, recarregar }: { alunoId: string; ficha
                 <p className="text-xs text-slate-500">
                   {ativo
                     ? `✅ Consentido por ${ativo.consentidoPorNome} em ${dataBR(ativo.consentidoEm)} · versão ${ativo.versaoTexto}`
-                    : revogado
+                    : f === "USO_DE_IMAGEM" && termoImagem
+                      ? `Termo já anexado ao contrato de matrícula (Anexo I) · versão ${termoImagem.versaoTexto} · registre abaixo, sem anexar de novo`
+                      : revogado
                       ? `Revogado em ${dataBR(revogado.revogadoEm)} · sem consentimento ativo`
                       : "Sem consentimento registrado"}
                 </p>
@@ -562,7 +568,11 @@ function Consentimentos({ alunoId, ficha, recarregar }: { alunoId: string; ficha
             <select
               id="lgpd-finalidade"
               value={finalidade}
-              onChange={(e) => setFinalidade(e.target.value as Finalidade)}
+              onChange={(e) => {
+                const f = e.target.value as Finalidade;
+                setFinalidade(f);
+                if (f === "USO_DE_IMAGEM" && termoImagem && !versaoTexto) setVersaoTexto(termoImagem.versaoTexto);
+              }}
               className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
             >
               {FINALIDADES.map((f) => (
@@ -578,11 +588,11 @@ function Consentimentos({ alunoId, ficha, recarregar }: { alunoId: string; ficha
             </label>
             <input
               id="lgpd-versao"
-              required
+              required={!termoAtivo}
               maxLength={40}
               value={versaoTexto}
               onChange={(e) => setVersaoTexto(e.target.value)}
-              placeholder="Ex.: 2027-v1"
+              placeholder={termoAtivo ? termoImagem.versaoTexto : "Ex.: 2027-v1"}
               className="w-full rounded-md border border-slate-300 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
@@ -622,6 +632,12 @@ function Consentimentos({ alunoId, ficha, recarregar }: { alunoId: string; ficha
             </div>
           )}
         </div>
+        {termoAtivo && (
+          <p className="text-xs text-emerald-800">
+            Termo já anexado ao contrato de matrícula (Anexo I) · versão {termoImagem.versaoTexto} · {termoImagem.autorizacoes} de{" "}
+            {termoImagem.totalLinhas} autorização(ões). Não precisa anexar de novo.
+          </p>
+        )}
         {ativoPor(finalidade) && (
           <p className="text-xs text-amber-800">O consentimento atual desta finalidade será encerrado e substituído por este.</p>
         )}
