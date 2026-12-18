@@ -5,17 +5,22 @@ import { handleApiError } from "@/lib/http";
 import { MENSAGEM_SO_DIRECAO_COORDENACAO_EQUIPE, podeEscreverParaEquipe } from "@/lib/equipe";
 import { notifyUsers } from "@/lib/push";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { ehDirecaoMensagens } from "@/lib/permissoes-mensagens";
+import { arquivarConversasDeAnosEncerrados } from "@/lib/conversas-arquivo-server";
 import { ONDE_EQUIPE_ATIVA, SELECT_AUTOR, autorParaExibir, estaNaoLida, novaMensagemEquipeSchema } from "@/lib/mensagens-equipe";
 
 /** Mensagens para toda a equipe: todos da equipe veem; famílias não acessam. */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireRole("ADMIN", "STAFF");
     await exigirArea(session, "MENSAGENS");
     const perfil = await perfilDaSessao(session);
+    await arquivarConversasDeAnosEncerrados(session.schoolId);
+    const souDirecao = await ehDirecaoMensagens(session.sub);
+    const verArquivadas = souDirecao && request.nextUrl.searchParams.get("arquivadas") === "1";
 
     const mensagens = await prisma.mensagemEquipe.findMany({
-      where: { schoolId: session.schoolId },
+      where: { schoolId: session.schoolId, ...(verArquivadas ? { archivedAt: { not: null } } : { archivedAt: null }) },
       orderBy: { ultimaAtividadeEm: "desc" },
       take: 100,
       select: {
@@ -32,7 +37,7 @@ export async function GET() {
     });
 
     return NextResponse.json({
-      podeEscrever: podeEscreverParaEquipe(perfil),
+      podeEscrever: podeEscreverParaEquipe(perfil), podeExcluir: souDirecao, podeArquivar: souDirecao, arquivadas: verArquivadas,
       mensagens: mensagens.map((m) => ({
         id: m.id,
         titulo: m.titulo,

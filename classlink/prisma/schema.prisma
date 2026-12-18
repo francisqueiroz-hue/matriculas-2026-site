@@ -505,6 +505,9 @@ model Conversation {
   guardian   User     @relation("ConversationGuardian", fields: [guardianId], references: [id], onDelete: Cascade)
   guardianId String
   createdAt  DateTime @default(now())
+  // Arquivada após o encerramento do ano letivo (Francis, 18/12/2026): sai das listas
+  // ativas, histórico preservado e só a direção consulta/desarquiva/exclui.
+  archivedAt DateTime?
 
   messages Message[]
 
@@ -814,6 +817,7 @@ model TeamConversation {
   userBId String
 
   createdAt DateTime @default(now())
+  archivedAt DateTime?
 
   messages TeamMessage[]
 
@@ -1523,6 +1527,7 @@ model MensagemEquipe {
   createdAt         DateTime @default(now())
   // Atualizado a cada resposta: ordena a lista e acende "não lida" para quem já tinha lido.
   ultimaAtividadeEm DateTime @default(now())
+  archivedAt        DateTime?
 
   respostas MensagemEquipeResposta[]
   leituras  MensagemEquipeLeitura[]

@@ -39,6 +39,7 @@ interface ConversaExibida {
   ultimaMensagem: string | null;
   naoLidas: number;
   criadaEm: string;
+  arquivada?: boolean;
 }
 
 const ROLE_LABEL: Record<string, string> = { GUARDIAN: "responsável", STAFF: "equipe", ADMIN: "direção" };
@@ -60,6 +61,7 @@ export default function MensagensPage() {
   const [contatosEquipe, setContatosEquipe] = useState<Contact[]>([]);
   const [perfil, setPerfil] = useState<string | null>(null);
   const [podeExcluir, setPodeExcluir] = useState(false);
+  const [verArquivadas, setVerArquivadas] = useState(false);
   const [excluindo, setExcluindo] = useState<string | null>(null);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
@@ -70,7 +72,7 @@ export default function MensagensPage() {
 
   function loadConversations(): Promise<boolean> {
     const pedidos: Promise<ConversaExibida[]>[] = [
-      apiJson<{ conversations: GuardianConversation[]; podeExcluir?: boolean }>("/api/messages/conversations").then((data) => {
+      apiJson<{ conversations: GuardianConversation[]; podeExcluir?: boolean }>(`/api/messages/conversations${verArquivadas ? "?arquivadas=1" : ""}`).then((data) => {
         setPodeExcluir(Boolean(data.podeExcluir));
         return data.conversations.map((c) => ({
           id: c.id,
@@ -78,14 +80,14 @@ export default function MensagensPage() {
           contraparte: user.id === c.staff.id ? c.guardian.name : c.staff.name,
           ultimaMensagem: c.messages[0]?.body ?? null,
           naoLidas: c._count.messages,
-          criadaEm: c.messages[0]?.createdAt ?? "",
+          criadaEm: c.messages[0]?.createdAt ?? "", arquivada: verArquivadas,
         }));
       }),
     ];
 
     if (podeFalarComEquipe) {
       pedidos.push(
-        apiJson<{ conversations: TeamConversation[] }>("/api/team-messages/conversations").then((data) =>
+        apiJson<{ conversations: TeamConversation[] }>(`/api/team-messages/conversations${verArquivadas ? "?arquivadas=1" : ""}`).then((data) =>
           data.conversations.map((c) => {
             const contraparte = user.id === c.userA.id ? c.userB : c.userA;
             return {
@@ -94,7 +96,7 @@ export default function MensagensPage() {
               contraparte: contraparte.name,
               ultimaMensagem: c.messages[0]?.body ?? null,
               naoLidas: c._count.messages,
-              criadaEm: c.messages[0]?.createdAt ?? "",
+              criadaEm: c.messages[0]?.createdAt ?? "", arquivada: verArquivadas,
             };
           }),
         ),
@@ -149,6 +151,11 @@ export default function MensagensPage() {
     }
   }
 
+  async function arquivarConversa(c: ConversaExibida) {
+    const path = c.tipo === "equipe" ? `/api/team-messages/conversations/${c.id}` : `/api/messages/conversations/${c.id}`;
+    try { await apiJson(path, { method: "PATCH", body: JSON.stringify({ arquivada: !c.arquivada }) }); setConversas((a) => a?.filter((x) => !(x.id === c.id && x.tipo === c.tipo)) ?? null); }
+    catch (err) { setErroExclusao(err instanceof Error ? err.message : "Não foi possível arquivar."); }
+  }
   async function openNew() {
     if (contatosResponsaveis.length === 0 && contatosEquipe.length === 0) {
       const pedidos: Promise<void>[] = [
@@ -173,6 +180,7 @@ export default function MensagensPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Mensagens</h1>
+        {podeExcluir && <button type="button" onClick={() => setVerArquivadas((v) => !v)} className="rounded-md border px-3 py-1.5 text-sm font-semibold">{verArquivadas ? "Ativas" : "Arquivadas"}</button>}
         <button type="button" onClick={openNew} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">
           Nova conversa
         </button>
@@ -252,6 +260,7 @@ export default function MensagensPage() {
                 <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs text-white">{c.naoLidas}</span>
               )}
             </a>
+            {podeExcluir && <button type="button" onClick={() => arquivarConversa(c)} className="shrink-0 rounded-xl border bg-white px-3 text-xs">{c.arquivada ? "Desarquivar" : "Arquivar"}</button>}
             {podeExcluir && (
               <button
                 type="button"

@@ -1,7 +1,7 @@
 import type { FuncaoEquipe, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AuthError } from "@/lib/session";
-import { FUNCAO_LABEL, funcaoDoUsuario } from "@/lib/equipe";
+import { FUNCAO_LABEL, ehDirecao, funcaoDoUsuario } from "@/lib/equipe";
 
 /**
  * Quem conversa com quem nas Mensagens do ClassLink (regra da escola):
@@ -58,19 +58,19 @@ export async function exigirPodeConversar(userIdA: string, userIdB: string): Pro
 }
 
 /**
- * Excluir conversa (com todas as mensagens, para os dois lados) é da gestão: direção e
- * coordenação limpam conversas de teste ou encerradas. Professores e famílias não apagam
- * registros da escola.
+ * Excluir ou arquivar conversa (Francis, 18/12/2026): só a direção. Coordenação e
+ * secretaria conversam, mas não apagam nem arquivam registros da escola.
  */
-export async function exigirPodeExcluirConversa(userId: string): Promise<void> {
-  // Direção ou coordenação de verdade: a secretaria é ADMIN (perfil "gestao" para
-  // conversar), mas excluir conversa/mensagem da equipe é destrutivo e não é dela.
+export async function ehDirecaoMensagens(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: SELECT_PERFIL });
-  const funcao = user ? funcaoDoUsuario(user) : null;
-  if (!user || (funcao !== "DIRECAO" && funcao !== "COORDENACAO")) {
-    throw new AuthError("Só a direção e a coordenação podem excluir conversas.", 403);
+  return Boolean(user && ehDirecao(user));
+}
+export async function exigirPodeExcluirConversa(userId: string): Promise<void> {
+  if (!(await ehDirecaoMensagens(userId))) {
+    throw new AuthError("Só a direção pode excluir ou arquivar conversas.", 403);
   }
 }
+export const exigirPodeArquivarConversa = exigirPodeExcluirConversa;
 
 /** Cargo para exibir ao lado do nome ("Direção", "Coordenação", "Professor(a)", "Responsável"). */
 export function cargoParaExibir(user: DadosPerfil): string {

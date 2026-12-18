@@ -119,10 +119,10 @@ describe("secretaria não exclui nem desativa", () => {
     expect((await editarTurma(req({ name: "Maternal II" }), ctx({ id: "t1" }))).status).toBe(200);
   });
 
-  it("excluir conversa: secretaria 403, direção e coordenação passam", async () => {
+  it("excluir conversa: secretaria e coordenação 403, só direção passa", async () => {
     await expect(exigirPodeExcluirConversa("sec")).rejects.toMatchObject({ status: 403 });
     await expect(exigirPodeExcluirConversa("dir")).resolves.toBeUndefined();
-    await expect(exigirPodeExcluirConversa("coord")).resolves.toBeUndefined();
+    await expect(exigirPodeExcluirConversa("coord")).rejects.toMatchObject({ status: 403 });
   });
 });
 

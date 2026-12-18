@@ -2,7 +2,8 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
-import { exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
+import { ehDirecaoMensagens, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
+import { podeArquivarConversa } from "@/lib/conversas-arquivo";
 import { notifyUsers } from "@/lib/push";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { SELECT_AUTOR, autorParaExibir, carregarMensagemEquipe, respostaMensagemEquipeSchema } from "@/lib/mensagens-equipe";
@@ -21,12 +22,13 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/team-me
         id: true,
         titulo: true,
         corpo: true,
-        createdAt: true,
+        createdAt: true, archivedAt: true, ultimaAtividadeEm: true,
         autor: { select: SELECT_AUTOR },
         respostas: { orderBy: { createdAt: "asc" }, select: { id: true, corpo: true, createdAt: true, autor: { select: SELECT_AUTOR } } },
       },
     });
 
+    if (mensagem.archivedAt && !(await ehDirecaoMensagens(session.sub))) return NextResponse.json({ error: "Conversa arquivada após o encerramento do ano letivo." }, { status: 403 });
     const agora = new Date();
     await prisma.mensagemEquipeLeitura.upsert({
       where: { mensagemId_userId: { mensagemId: id, userId: session.sub } },
@@ -56,6 +58,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/team-me
     await exigirArea(session, "MENSAGENS");
     const { id } = await ctx.params;
     const mensagem = await carregarMensagemEquipe(id, session.schoolId);
+    if (mensagem.archivedAt) return NextResponse.json({ error: "Conversa arquivada. Peça à direção para desarquivar." }, { status: 409 });
     const { corpo } = respostaMensagemEquipeSchema.parse(await request.json());
 
     const agora = new Date();
@@ -92,7 +95,18 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/team-me
   }
 }
 
-/** Excluir o assunto com as respostas: só direção e coordenação (mesma regra das conversas). */
+export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/team-messages/geral/[id]">) {
+  try {
+    const session = await requireRole("ADMIN", "STAFF"); await exigirArea(session, "MENSAGENS");
+    const { id } = await ctx.params; const mensagem = await prisma.mensagemEquipe.findFirstOrThrow({ where: { id, schoolId: session.schoolId } });
+    await exigirPodeExcluirConversa(session.sub);
+    const { arquivada } = await request.json() as { arquivada?: boolean };
+    if (arquivada && !podeArquivarConversa(mensagem.ultimaAtividadeEm)) return NextResponse.json({ error: "Só arquiva após o encerramento do ano letivo." }, { status: 409 });
+    await prisma.mensagemEquipe.update({ where: { id }, data: { archivedAt: arquivada ? new Date() : null } });
+    return NextResponse.json({ ok: true, arquivada: Boolean(arquivada) });
+  } catch (error) { return handleApiError(error); }
+}
+/** Excluir o assunto com as respostas: só direção. */
 export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/team-messages/geral/[id]">) {
   try {
     const session = await requireRole("ADMIN", "STAFF");

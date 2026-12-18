@@ -17,7 +17,8 @@ const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
   event: { findMany: vi.fn() },
   cardapio: { findMany: vi.fn() },
-  conversation: { findMany: vi.fn(), findUniqueOrThrow: vi.fn() },
+  conversation: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn(async () => ({ count: 0 })) },
+  teamConversation: { updateMany: vi.fn(async () => ({ count: 0 })) }, mensagemEquipe: { updateMany: vi.fn(async () => ({ count: 0 })) },
   message: { findMany: vi.fn(), updateMany: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
   teamMessage: { count: vi.fn(), findFirst: vi.fn() },
   comunicado: { findFirst: vi.fn() },
@@ -185,7 +186,7 @@ describe("cardápios: fechamento do ano anterior", () => {
 
 describe("mensagens: fechamento do ano anterior", () => {
   it("lista da família: conversa só com mensagem no período, última mensagem e não lidas filtradas", async () => {
-    await conversas();
+    await conversas(req("http://t/api/messages/conversations"));
     const args = prismaMock.conversation.findMany.mock.calls[0][0];
     expect(args.where).toMatchObject({ guardianId: "g1", messages: { some: { createdAt: { gte: INICIO_2027 } } } });
     expect(args.include.messages.where).toEqual({ createdAt: { gte: INICIO_2027 } });
@@ -198,14 +199,14 @@ describe("mensagens: fechamento do ano anterior", () => {
 
   it("lista da família sem filho ativo vem vazia", async () => {
     prismaMock.guardianStudent.findMany.mockResolvedValue([]);
-    const json = await (await conversas()).json();
+    const json = await (await conversas(req("http://t/api/messages/conversations"))).json();
     expect(json.conversations).toEqual([]);
     expect(prismaMock.conversation.findMany).not.toHaveBeenCalled();
   });
 
   it("lista da gestão continua vendo tudo, sem filtro de período", async () => {
     sessaoMock.atual = { sub: "d1", role: "ADMIN", schoolId: "s1" };
-    await conversas();
+    await conversas(req("http://t/api/messages/conversations"));
     const args = prismaMock.conversation.findMany.mock.calls[0][0];
     expect(args.where.messages).toBeUndefined();
     expect(args.include.messages.where).toEqual({});

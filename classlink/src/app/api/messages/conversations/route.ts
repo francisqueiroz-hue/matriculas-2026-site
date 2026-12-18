@@ -3,16 +3,21 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
-import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, perfilDoUsuario, podeConversar, perfilMensagens } from "@/lib/permissoes-mensagens";
+import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, ehDirecaoMensagens, perfilDoUsuario, podeConversar, perfilMensagens } from "@/lib/permissoes-mensagens";
+import { arquivarConversasDeAnosEncerrados } from "@/lib/conversas-arquivo-server";
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { inicioPeriodoMensagensFamilia } from "@/lib/mensagens-periodo";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireSession();
     await exigirArea(session, "MENSAGENS");
     const perfil = await perfilDoUsuario(session.sub);
+    await arquivarConversasDeAnosEncerrados(session.schoolId);
+    const souDirecao = await ehDirecaoMensagens(session.sub);
+    const verArquivadas = souDirecao && request.nextUrl.searchParams.get("arquivadas") === "1";
+    const filtroArquivo = verArquivadas ? { archivedAt: { not: null } } : { archivedAt: null };
     // Professores e auxiliares não conversam com famílias (conversas antigas ficam ocultas).
     if (perfil === "professor") return NextResponse.json({ conversations: [] });
 
@@ -28,9 +33,9 @@ export async function GET() {
         perfil === "familia"
           ? // A família só vê as conversas com a direção/coordenação, e só as que têm
             // mensagem no período visível.
-            { guardianId: session.sub, staff: ONDE_GESTAO, messages: { some: filtroPeriodo } }
+            { guardianId: session.sub, staff: ONDE_GESTAO, ...filtroArquivo, messages: { some: filtroPeriodo } }
           : // Famílias excluídas (saíram da escola) não aparecem mais na lista.
-            { staffId: session.sub, guardian: { deletedAt: null } },
+            { staffId: session.sub, guardian: { deletedAt: null }, ...filtroArquivo },
       include: {
         staff: { select: SELECT_PESSOA },
         guardian: { select: { id: true, name: true } },
@@ -48,7 +53,7 @@ export async function GET() {
     // Famílias veem a equipe pelo cargo/nome institucional, não pelo nome pessoal.
     return NextResponse.json({
       conversations: conversations.map((c) => ({ ...c, staff: pessoaParaQuemVe(c.staff, session.role) })),
-      podeExcluir: perfil === "gestao",
+      podeExcluir: souDirecao, podeArquivar: souDirecao, arquivadas: verArquivadas,
     });
   } catch (error) {
     return handleApiError(error);
@@ -86,7 +91,7 @@ export async function POST(request: NextRequest) {
 
     const conversation = await prisma.conversation.upsert({
       where: { staffId_guardianId: { staffId, guardianId } },
-      update: {},
+      update: (await ehDirecaoMensagens(session.sub)) ? { archivedAt: null } : {},
       create: { staffId, guardianId },
       include: {
         staff: { select: { id: true, name: true, role: true } },
