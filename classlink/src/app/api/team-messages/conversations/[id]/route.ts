@@ -6,7 +6,6 @@ import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { assertTeamConversationParticipant } from "@/lib/messaging";
 import { exigirPodeConversar, exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
-import { podeArquivarConversa } from "@/lib/conversas-arquivo";
 import { notifyUsers } from "@/lib/push";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -91,13 +90,9 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/team-me
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/team-messages/conversations/[id]">) {
   try {
     const session = await requireRole("ADMIN", "STAFF"); await exigirArea(session, "MENSAGENS");
-    const { id } = await ctx.params; const conversa = await assertTeamConversationParticipant(id, session.sub);
+    const { id } = await ctx.params; await assertTeamConversationParticipant(id, session.sub);
     await exigirPodeExcluirConversa(session.sub);
     const { arquivada } = await request.json() as { arquivada?: boolean };
-    if (arquivada) {
-      const ultima = await prisma.teamMessage.findFirst({ where: { conversationId: id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-      if (!podeArquivarConversa(ultima?.createdAt ?? conversa.createdAt)) return NextResponse.json({ error: "Só arquiva após o encerramento do ano letivo." }, { status: 409 });
-    }
     await prisma.teamConversation.update({ where: { id }, data: { archivedAt: arquivada ? new Date() : null } });
     return NextResponse.json({ ok: true, arquivada: Boolean(arquivada) });
   } catch (error) { return handleApiError(error); }
