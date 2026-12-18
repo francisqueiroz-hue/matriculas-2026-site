@@ -111,7 +111,7 @@ export default function MensagemEquipeGeralPage() {
     <div className="max-w-2xl space-y-4">
       <Link href="/dashboard/mensagens" className="text-sm text-indigo-600 hover:underline">← Mensagens</Link>
       <div>
-        <p className="text-xs font-semibold uppercase text-slate-400">Para toda a equipe</p>
+        <p className="text-xs font-semibold uppercase text-slate-500">Para toda a equipe</p>
         <h1 className="text-xl font-bold">{mensagem.titulo}</h1>
         <p className="text-xs text-slate-500">
           {mensagem.autor.name} ({mensagem.autor.cargo}) · {formatarDataHora(mensagem.createdAt)}

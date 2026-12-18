@@ -35,7 +35,7 @@ export function TelaDeErro({ titulo, mensagem, onTentar, codigo }: Props) {
             Ir para o início
           </Link>
         </div>
-        {codigo && <p className="mt-4 text-xs text-slate-400">Código: {codigo}</p>}
+        {codigo && <p className="mt-4 text-xs text-slate-500">Código: {codigo}</p>}
       </div>
     </div>
   );

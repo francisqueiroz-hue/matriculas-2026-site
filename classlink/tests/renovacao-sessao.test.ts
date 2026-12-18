@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
   JANELA_REUSO_MS,
+  argsLimparTokensVencidos,
   caminhoParaRenovar,
   encerrarTodasAsSessoes,
   reusoSuspeito,
@@ -139,5 +140,20 @@ describe("encerrarTodasAsSessoes (troca de senha, exclusão)", () => {
     expect(situacaoRefresh(rotacionado, agora)).toBe("reuso_recente");
     const { data } = encerrarTodasAsSessoes("u1", agora);
     expect(situacaoRefresh({ ...rotacionado, ...data }, agora)).toBe("invalido");
+  });
+});
+
+describe("argsLimparTokensVencidos", () => {
+  it("apaga só tokens vencidos há mais de 7 dias", () => {
+    const agora = new Date("2026-12-18T03:00:00Z");
+    const args = argsLimparTokensVencidos(agora);
+    expect(args).toEqual({ where: { expiresAt: { lt: new Date("2026-12-11T03:00:00Z") } } });
+  });
+
+  it("token apagável nunca seria aceito nem contaria como reuso suspeito", () => {
+    const agora = new Date("2026-12-18T03:00:00Z");
+    const vencido = { revokedAt: new Date("2026-11-01T00:00:00Z"), expiresAt: new Date("2026-12-10T00:00:00Z"), user: { active: true, deletedAt: null } };
+    expect(situacaoRefresh(vencido, agora)).toBe("invalido");
+    expect(reusoSuspeito(vencido, agora)).toBe(false);
   });
 });

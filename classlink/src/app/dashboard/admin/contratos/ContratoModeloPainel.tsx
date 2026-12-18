@@ -588,7 +588,7 @@ function EnvioLote({ ano, jaTemModelo, onEnviado }: { ano: number; jaTemModelo: 
                           onChange={(e) => atualizar(a, { marcado: e.target.checked })}
                           className="h-5 w-5"
                         />
-                        <span className={enviado ? "text-slate-400" : "text-slate-900"}>
+                        <span className={enviado ? "text-slate-500" : "text-slate-900"}>
                           {a.name}
                           {enviado && " — já enviado"}
                         </span>

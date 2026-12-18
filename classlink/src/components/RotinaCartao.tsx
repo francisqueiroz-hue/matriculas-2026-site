@@ -80,7 +80,7 @@ export function RotinaCartao({ rotina, acoes }: { rotina: RotinaSalva; acoes?: R
         </section>
       )}
 
-      <p className="text-xs text-slate-400">Preenchido por {rotina.preenchidoPorNome}</p>
+      <p className="text-xs text-slate-500">Preenchido por {rotina.preenchidoPorNome}</p>
     </article>
   );
 }

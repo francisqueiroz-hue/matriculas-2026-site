@@ -186,7 +186,7 @@ export default function MensagensPage() {
 
           {contatosEquipe.length > 0 && (
             <>
-              <p className="mt-2 mb-1 text-xs font-semibold uppercase text-slate-400">Equipe</p>
+              <p className="mt-2 mb-1 text-xs font-semibold uppercase text-slate-500">Equipe</p>
               <ul className="space-y-1">
                 {contatosEquipe.map((c) => (
                   <li key={`equipe-${c.id}`}>
@@ -196,7 +196,7 @@ export default function MensagensPage() {
                       onClick={() => startConversation(c.id, "equipe")}
                       className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
-                      {c.name} <span className="text-xs text-slate-400">({(c.cargo ?? ROLE_LABEL[c.role] ?? c.role).toLowerCase()})</span>
+                      {c.name} <span className="text-xs text-slate-500">({(c.cargo ?? ROLE_LABEL[c.role] ?? c.role).toLowerCase()})</span>
                     </button>
                   </li>
                 ))}
@@ -206,7 +206,7 @@ export default function MensagensPage() {
 
           {contatosResponsaveis.length > 0 && (
             <>
-              <p className="mt-3 mb-1 text-xs font-semibold uppercase text-slate-400">
+              <p className="mt-3 mb-1 text-xs font-semibold uppercase text-slate-500">
                 {user.role === "GUARDIAN" ? "Equipe da escola" : "Responsáveis"}
               </p>
               <ul className="space-y-1">
@@ -218,7 +218,7 @@ export default function MensagensPage() {
                       onClick={() => startConversation(c.id, "responsavel")}
                       className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
-                      {c.name} <span className="text-xs text-slate-400">({(c.cargo ?? ROLE_LABEL[c.role] ?? c.role).toLowerCase()})</span>
+                      {c.name} <span className="text-xs text-slate-500">({(c.cargo ?? ROLE_LABEL[c.role] ?? c.role).toLowerCase()})</span>
                     </button>
                   </li>
                 ))}
@@ -244,7 +244,7 @@ export default function MensagensPage() {
               <div className="min-w-0">
                 <p className="font-medium">
                   {c.contraparte}
-                  {c.tipo === "equipe" && <span className="ml-2 text-xs font-normal text-slate-400">· equipe</span>}
+                  {c.tipo === "equipe" && <span className="ml-2 text-xs font-normal text-slate-500">· equipe</span>}
                 </p>
                 {c.ultimaMensagem && <p className="truncate text-xs text-slate-500">{c.ultimaMensagem}</p>}
               </div>
@@ -259,7 +259,7 @@ export default function MensagensPage() {
                 disabled={excluindo === `${c.tipo}-${c.id}`}
                 aria-label={`Excluir conversa com ${c.contraparte}`}
                 title="Excluir conversa"
-                className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900"
+                className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />

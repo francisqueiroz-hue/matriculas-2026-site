@@ -391,7 +391,7 @@ function AcessosContent() {
                   </a>
                 )}
                 {protegido(r) ? (
-                  <span className="text-xs text-slate-400">Só a direção edita</span>
+                  <span className="text-xs text-slate-500">Só a direção edita</span>
                 ) : (
                   <>
                     <button

@@ -329,7 +329,7 @@ function FormularioAvulso() {
                     </td>
                   ))}
                   <td className="px-1">
-                    <button type="button" aria-label={`Tirar ${d.nome}`} className="text-slate-400 hover:text-red-600" onClick={() => mudar((x) => ({ ...x, disciplinas: x.disciplinas.filter((_, k) => k !== di) }))}>
+                    <button type="button" aria-label={`Tirar ${d.nome}`} className="text-slate-500 hover:text-red-600" onClick={() => mudar((x) => ({ ...x, disciplinas: x.disciplinas.filter((_, k) => k !== di) }))}>
                       ✕
                     </button>
                   </td>
@@ -397,7 +397,7 @@ function FormularioAvulso() {
                 onChange={(ev) => mudar((x) => ({ ...x, estudos: x.estudos.map((ee, k) => (k === i ? { ...ee, [campo]: ev.target.value } : ee)) }))}
               />
             ))}
-            <button type="button" aria-label={`Tirar linha ${i + 1}`} className="text-slate-400 hover:text-red-600" onClick={() => mudar((x) => ({ ...x, estudos: x.estudos.filter((_, k) => k !== i) }))}>
+            <button type="button" aria-label={`Tirar linha ${i + 1}`} className="text-slate-500 hover:text-red-600" onClick={() => mudar((x) => ({ ...x, estudos: x.estudos.filter((_, k) => k !== i) }))}>
               ✕
             </button>
           </div>

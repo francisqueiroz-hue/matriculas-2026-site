@@ -276,7 +276,7 @@ function ConversationPageInner() {
       <div className="mb-3 flex items-center justify-between">
         <h1 className="text-lg font-bold">
           {data.counterpart.name}
-          {isEquipe && <span className="ml-2 text-xs font-normal text-slate-400">· equipe</span>}
+          {isEquipe && <span className="ml-2 text-xs font-normal text-slate-500">· equipe</span>}
         </h1>
         {podeUsarFuncoesDeResponsavel && (
           <button
@@ -343,7 +343,7 @@ function ConversationPageInner() {
               >
                 {m.anexo && <AnexoDaMensagem anexo={m.anexo} />}
                 {!(m.anexo && semLegenda(m.body, m.anexo.tipo)) && <p className="whitespace-pre-wrap">{m.body}</p>}
-                <p className={`mt-1 flex items-center gap-1 text-[10px] ${mine ? "text-indigo-100" : "text-slate-400"}`}>
+                <p className={`mt-1 flex items-center gap-1 text-[10px] ${mine ? "text-indigo-100" : "text-slate-500"}`}>
                   {new Date(m.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                   {m.channel && m.channel !== "APP" && <span>· via {CANAL_LABEL[m.channel]}</span>}
                 </p>

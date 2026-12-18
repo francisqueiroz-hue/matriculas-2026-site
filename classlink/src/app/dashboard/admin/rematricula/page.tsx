@@ -139,7 +139,7 @@ function Conteudo() {
                               Chamar no WhatsApp
                             </a>
                           ) : (
-                            <span className="text-slate-400">{texto ? "sem telefone" : "nada a cobrar"}</span>
+                            <span className="text-slate-500">{texto ? "sem telefone" : "nada a cobrar"}</span>
                           )}
                         </li>
                       );

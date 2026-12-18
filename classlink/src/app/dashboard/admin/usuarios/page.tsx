@@ -376,7 +376,7 @@ function UsuariosContent() {
                 </div>
               </form>
               {editError && <p className="mt-1 text-xs text-red-600">{editError}</p>}
-              <p className="mt-1 text-xs text-slate-400">O e-mail de login não pode ser alterado por aqui.</p>
+              <p className="mt-1 text-xs text-slate-500">O e-mail de login não pode ser alterado por aqui.</p>
             </li>
           ) : (
             <li key={u.id} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
@@ -410,7 +410,7 @@ function UsuariosContent() {
                     )}
                   </div>
                 ) : (
-                  <span className="text-xs text-slate-400">Só a direção edita</span>
+                  <span className="text-xs text-slate-500">Só a direção edita</span>
                 )}
               </div>
               {feedback[u.id] && <p className="mt-1 text-xs text-slate-500">{feedback[u.id]}</p>}

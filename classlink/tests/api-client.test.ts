@@ -69,3 +69,34 @@ describe("apiFetch", () => {
     expect((await apiFetch("/api/x")).status).toBe(401);
   });
 });
+
+describe("apiFetch: tempo limite", () => {
+  it("passa um sinal de tempo limite ao fetch", async () => {
+    fetchMock.mockResolvedValue(resposta(200));
+    const { apiFetch } = await carregar();
+    await apiFetch("/api/x");
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("tempo esgotado vira mensagem clara", async () => {
+    fetchMock.mockRejectedValue(new DOMException("tempo", "TimeoutError"));
+    const { apiFetch, MENSAGEM_TEMPO_ESGOTADO } = await carregar();
+    await expect(apiFetch("/api/x")).rejects.toThrow(MENSAGEM_TEMPO_ESGOTADO);
+  });
+
+  it("cancelamento pedido por quem chamou não é trocado pela mensagem de tempo", async () => {
+    const controle = new AbortController();
+    controle.abort();
+    fetchMock.mockRejectedValue(new DOMException("cancelado", "AbortError"));
+    const { apiFetch } = await carregar();
+    await expect(apiFetch("/api/x", { signal: controle.signal })).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("sinalComTempoLimite aborta sozinho depois do prazo", async () => {
+    const { sinalComTempoLimite } = await carregar();
+    const sinal = sinalComTempoLimite(10)!;
+    await new Promise((r) => setTimeout(r, 40));
+    expect(sinal.aborted).toBe(true);
+  });
+});

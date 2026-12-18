@@ -125,7 +125,7 @@ export function Sidebar() {
           aria-label="Recolher menu"
           aria-expanded={true}
           title="Recolher menu"
-          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-600"
         >
           «
         </button>
@@ -134,7 +134,7 @@ export function Sidebar() {
       <nav aria-label="Menu principal" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
         {grupos.map((grupo) => (
           <div key={grupo.titulo}>
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{grupo.titulo}</p>
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{grupo.titulo}</p>
             <div className="space-y-1">
               {grupo.links.map((link) => (
                 <Link

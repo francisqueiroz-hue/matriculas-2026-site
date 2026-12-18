@@ -93,3 +93,17 @@ export function encerrarTodasAsSessoes(userId: string, agora = new Date()) {
     data: { revokedAt: agora, expiresAt: agora },
   };
 }
+
+/** Folga depois do vencimento antes de apagar um token (auditoria 18/12/2026). */
+export const DIAS_GUARDAR_TOKEN_VENCIDO = 7;
+
+/**
+ * Argumentos de `refreshToken.deleteMany` para a limpeza diária: apaga só tokens vencidos há
+ * mais de DIAS_GUARDAR_TOKEN_VENCIDO dias. Token vencido nunca renova sessão nem conta como
+ * reuso suspeito (ver `situacaoRefresh` e `reusoSuspeito`), então apagá-lo não muda nada para
+ * quem está conectado; só deixa de guardar dado que não serve mais (LGPD, necessidade).
+ */
+export function argsLimparTokensVencidos(agora = new Date()): Prisma.RefreshTokenDeleteManyArgs {
+  const limite = new Date(agora.getTime() - DIAS_GUARDAR_TOKEN_VENCIDO * 24 * 60 * 60 * 1000);
+  return { where: { expiresAt: { lt: limite } } };
+}

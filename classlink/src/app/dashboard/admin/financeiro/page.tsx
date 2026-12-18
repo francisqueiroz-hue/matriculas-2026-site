@@ -285,7 +285,7 @@ function FinanceiroContent() {
                         Cobrar por WhatsApp
                       </a>
                     ) : (
-                      <span className="text-xs text-slate-400">Sem telefone válido</span>
+                      <span className="text-xs text-slate-500">Sem telefone válido</span>
                     )}
                     <button
                       type="button"
@@ -339,7 +339,7 @@ function FinanceiroContent() {
                       Desfazer
                     </button>
                   ) : (
-                    <span className="text-xs text-slate-400">Confirmado pelo banco</span>
+                    <span className="text-xs text-slate-500">Confirmado pelo banco</span>
                   )}
                 </li>
               ))}
