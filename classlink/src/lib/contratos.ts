@@ -1,9 +1,9 @@
 // Regras do módulo de contratos de matrícula. Arquivo sem dependências de servidor:
 // é usado tanto pelas rotas de API quanto pelas telas (validação antes do envio).
 
-export type ContratoStatus = "AGUARDANDO_ASSINATURA" | "EM_CONFERENCIA" | "AGUARDANDO_ORIGINAL" | "COMPLETO" | "DEVOLVIDO";
+export type ContratoStatus = "AGUARDANDO_ASSINATURA" | "EM_CONFERENCIA" | "AGUARDANDO_ORIGINAL" | "COMPLETO" | "DEVOLVIDO" | "CANCELADO";
 export type ContratoMetodo = "GOVBR" | "MANUSCRITA";
-export type ContratoAcao = "PREENCHER_DADOS" | "ENVIAR_ASSINADO" | "APROVAR" | "DEVOLVER" | "ORIGINAL_RECEBIDO" | "REABRIR";
+export type ContratoAcao = "PREENCHER_DADOS" | "ENVIAR_ASSINADO" | "APROVAR" | "DEVOLVER" | "ORIGINAL_RECEBIDO" | "REABRIR" | "CANCELAR" | "REATIVAR";
 
 /**
  * Até 4 MB o PDF passa pela função do app (abaixo do teto de 4,5 MB por requisição das
@@ -30,6 +30,7 @@ export const STATUS_CONTRATO_LABEL: Record<ContratoStatus, string> = {
   AGUARDANDO_ORIGINAL: "Aguardando via original",
   COMPLETO: "Completo",
   DEVOLVIDO: "Devolvido para correção",
+  CANCELADO: "Cancelado — não irá se rematricular",
 };
 
 export const METODO_LABEL: Record<ContratoMetodo, string> = {
@@ -39,7 +40,7 @@ export const METODO_LABEL: Record<ContratoMetodo, string> = {
 
 export class ContratoErro extends Error {}
 
-const TRANSICOES: Record<Exclude<ContratoAcao, "APROVAR">, { de: ContratoStatus[]; para: ContratoStatus }> = {
+const TRANSICOES: Record<Exclude<ContratoAcao, "APROVAR" | "REATIVAR">, { de: ContratoStatus[]; para: ContratoStatus }> = {
   // Contrato do modelo do app: a família confere os dados e o app gera o PDF. Pode corrigir
   // os dados (gerando um PDF novo) enquanto ainda não enviou o contrato assinado.
   PREENCHER_DADOS: { de: ["AGUARDANDO_ASSINATURA", "DEVOLVIDO"], para: "AGUARDANDO_ASSINATURA" },
@@ -49,6 +50,9 @@ const TRANSICOES: Record<Exclude<ContratoAcao, "APROVAR">, { de: ContratoStatus[
   // Contrato aprovado por engano (ex.: arquivo sem assinatura): a escola reabre e devolve à
   // família com o motivo. O histórico e os arquivos anteriores continuam guardados.
   REABRIR: { de: ["COMPLETO", "AGUARDANDO_ORIGINAL"], para: "DEVOLVIDO" },
+  // Só antes de a família enviar o assinado. Contrato em conferência/completo é prova e
+  // não se cancela por este botão; nada é apagado.
+  CANCELAR: { de: ["AGUARDANDO_ASSINATURA", "DEVOLVIDO"], para: "CANCELADO" },
 };
 
 const MENSAGEM_TRANSICAO_INVALIDA: Record<ContratoAcao, string> = {
@@ -58,6 +62,8 @@ const MENSAGEM_TRANSICAO_INVALIDA: Record<ContratoAcao, string> = {
   DEVOLVER: "Só é possível devolver um contrato que está em conferência.",
   ORIGINAL_RECEBIDO: "Este contrato não está aguardando a via original.",
   REABRIR: "Só é possível reabrir um contrato já aprovado.",
+  CANCELAR: "Só é possível cancelar o envio de contrato aguardando a família. Contrato já enviado/assinado não é cancelado por aqui.",
+  REATIVAR: "Só é possível reativar um contrato cancelado.",
 };
 
 export function podeEnviarAssinado(status: ContratoStatus): boolean {
@@ -69,7 +75,19 @@ export function podeEnviarAssinado(status: ContratoStatus): boolean {
  * assinatura à mão aprovada ainda depende da via original em papel na secretaria (sem ela,
  * a escola só tem uma cópia digitalizada — prova mais fraca numa eventual cobrança).
  */
-export function proximoStatus(status: ContratoStatus, acao: ContratoAcao, metodo?: ContratoMetodo | null): ContratoStatus {
+export function proximoStatus(
+  status: ContratoStatus,
+  acao: ContratoAcao,
+  metodo?: ContratoMetodo | null,
+  statusAntesCancelamento?: ContratoStatus | null,
+): ContratoStatus {
+  if (status === "CANCELADO" && acao !== "REATIVAR") {
+    throw new ContratoErro("Este contrato foi cancelado pela escola porque o aluno não irá se rematricular. Ele não pode ser preenchido, assinado nem reenviado.");
+  }
+  if (acao === "REATIVAR") {
+    if (status !== "CANCELADO") throw new ContratoErro(MENSAGEM_TRANSICAO_INVALIDA.REATIVAR);
+    return statusAntesCancelamento === "DEVOLVIDO" ? "DEVOLVIDO" : "AGUARDANDO_ASSINATURA";
+  }
   if (acao === "APROVAR") {
     if (status !== "EM_CONFERENCIA") throw new ContratoErro(MENSAGEM_TRANSICAO_INVALIDA.APROVAR);
     if (!metodo) throw new ContratoErro("O envio não informa como o contrato foi assinado.");
@@ -118,7 +136,9 @@ export function recusaConfirmacaoSemPdf(
   originalNaEscola: boolean,
 ): string | null {
   if (status && status !== "AGUARDANDO_ASSINATURA" && status !== "DEVOLVIDO") {
-    return status === "EM_CONFERENCIA"
+    return status === "CANCELADO"
+      ? "Este contrato foi cancelado porque o aluno não irá se rematricular. Reative o envio antes de confirmar uma renovação."
+      : status === "EM_CONFERENCIA"
       ? "A família já enviou o contrato assinado: confira e aprove o envio dela, ou anexe o PDF."
       : "Este contrato já foi assinado. Para guardar o PDF, anexe o arquivo.";
   }
@@ -144,6 +164,10 @@ export function alunoDoCaminhoRenovacao(caminho: string, escolaId: string): stri
 export function dataIsoParaBr(iso: string): string {
   const [a, m, d] = iso.split("-");
   return `${d}/${m}/${a}`;
+}
+
+export function podeCancelarEnvioContrato(status: ContratoStatus): boolean {
+  return status === "AGUARDANDO_ASSINATURA" || status === "DEVOLVIDO";
 }
 
 /** Excluir só é permitido antes de qualquer envio da família — depois disso o histórico é prova. */

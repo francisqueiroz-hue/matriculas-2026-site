@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       }),
       prisma.contrato.findMany({
         where: { schoolId: session.schoolId, anoLetivo: body.anoLetivo, modelo: MODELO_CONTRATO_2027, studentId: { in: ids } },
-        select: { studentId: true },
+        select: { studentId: true, status: true },
       }),
     ]);
     const destinos = await destinosDosAlunos(alunos.map((a) => a.id));
@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
     );
     const porId = new Map(alunos.map((a) => [a.id, a]));
     const jaTem = new Set(existentes.map((e) => e.studentId));
+    const cancelados = new Set(existentes.filter((e) => e.status === "CANCELADO").map((e) => e.studentId));
     const ipOrigem = getClientIp(request);
 
     const criados: { id: string; studentId: string; nome: string }[] = [];
@@ -84,7 +85,13 @@ export async function POST(request: NextRequest) {
         continue;
       }
       if (jaTem.has(aluno.id)) {
-        ignorados.push({ studentId: aluno.id, nome: aluno.name, motivo: `Já tem contrato ${body.anoLetivo} do modelo do app` });
+        ignorados.push({
+          studentId: aluno.id,
+          nome: aluno.name,
+          motivo: cancelados.has(aluno.id)
+            ? `Contrato ${body.anoLetivo} cancelado (não irá se rematricular) — reative o envio se a família voltar atrás`
+            : `Já tem contrato ${body.anoLetivo} do modelo do app`,
+        });
         continue;
       }
       // Com mais de um responsável, o contrato vai só ao financeiro: se nada indica quem é, fica de fora.

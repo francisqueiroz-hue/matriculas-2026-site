@@ -52,7 +52,7 @@ function conferir(c: Contrato) {
     mensalidade: c.student.mensalidadeValor === null ? null : Number(c.student.mensalidadeValor),
     bolsista: c.student.bolsista,
   });
-  const assinado = c.arquivos.length > 0 || c.status !== "AGUARDANDO_ASSINATURA";
+  const assinado = c.arquivos.length > 0 || (c.status !== "AGUARDANDO_ASSINATURA" && c.status !== "CANCELADO");
   const baixa = podeDarBaixa(conf.situacao, assinado) ? baixaDosEventos(c.eventos) : null;
   return { conf, assinado, baixa };
 }

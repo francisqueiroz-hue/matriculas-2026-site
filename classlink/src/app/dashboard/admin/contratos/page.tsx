@@ -8,6 +8,7 @@ import { MODELO_CONTRATO_2027, formatarDinheiro, type ValoresContrato as Valores
 import { avisoDeValorAberto, type BaixaValor, type SituacaoValor } from "@/lib/contrato-modelo/conferencia";
 import { ValoresContrato } from "@/components/ValoresContrato";
 import { AcoesPdf } from "@/components/AcoesPdf";
+import { CancelarContratoBotao } from "@/components/CancelarContratoBotao";
 import { ContratoModeloPainel } from "./ContratoModeloPainel";
 import { ConferenciaAssinatura } from "./ConferenciaAssinatura";
 import { ConfirmarRenovacao } from "./ConfirmarRenovacao";
@@ -43,7 +44,7 @@ interface Arquivo {
 
 interface Evento {
   id: string;
-  tipo: "CRIADO" | "DADOS_PREENCHIDOS" | "CONDICOES_ATUALIZADAS" | "ASSINADO_ENVIADO" | "DEVOLVIDO" | "CONFERIDO" | "ORIGINAL_RECEBIDO" | "RENOVACAO_CONFIRMADA" | "PENDENCIA_VALOR_BAIXADA";
+  tipo: "CRIADO" | "DADOS_PREENCHIDOS" | "CONDICOES_ATUALIZADAS" | "ASSINADO_ENVIADO" | "DEVOLVIDO" | "CONFERIDO" | "ORIGINAL_RECEBIDO" | "RENOVACAO_CONFIRMADA" | "PENDENCIA_VALOR_BAIXADA" | "CANCELADO" | "REATIVADO";
   ipOrigem: string | null;
   arquivoSha256: string | null;
   detalhe: string | null;
@@ -59,6 +60,8 @@ interface Contrato {
   metodoAssinatura: ContratoMetodo | null;
   assinadoEnviadoEm: string | null;
   motivoDevolucao: string | null;
+  canceladoEm: string | null;
+  motivoCancelamento: string | null;
   /** A direção anexou o contrato assinado fora do app e confirmou a renovação. */
   confirmadoPelaEscola: boolean;
   /** Renovação confirmada em papel; a direção ainda não anexou o PDF assinado. */
@@ -112,6 +115,7 @@ const STATUS_COR: Record<ContratoStatus, string> = {
   EM_CONFERENCIA: "bg-sky-100 text-sky-900",
   AGUARDANDO_ORIGINAL: "bg-indigo-100 text-indigo-900",
   COMPLETO: "bg-emerald-100 text-emerald-900",
+  CANCELADO: "bg-slate-200 text-slate-700",
 };
 
 // O que precisa de ação da secretaria aparece primeiro.
@@ -121,6 +125,7 @@ const PRIORIDADE: Record<ContratoStatus, number> = {
   AGUARDANDO_ASSINATURA: 2,
   DEVOLVIDO: 3,
   COMPLETO: 4,
+  CANCELADO: 5,
 };
 
 function ordem(c: { status: ContratoStatus; pdfAssinadoPendente: boolean }) {
@@ -137,6 +142,8 @@ const EVENTO_LABEL: Record<Evento["tipo"], string> = {
   ORIGINAL_RECEBIDO: "Via original recebida",
   RENOVACAO_CONFIRMADA: "Renovação confirmada pela escola (contrato assinado fora do app)",
   PENDENCIA_VALOR_BAIXADA: "Direção deu baixa no aviso de valor (contrato não mudou)",
+  CANCELADO: "Envio cancelado — aluno não irá se rematricular",
+  REATIVADO: "Envio reativado pela escola",
 };
 
 const btn =
@@ -684,6 +691,12 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
         </p>
       )}
 
+      {c.status === "CANCELADO" && (
+        <p className="mt-2 rounded-md bg-slate-100 p-2 text-slate-700">
+          Envio cancelado{c.canceladoEm ? ` em ${formatarDataHora(c.canceladoEm)}` : ""}: aluno não irá se rematricular.
+          {c.motivoCancelamento ? ` Motivo: ${c.motivoCancelamento}.` : ""} Nada foi apagado; se a família voltar atrás, reenvie com os dados guardados, sem redigitar.
+        </p>
+      )}
       {c.status === "DEVOLVIDO" && c.motivoDevolucao && (
         <p className="mt-2 rounded-md bg-red-50 p-2 text-red-900">Motivo da devolução: {c.motivoDevolucao}</p>
       )}
@@ -801,7 +814,7 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
                 Lembrar {g.guardian.name.split(" ")[0]} no WhatsApp
               </a>
             ))}
-        {!confirmando && (
+        {!confirmando && c.status !== "CANCELADO" && (
           <button
             type="button"
             onClick={() => setConfirmando(true)}
@@ -822,6 +835,15 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
           <button type="button" disabled={salvando} onClick={() => setDevolvendo("REABRIR")} className="px-2 py-2 text-xs text-red-700 hover:underline">
             Reabrir e devolver à família
           </button>
+        )}
+        {(aguardandoFamilia || c.status === "CANCELADO") && (
+          <CancelarContratoBotao
+            contratoId={c.id}
+            nomeAluno={c.student.name}
+            cancelado={c.status === "CANCELADO"}
+            onMudou={onMudou}
+            onErro={setErro}
+          />
         )}
         {c.status === "AGUARDANDO_ASSINATURA" && envios.length === 0 && (
           <button type="button" onClick={excluir} className="px-2 py-2 text-xs text-red-700 hover:underline">
@@ -956,13 +978,14 @@ function ContratosContent() {
     { status: "AGUARDANDO_ASSINATURA", label: "Aguardando família" },
     { status: "AGUARDANDO_ORIGINAL", label: "Falta via original" },
     { status: "COMPLETO", label: "Completos" },
+    { status: "CANCELADO", label: "Não irão se rematricular" },
     { status: "PDF_PENDENTE", label: "Falta anexar o PDF" },
   ];
 
   const visiveis = (dados?.contratos ?? []).filter((c) =>
     !status ? true : status === "PDF_PENDENTE" ? c.pdfAssinadoPendente : c.status === status,
   );
-  const semValor = (dados?.contratos ?? []).filter((c) => avisoDeValorAberto(c.conferencia));
+  const semValor = (dados?.contratos ?? []).filter((c) => c.status !== "CANCELADO" && avisoDeValorAberto(c.conferencia));
   const semValorAtualizaveis = semValor.filter((c) => c.conferencia?.atualizavel).length;
   const ordenados = [...visiveis].sort(
     // Completo com PDF pendente vem antes dos completos: ainda há o que fazer.
@@ -1022,7 +1045,7 @@ function ContratosContent() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {indicadores.map((i) => (
           <button
             key={i.status}

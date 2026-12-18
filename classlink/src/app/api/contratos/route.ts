@@ -10,7 +10,7 @@ import { avisadosDoItem, destinoContrato, responsavelVeItem, semDadosDaRegra, ty
 import { vinculosDosAlunos } from "@/lib/contratos-server";
 import { alunosDaFamilia } from "@/lib/escopo-acesso";
 
-const STATUS_VALIDOS: ContratoStatus[] = ["AGUARDANDO_ASSINATURA", "EM_CONFERENCIA", "AGUARDANDO_ORIGINAL", "COMPLETO", "DEVOLVIDO"];
+const STATUS_VALIDOS: ContratoStatus[] = ["AGUARDANDO_ASSINATURA", "EM_CONFERENCIA", "AGUARDANDO_ORIGINAL", "COMPLETO", "DEVOLVIDO", "CANCELADO"];
 
 // Metadados dos arquivos — nunca o conteúdo (`conteudo` fica fora de toda listagem).
 const arquivoSelect = {
@@ -56,14 +56,14 @@ function conferenciaDoContrato(
     mensalidade: aluno.mensalidadeValor === null || aluno.mensalidadeValor === undefined ? null : Number(aluno.mensalidadeValor),
     bolsista: aluno.bolsista,
   });
-  const assinado = c.arquivos.some((a) => a.tipo === "ASSINADO") || c.status !== "AGUARDANDO_ASSINATURA";
+  const assinado = c.arquivos.some((a) => a.tipo === "ASSINADO") || (c.status !== "AGUARDANDO_ASSINATURA" && c.status !== "CANCELADO");
   // Baixa da direção só vale enquanto o contrato segue assinado com a divergência.
   const baixa = podeDarBaixa(conf.situacao, assinado) ? baixaDosEventos(c.eventos) : null;
   return {
     ...conf,
     rotulo: ROTULO_SITUACAO[conf.situacao],
     assinado,
-    atualizavel: !assinado && precisaAtualizar(conf.situacao),
+    atualizavel: c.status !== "CANCELADO" && !assinado && precisaAtualizar(conf.situacao),
     podeDarBaixa: podeDarBaixa(conf.situacao, assinado) && !baixa,
     baixa,
   };
@@ -81,6 +81,7 @@ export async function GET(request: NextRequest) {
       const contratos = await prisma.contrato.findMany({
         where: {
           schoolId: session.schoolId,
+          status: { not: "CANCELADO" },
           student: { deletedAt: null, guardians: { some: { guardianId: session.sub } } },
           // Fechamento do ano anterior, por aluno: contrato de ano anterior ao da turma
           // atual some em qualquer status (completo ou pendente). Ano futuro não fecha.
@@ -143,6 +144,8 @@ export async function GET(request: NextRequest) {
           metodoAssinatura: true,
           assinadoEnviadoEm: true,
           motivoDevolucao: true,
+          canceladoEm: true,
+          motivoCancelamento: true,
           confirmadoPelaEscola: true,
           pdfAssinadoPendente: true,
           modelo: true,

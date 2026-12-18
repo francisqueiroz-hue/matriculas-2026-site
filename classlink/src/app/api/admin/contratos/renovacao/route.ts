@@ -114,6 +114,9 @@ export async function POST(request: NextRequest) {
       : null;
     if (dados.contratoId) {
       if (!existente) throw new ErroRecusa("Contrato não encontrado", 404);
+      if (existente.status === "CANCELADO") {
+        throw new ErroRecusa("Este contrato foi cancelado porque o aluno não irá se rematricular. Reative o envio antes de confirmar uma renovação.", 409);
+      }
       if (semPdf && existente.pdfAssinadoPendente) {
         throw new ErroRecusa("A renovação deste contrato já foi confirmada. Falta só anexar o PDF assinado.", 409);
       }
@@ -125,11 +128,13 @@ export async function POST(request: NextRequest) {
       // cartão desse contrato (evita duplicar e deixar lembretes rodando).
       const jaTem = await prisma.contrato.findFirst({
         where: { schoolId: session.schoolId, studentId: aluno.id, anoLetivo: dados.anoLetivo },
-        select: { id: true },
+        select: { id: true, status: true },
       });
       if (jaTem) {
         throw new ErroRecusa(
-          `${aluno.name} já tem contrato ${dados.anoLetivo} no app. Anexe o documento pelo botão no cartão desse contrato.`,
+          jaTem.status === "CANCELADO"
+            ? `O contrato ${dados.anoLetivo} de ${aluno.name} foi cancelado porque o aluno não irá se rematricular. Reative o envio antes de confirmar uma renovação.`
+            : `${aluno.name} já tem contrato ${dados.anoLetivo} no app. Anexe o documento pelo botão no cartão desse contrato.`,
           409,
         );
       }

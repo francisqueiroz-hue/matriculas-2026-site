@@ -891,6 +891,7 @@ enum ContratoStatus {
   AGUARDANDO_ORIGINAL // assinatura à mão conferida; falta entregar a via original em papel
   COMPLETO
   DEVOLVIDO // secretaria devolveu o envio com um motivo; a família pode reenviar
+  CANCELADO // aluno não irá se rematricular; envio cancelado sem apagar aluno, arquivos ou histórico
 }
 
 enum ContratoMetodoAssinatura {
@@ -913,6 +914,8 @@ enum ContratoEventoTipo {
   ORIGINAL_RECEBIDO
   RENOVACAO_CONFIRMADA // direção anexou o contrato assinado fora do app e confirmou a renovação
   PENDENCIA_VALOR_BAIXADA // direção deu baixa no aviso de contrato 2027 assinado sem o valor corrigido (nada muda no contrato)
+  CANCELADO // direção/secretaria cancelou o envio (aluno não irá se rematricular)
+  REATIVADO // direção/secretaria reativou o envio cancelado
 }
 
 model Contrato {
@@ -931,6 +934,10 @@ model Contrato {
   metodoAssinatura     ContratoMetodoAssinatura?
   assinadoEnviadoEm    DateTime?
   motivoDevolucao      String? // último motivo informado pela secretaria ao devolver
+  // Cancelamento do envio (aluno não irá se rematricular): nunca apaga o contrato.
+  canceladoEm              DateTime?
+  motivoCancelamento       String?
+  statusAntesCancelamento  ContratoStatus?
   // A direção anexou o contrato assinado fora do app (papel na secretaria, gov.br enviado por
   // WhatsApp/e-mail etc.) e confirmou a renovação. O PDF fica como envio ASSINADO da direção.
   confirmadoPelaEscola Boolean                   @default(false)
