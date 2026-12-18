@@ -6,6 +6,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
 import { partesComLinks } from "@/lib/texto-links";
 import { formatarDataHora } from "@/lib/datas";
+import { ehGestao, perfilAcessoDe } from "@/lib/equipe";
 
 interface Comunicado {
   id: string;
@@ -69,6 +70,9 @@ const RESPOSTA_LABEL: Record<string, string> = {
 export default function ComunicadoDetailPage() {
   const { id } = useParams<{ id: string }>();
   const user = useCurrentUser();
+  // Pendentes, reenvio e exportação são da gestão (direção, secretaria e coordenação).
+  // Professor e auxiliar não veem esses controles; o servidor também bloqueia (403).
+  const gestao = ehGestao(perfilAcessoDe(user));
 
   const [comunicado, setComunicado] = useState<Comunicado | null>(null);
   const [alunos, setAlunos] = useState<AlunoResposta[] | null>(null);
@@ -97,7 +101,9 @@ export default function ComunicadoDetailPage() {
       setStats({ totalRespostas: data.totalRespostas, totalPublicoAlvo: data.totalPublicoAlvo });
       setAbertura(data.abertura);
     });
-    apiJson<{ pendentes: PendenteEntry[] }>(`/api/comunicados/${id}/pendentes`).then((data) => setPendentes(data.pendentes));
+    if (gestao) {
+      apiJson<{ pendentes: PendenteEntry[] }>(`/api/comunicados/${id}/pendentes`).then((data) => setPendentes(data.pendentes));
+    }
   }
 
   useEffect(() => {
@@ -218,12 +224,14 @@ export default function ComunicadoDetailPage() {
                   ? `${abertura?.abriram.length ?? 0} de ${abertura ? abertura.abriram.length + abertura.naoAbriram.length : stats.totalPublicoAlvo} famílias abriram`
                   : `${stats.totalRespostas} de ${stats.totalPublicoAlvo} responderam`}
               </span>
-              <a
-                href={`/api/comunicados/${id}/export`}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-              >
-                Exportar CSV
-              </a>
+              {gestao && (
+                <a
+                  href={`/api/comunicados/${id}/export`}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  Exportar CSV
+                </a>
+              )}
             </div>
           )}
 
@@ -245,24 +253,26 @@ export default function ComunicadoDetailPage() {
                     {abertura.naoAbriram.map((p) => (
                       <li key={p.id} className="flex items-center justify-between gap-2">
                         <span>{p.name}</span>
-                        <button
-                          type="button"
-                          disabled={enviando === p.id}
-                          onClick={() => reenviar(p.id)}
-                          className="rounded-md border border-indigo-600 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                        >
-                          Reenviar notificação
-                        </button>
+                        {gestao && (
+                          <button
+                            type="button"
+                            disabled={enviando === p.id}
+                            onClick={() => reenviar(p.id)}
+                            className="rounded-md border border-indigo-600 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950"
+                          >
+                            Reenviar notificação
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
-              {feedback && <p className="mt-2 text-xs text-green-600">{feedback}</p>}
+              {gestao && feedback && <p className="mt-2 text-xs text-green-600">{feedback}</p>}
             </div>
           )}
 
-          {comunicado.tipo !== "CIRCULAR" && (
+          {gestao && comunicado.tipo !== "CIRCULAR" && (
           <div>
             <h2 className="mb-2 font-semibold">Ainda não responderam</h2>
             {feedback && <p className="mb-2 text-xs text-green-600">{feedback}</p>}
