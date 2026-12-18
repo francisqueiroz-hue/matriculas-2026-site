@@ -9,6 +9,8 @@ import { IosInstallBanner } from "@/components/IosInstallBanner";
 import { AndroidInstallBanner } from "@/components/AndroidInstallBanner";
 import { RematriculaBanner } from "@/components/RematriculaBanner";
 import { SenhaProvisoriaBanner } from "@/components/SenhaProvisoriaBanner";
+import { AceiteTermosBanner } from "@/components/AceiteTermosBanner";
+import { precisaAceitarTermos } from "@/lib/termos";
 import { ContratosPendentesBanner } from "@/components/ContratosPendentesBanner";
 import { AvisosMensagensProvider, ConviteAtivarAvisos } from "@/components/AvisosMensagens";
 import { GuardaVisibilidade } from "@/components/GuardaVisibilidade";
@@ -30,6 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       isCoordenacao: true,
       funcao: true,
       senhaProvisoria: true,
+      termosVersao: true,
       school: { select: { name: true } },
     },
   });
@@ -56,6 +59,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         areasBloqueadas,
         funcao: user.funcao,
         senhaProvisoria: user.senhaProvisoria,
+        precisaAceitarTermos: precisaAceitarTermos(user.termosVersao),
         etapas,
       }}
     >
@@ -70,6 +74,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <Sidebar />
             <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
               <div className="print:hidden">
+                <AceiteTermosBanner />
                 <SenhaProvisoriaBanner />
                 <IosInstallBanner />
                 <AndroidInstallBanner />

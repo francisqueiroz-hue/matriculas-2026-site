@@ -199,6 +199,12 @@ model User {
   // trocar por uma senha da própria pessoa. Volta a false quando ela troca em Conta.
   senhaProvisoria Boolean @default(false)
 
+  // Ciência dos Termos de Uso e da Política de Privacidade ("Li e concordo"): versão aceita
+  // (lib/termos.ts VERSAO_TERMOS), quando e de qual IP. Pedida no app a partir da vigência.
+  termosVersao    String?
+  termosAceitosEm DateTime?
+  termosAceitosIp String?
+
   funcao FuncaoEquipe?
 
   // Equipe: como a pessoa aparece para as famílias (ex.: "Secretaria"). Vazio = o cargo
