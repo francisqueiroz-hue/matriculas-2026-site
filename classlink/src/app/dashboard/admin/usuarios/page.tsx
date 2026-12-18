@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { apiJson } from "@/lib/api-client";
 import { useCurrentUser } from "@/components/UserContext";
+import { textoSenhaNaoEnviada } from "@/lib/protecao-exclusao";
 import { ehDirecao, ehSecretaria, podeEditarCadastroEquipe, secretariaPodeEditarFuncao } from "@/lib/equipe";
 
 type Funcao = "DIRECAO" | "SECRETARIA" | "COORDENACAO" | "PROFESSOR" | "AUXILIAR";
@@ -69,7 +70,7 @@ function formatarTelefone(telefone: string | null) {
 function textoAcesso(prefixo: string, data: RespostaAcesso) {
   if (data.envio?.enviado) return `${prefixo} ${data.envio.mensagem}`;
   const motivo = data.envio?.mensagem ?? "Sem envio pelo WhatsApp da escola.";
-  return `${prefixo} ${motivo} Senha provisória: ${data.temporaryPassword} — entregue pessoalmente ou tente de novo em Acessos.`;
+  return `${prefixo} ${textoSenhaNaoEnviada(motivo, data.temporaryPassword, "entregue pessoalmente ou tente de novo em Acessos.")}`;
 }
 
 /**

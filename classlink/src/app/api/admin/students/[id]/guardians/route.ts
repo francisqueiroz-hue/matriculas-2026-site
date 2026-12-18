@@ -9,6 +9,8 @@ import { normalizePhoneBR, samePhoneBR } from "@/lib/whatsapp";
 import { telefoneEmUso } from "@/lib/usuarios";
 import { descreverEnvio, enviarAcessoPeloApp } from "@/lib/envio-acesso";
 import { responsaveisSemelhantes } from "@/lib/nomes-semelhantes";
+import { ehDirecao } from "@/lib/equipe";
+import { MENSAGEM_SENHA_RESPONSAVEL_SO_DIRECAO, mostraSenhaNoPainel } from "@/lib/protecao-exclusao";
 
 /** Vincula um responsável (existente ou novo) a um aluno. Vínculo explícito e revogável (LGPD). */
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/admin/students/[id]/guardians">) {
@@ -16,6 +18,15 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/admin/s
     const session = await requireRole("ADMIN");
     const { id: studentId } = await ctx.params;
     const body = linkGuardianSchema.parse(await request.json());
+
+    // Só a direção define a senha de um responsável novo e vê a senha provisória quando o
+    // WhatsApp falha (auditoria de permissões, Francis, 18/12/2026): com ela, a secretaria
+    // entraria como a família e veria boletos e contrato.
+    const quem = await prisma.user.findUnique({ where: { id: session.sub }, select: { role: true, funcao: true } });
+    const souDirecao = quem != null && ehDirecao(quem);
+    if (body.password && !souDirecao) {
+      return NextResponse.json({ error: MENSAGEM_SENHA_RESPONSAVEL_SO_DIRECAO }, { status: 403 });
+    }
 
     const student = await prisma.student.findFirst({ where: { id: studentId, schoolId: session.schoolId } });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
@@ -106,7 +117,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/admin/s
         link,
         guardian: { id: guardian.id, email: guardian.email, name: guardian.name },
         // A senha só aparece no painel se não deu para enviar (para repassar pessoalmente).
-        temporaryPassword: envio && !envio.enviado ? temporaryPassword : undefined,
+        temporaryPassword: envio && !envio.enviado && mostraSenhaNoPainel(souDirecao, "GUARDIAN") ? temporaryPassword : undefined,
         novoAcesso: Boolean(temporaryPassword),
         envio: envio && { enviado: envio.enviado, mensagem: descreverEnvio(envio) },
       },

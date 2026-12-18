@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { apiJson } from "@/lib/api-client";
+import { textoSenhaNaoEnviada } from "@/lib/protecao-exclusao";
 import { mensagemAtivarAvisos } from "@/lib/adocao";
 import { linkWhatsApp } from "@/lib/busca-aluno";
 import { PainelAdocao } from "./PainelAdocao";
@@ -111,7 +112,7 @@ function AcessosContent() {
       });
       const texto = res.envio?.enviado
         ? res.envio.mensagem
-        : `${res.envio?.mensagem ?? ""} Nova senha provisória: ${res.temporaryPassword} — entregue pessoalmente.`.trim();
+        : textoSenhaNaoEnviada(res.envio?.mensagem, res.temporaryPassword, "entregue pessoalmente.");
       setAvisos((prev) => ({ ...prev, [r.id]: { texto, ok: Boolean(res.envio?.enviado) } }));
     } catch (err) {
       setAvisos((prev) => ({ ...prev, [r.id]: { texto: err instanceof Error ? err.message : "Erro", ok: false } }));
