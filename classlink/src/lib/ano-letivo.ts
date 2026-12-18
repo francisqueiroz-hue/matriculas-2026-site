@@ -14,6 +14,23 @@ export function anoLetivoCorrente(agora = new Date()): number {
   return anoAtualNaEscola(agora);
 }
 
+/** Primeiro ano com dados reais no ClassLink; antes disso não existe arquivo para consultar. */
+export const PRIMEIRO_ANO_LETIVO = 2026;
+
+/**
+ * Anos do seletor de arquivo da escola: do seguinte (preparo) até 2026, sem inventar
+ * 2025/2024 arquivados vazios (Francis, 18/12/2026). Em dez/2026: [2027, 2026].
+ */
+export function anosDoSeletorArquivo(agora = new Date()): number[] {
+  const atual = Math.max(anoLetivoCorrente(agora), PRIMEIRO_ANO_LETIVO);
+  return Array.from({ length: atual + 1 - PRIMEIRO_ANO_LETIVO + 1 }, (_, i) => atual + 1 - i);
+}
+
+/** Anos vindos de dados (turmas/alunos) para seletor: só reais, de 2026 em diante. */
+export function filtrarAnosReais(anos: Iterable<number>): number[] {
+  return [...new Set([...anos].filter((a) => Number.isInteger(a) && a >= PRIMEIRO_ANO_LETIVO))].sort((a, b) => b - a);
+}
+
 /** Anos que a família pode ver: o corrente e o seguinte já preparado (rematrícula/volta às aulas). */
 export function anosVisiveisFamilia(agora = new Date()): number[] {
   const ano = anoLetivoCorrente(agora);

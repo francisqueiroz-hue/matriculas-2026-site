@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentUser } from "@/components/UserContext";
 import { apiFetch, apiJson } from "@/lib/api-client";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "JUSTIFIED";
 
@@ -499,9 +500,7 @@ function FrequenciaEquipe() {
       .catch((err) => setErro(err instanceof Error ? err.message : "Erro ao carregar turmas"));
   }, []);
 
-  const years = Array.from(new Set([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()])).sort(
-    (a, b) => b - a,
-  );
+  const years = filtrarAnosReais([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()]);
   const classesDoAno = classes?.filter((c) => c.year === year) ?? [];
   const estadoTurmas: EstadoTurmas =
     classes === null ? "carregando" : classes.length === 0 ? "nenhuma" : classesDoAno.length === 0 ? "semNoAno" : "ok";

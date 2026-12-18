@@ -6,6 +6,7 @@ import { ehGestao, perfilAcessoDe, podePublicar } from "@/lib/equipe";
 import { apiJson } from "@/lib/api-client";
 import { formatarDataHora, rotuloDiaRelativo } from "@/lib/datas";
 import { eventoProgramado, separarEventos } from "@/lib/agenda";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 interface ClassOption {
   id: string;
@@ -135,7 +136,7 @@ export default function AgendaPage() {
     load();
   }
 
-  const years = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const years = filtrarAnosReais([...classes.map((c) => c.year), new Date().getFullYear()]);
   const classesDoAno = classes.filter((c) => c.year === year);
   const canCreate = podePublicar(perfilAcessoDe(user));
   const { proximos, anteriores } = separarEventos(events ?? []);

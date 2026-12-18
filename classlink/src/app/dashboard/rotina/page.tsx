@@ -7,6 +7,7 @@ import { RotinaCartao } from "@/components/RotinaCartao";
 import { RotinaFormulario } from "@/components/RotinaFormulario";
 import { apiFetch, apiJson } from "@/lib/api-client";
 import { dataCurta, hojeNaEscola, type RotinaSalva } from "@/lib/rotina";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 interface AlunoLista {
   id: string;
@@ -56,7 +57,7 @@ function RotinaConteudo() {
   }, [familia, escola]);
 
   const anos = useMemo(
-    () => Array.from(new Set([...(alunos ?? []).map((a) => a.ano).filter((a): a is number => a !== null), new Date().getFullYear()])).sort((a, b) => b - a),
+    () => filtrarAnosReais([...(alunos ?? []).map((a) => a.ano).filter((a): a is number => a !== null), new Date().getFullYear()]),
     [alunos],
   );
   const alunosDoAno = useMemo(() => (alunos ?? []).filter((a) => a.ano === year || a.ano === null), [alunos, year]);

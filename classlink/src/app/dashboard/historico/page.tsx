@@ -8,6 +8,7 @@ import { apiJson } from "@/lib/api-client";
 import { podeEmitirHistorico, podeVerHistorico } from "@/lib/equipe";
 import { PdfErro, abrirArquivo, obterPdf, salvarArquivo } from "@/lib/pdf-client";
 import { normalizarBusca } from "@/lib/busca-aluno";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 import {
   LIMITES_HISTORICO,
   ajustarColunas,
@@ -72,7 +73,7 @@ function EscolherAluno({ podeEditar }: { podeEditar: boolean }) {
   }, []);
 
   const anos = useMemo(
-    () => Array.from(new Set([...(alunos ?? []).map((a) => a.ano), new Date().getFullYear()])).sort((a, b) => b - a),
+    () => filtrarAnosReais([...(alunos ?? []).map((a) => a.ano), new Date().getFullYear()]),
     [alunos],
   );
   const alunosDoAno = useMemo(() => (alunos ?? []).filter((a) => a.ano === year), [alunos, year]);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DirecaoGuard } from "@/components/DirecaoGuard";
 import { apiJson } from "@/lib/api-client";
 import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 import { MODELO_CONTRATO_2027, formatarDinheiro, type ValoresContrato as Valores } from "@/lib/contrato-modelo/tipos";
 import { avisoDeValorAberto, type BaixaValor, type SituacaoValor } from "@/lib/contrato-modelo/conferencia";
 import { ValoresContrato } from "@/components/ValoresContrato";
@@ -1008,7 +1009,7 @@ function ContratosContent() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const anosDisponiveis = [...new Set([CAMPANHA_REMATRICULA.ano, ...(dados?.anos ?? [])])].sort((a, b) => b - a);
+  const anosDisponiveis = filtrarAnosReais([CAMPANHA_REMATRICULA.ano, ...(dados?.anos ?? [])]);
 
   return (
     <div className="space-y-4">

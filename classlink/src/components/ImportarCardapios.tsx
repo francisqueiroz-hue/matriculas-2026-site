@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { apiJson } from "@/lib/api-client";
 import pacoteOutDez2026 from "@/dados/cardapios-out-dez-2026.json";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 const DIAS = ["seg", "ter", "qua", "qui", "sex"] as const;
 const NOME_DIA = { seg: "Seg", ter: "Ter", qua: "Qua", qui: "Qui", sex: "Sex" } as const;
@@ -87,7 +88,7 @@ export function ImportarCardapios({
   // Ano letivo: as caixas de turmas mostram só as do ano selecionado (filtro pelo
   // campo year, nunca pelo nome) — mesmo padrão das páginas de Turmas e Frequência.
   const [year, setYear] = useState(new Date().getFullYear());
-  const years = Array.from(new Set([...turmas.map((t) => t.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const years = filtrarAnosReais([...turmas.map((t) => t.year), new Date().getFullYear()]);
   const turmasDoAno = turmas.filter((t) => t.year === year);
 
   function escolher(p: Pacote) {

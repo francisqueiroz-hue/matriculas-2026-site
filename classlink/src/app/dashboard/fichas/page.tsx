@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
+import { anoLetivoCorrente, anosDoSeletorArquivo, PRIMEIRO_ANO_LETIVO } from "@/lib/ano-letivo";
 import { FINALIDADES, ROTULO_ETAPA, ROTULO_FINALIDADE, type Etapa, type Finalidade, type ItemChecklist, type TermoImagemContrato, type TipoDocumento } from "@/lib/ficha-matricula";
 
 interface AlunoResumo {
@@ -41,7 +42,7 @@ const dataBR = (iso: string | null) =>
 const paraInputData = (iso: string | null) =>
   iso ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso)) : "";
 
-const anoAtual = () => Number(new Intl.DateTimeFormat("en", { timeZone: "America/Sao_Paulo", year: "numeric" }).format(new Date()));
+const anoAtual = () => anoLetivoCorrente();
 
 export default function FichasPage() {
   return (
@@ -57,7 +58,7 @@ function FichasConteudo() {
   const pathname = usePathname();
   const params = useSearchParams();
   const alunoId = params.get("aluno");
-  const [ano, setAno] = useState<number>(() => Number(params.get("ano")) || anoAtual());
+  const [ano, setAno] = useState<number>(() => Math.max(Number(params.get("ano")) || anoAtual(), PRIMEIRO_ANO_LETIVO));
 
   const abrir = useCallback(
     (id: string | null) => {
@@ -93,7 +94,7 @@ function FichasConteudo() {
           onChange={(e) => setAno(Number(e.target.value))}
           className="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
         >
-          {[anoAtual() + 1, anoAtual(), anoAtual() - 1, anoAtual() - 2].map((a) => (
+          {anosDoSeletorArquivo().map((a) => (
             <option key={a} value={a}>
               {a}
               {a < anoAtual() ? " (arquivado)" : ""}

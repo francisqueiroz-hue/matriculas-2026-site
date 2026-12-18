@@ -1,9 +1,11 @@
 "use client";
 
+import { anoLetivoCorrente, anosDoSeletorArquivo } from "@/lib/ano-letivo";
+
 /** Filtro de ano para a escola consultar o arquivo (família não vê: o ano anterior arquiva). */
 export function FiltroAnoArquivo({ ano, onChange }: { ano: string; onChange: (ano: string) => void }) {
-  const atual = new Date().getFullYear();
-  const anos = [atual + 1, atual, atual - 1, atual - 2];
+  const atual = anoLetivoCorrente();
+  const anos = anosDoSeletorArquivo();
   return (
     <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
       Ano letivo

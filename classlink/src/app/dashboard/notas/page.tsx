@@ -8,6 +8,7 @@ import Link from "next/link";
 import { BaixarBoletimPdf } from "@/components/BaixarBoletimPdf";
 import { NOTA_MAXIMA, REGRA_NOTA_TEXTO } from "@/lib/notas";
 import { turmaDoFundamentalI } from "@/lib/relatorio-infantil";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 interface ClassOption {
   id: string;
@@ -72,7 +73,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
   const [salvando, setSalvando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  const years = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const years = filtrarAnosReais([...classes.map((c) => c.year), new Date().getFullYear()]);
   const classesDoAno = classes.filter((c) => c.year === year);
 
   // Ao trocar o ano letivo, limpa turma, aluno e boletim carregado para não
