@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { ehGestaoDaSessao, requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { cabecalhosDownloadCsv, celulaCsv } from "@/lib/csv";
 import { exigirArea } from "@/lib/visibilidade-server";
@@ -17,6 +17,10 @@ const RESPOSTA_LABEL: Record<string, string> = {
 export async function GET(_request: Request, ctx: RouteContext<"/api/comunicados/[id]/export">) {
   try {
     const session = await requireRole("ADMIN", "STAFF");
+    // Exportar respostas (nome/e-mail das famílias): gestão, não professor/auxiliar.
+    if (!(await ehGestaoDaSessao(session))) {
+      return NextResponse.json({ error: "Somente a direção, a secretaria e a coordenação exportam comunicados." }, { status: 403 });
+    }
     await exigirArea(session, "COMUNICADOS");
     const { id: comunicadoId } = await ctx.params;
 

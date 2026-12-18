@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireDirecao, requireRole } from "@/lib/session";
 import { excluirAluno } from "@/lib/exclusao";
 import { handleApiError } from "@/lib/http";
 import { updateStudentSchema } from "@/lib/validators";
@@ -112,7 +112,8 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
 /** Exclusão lógica — mantém histórico de frequência/posts já vinculados. */
 export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/admin/students/[id]">) {
   try {
-    const session = await requireRole("ADMIN");
+    // Excluir aluno (e acesso dos responsáveis) é destrutivo: só a direção.
+    const session = await requireDirecao();
     const { id } = await ctx.params;
     // Padrão: exclui também o acesso dos responsáveis sem outro aluno na escola.
     const excluirResponsaveis = request.nextUrl.searchParams.get("responsaveis") !== "manter";

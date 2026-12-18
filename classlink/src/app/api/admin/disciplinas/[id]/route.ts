@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireLancarNotas } from "@/lib/session";
+import { requireDirecao } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { MENSAGEM_DISCIPLINA_COM_NOTAS } from "@/lib/protecao-exclusao";
 
@@ -12,7 +12,8 @@ import { MENSAGEM_DISCIPLINA_COM_NOTAS } from "@/lib/protecao-exclusao";
  */
 export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/admin/disciplinas/[id]">) {
   try {
-    const session = await requireLancarNotas();
+    // Excluir disciplina: só a direção (coordenação cadastra/edita, não apaga histórico).
+    const session = await requireDirecao();
     const { id } = await ctx.params;
 
     const existing = await prisma.disciplina.findFirst({ where: { id, schoolId: session.schoolId } });

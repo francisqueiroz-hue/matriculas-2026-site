@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
-import { etapasDoContrato, exigirEquipe } from "@/lib/ficha-matricula-acesso";
+import { etapasDoContrato, exigirEquipe, turmasVisiveisFicha } from "@/lib/ficha-matricula-acesso";
 import { anoLetivoPadrao, anoLetivoSchema, etapaDaFicha, resumoDocumentos, type TipoDocumento } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -13,9 +13,14 @@ export async function GET(request: NextRequest) {
     const anoParam = request.nextUrl.searchParams.get("ano");
     const anoLetivo = anoParam ? anoLetivoSchema.parse(anoParam) : anoLetivoPadrao(null);
 
+    const turmas = await turmasVisiveisFicha(session);
     const [alunos, documentos, etapas] = await Promise.all([
       prisma.student.findMany({
-        where: { schoolId: session.schoolId, deletedAt: null },
+        where: {
+          schoolId: session.schoolId,
+          deletedAt: null,
+          ...(turmas ? { classId: { in: turmas } } : {}),
+        },
         select: { id: true, name: true, class: { select: { id: true, name: true } } },
         orderBy: { name: "asc" },
       }),

@@ -81,6 +81,14 @@ export function podeDesativarOuExcluirCadastroEquipe(quem: { role: Role; funcao:
   return ehDirecao(quem);
 }
 
+/** Excluir/desativar cadastro (aluno, responsável, solicitação, disciplina, conversa): só direção. */
+export const MENSAGEM_SO_DIRECAO_EXCLUI =
+  "Somente a direção pode excluir ou desativar cadastros. A secretaria cadastra e edita; peça à direção.";
+export const MENSAGEM_VINCULAR_RESPONSAVEL_EXISTENTE =
+  "Vincular um responsável que já existe a outro aluno é só da direção. A secretaria cadastra responsável novo; peça à direção.";
+export const MENSAGEM_CELULAR_RESPONSAVEL_SO_DIRECAO =
+  "Trocar o celular de um responsável é só da direção (o celular é o login da família). Peça à direção.";
+
 export const MENSAGEM_SO_DIRECAO_DESATIVA_EXCLUI_EQUIPE =
   "Somente a direção pode desativar ou excluir alguém da equipe. A secretaria cadastra e edita professores e auxiliares.";
 

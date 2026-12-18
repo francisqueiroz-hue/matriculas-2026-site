@@ -361,7 +361,9 @@ describe("Equipe/Acessos: secretaria só professores e auxiliares na tela", () =
     const acessos = readFileSync(join(__dirname, "..", "src", "app", "dashboard", "admin", "acessos", "page.tsx"), "utf8");
     expect(acessos).toContain("protegido(r)");
     expect(acessos).toContain("Só a direção edita");
-    expect(acessos).toContain('souDirecao || publico === "familias"');
+    // Excluir qualquer cadastro (equipe ou família) é só da direção na tela também.
+    expect(acessos).toMatch(/souDirecao && \([\s\S]*Excluir/);
+    expect(acessos).not.toContain('souDirecao || publico === "familias"');
   });
 });
 

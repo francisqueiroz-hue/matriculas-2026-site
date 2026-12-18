@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireDirecao, requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { atualizarSolicitacaoSchema } from "@/lib/solicitacoes-matricula";
 import {
@@ -62,7 +62,8 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
 /** Exclui definitivamente a solicitação (ex.: pedido de exclusão de dados pela família — LGPD). */
 export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/admin/matriculas/[id]">) {
   try {
-    const session = await requireRole("ADMIN");
+    // Exclusão física da solicitação: só a direção.
+    const session = await requireDirecao();
     const { id } = await ctx.params;
 
     const existente = await prisma.solicitacaoMatricula.findFirst({ where: { id, schoolId: session.schoolId } });

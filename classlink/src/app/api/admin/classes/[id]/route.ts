@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireDirecao, requireRole } from "@/lib/session";
+import { exigirDirecaoOuCoordenacao, requireDirecao, requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { MENSAGEM_TURMA_COM_ALUNOS } from "@/lib/protecao-exclusao";
 import { updateClassSchema } from "@/lib/validators";
@@ -8,7 +8,9 @@ import { updateClassSchema } from "@/lib/validators";
 
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/classes/[id]">) {
   try {
-    const session = await requireRole("ADMIN");
+    // Editar turma (nome/ano) muda progressão e histórico: direção ou coordenação, não secretaria.
+    const session = await requireSession();
+    await exigirDirecaoOuCoordenacao(session, "Somente a direção e a coordenação editam turmas. Peça à direção.");
     const { id } = await ctx.params;
     const body = updateClassSchema.parse(await request.json());
 

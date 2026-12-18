@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
+import { useCurrentUser } from "@/components/UserContext";
+import { ehDirecao } from "@/lib/equipe";
 import { apiJson } from "@/lib/api-client";
 
 type Tipo = "PRE_MATRICULA" | "REMATRICULA";
@@ -179,6 +181,8 @@ function linkWhatsApp(s: Solicitacao) {
 }
 
 function SolicitacaoCard({ s, onChange, onDelete }: { s: Solicitacao; onChange: (s: Solicitacao) => void; onDelete: (id: string) => void }) {
+  const usuario = useCurrentUser();
+  const souDirecao = ehDirecao({ role: usuario.role, funcao: usuario.funcao ?? null });
   const [notas, setNotas] = useState(s.observacoesInternas ?? "");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -304,9 +308,11 @@ function SolicitacaoCard({ s, onChange, onDelete }: { s: Solicitacao; onChange: 
         >
           {salvando ? "Salvando..." : "Salvar anotação"}
         </button>
-        <button type="button" onClick={excluir} className="px-2 py-2 text-xs text-red-600 hover:underline">
-          Excluir
-        </button>
+        {souDirecao && (
+          <button type="button" onClick={excluir} className="px-2 py-2 text-xs text-red-600 hover:underline">
+            Excluir
+          </button>
+        )}
       </div>
       {erro && <p className="mt-2 text-xs text-red-600">{erro}</p>}
     </li>

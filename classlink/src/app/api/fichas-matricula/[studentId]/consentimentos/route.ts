@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
-import { alunoDaEscola, exigirEquipe, termoImagemContratoDoAluno } from "@/lib/ficha-matricula-acesso";
+import { alunoDaEscola, exigirEquipe, exigirGestaoFicha, termoImagemContratoDoAluno } from "@/lib/ficha-matricula-acesso";
 import { registrarConsentimentoSchema, resolverVersaoConsentimento } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -13,6 +13,7 @@ import { exigirArea } from "@/lib/visibilidade-server";
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/fichas-matricula/[studentId]/consentimentos">) {
   try {
     const session = await exigirEquipe();
+    exigirGestaoFicha(session);
     await exigirArea(session, "FICHAS");
     const { studentId } = await ctx.params;
     const entrada = registrarConsentimentoSchema.parse(await request.json());
