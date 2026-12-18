@@ -170,6 +170,8 @@ const GRUPO_POR_HREF: Record<string, string> = {
   "/dashboard/historico": "Secretaria",
   "/dashboard/alunos": "Secretaria",
   "/guia": "Ajuda",
+  "/privacidade": "Ajuda",
+  "/termos": "Ajuda",
 };
 
 export interface GrupoNav {
@@ -216,6 +218,19 @@ const guiaLink: NavLink = {
   icon: "M12 21a9 9 0 100-18 9 9 0 000 18z M9.1 9a3 3 0 015.8 1c0 2-3 2.5-3 4 M12 17h.01",
 };
 
+/** Documentos publicados: leitura livre no menu, sem registrar aceite (Francis, 18/12/2026). */
+const privacidadeLink: NavLink = {
+  href: "/privacidade",
+  label: "Política de Privacidade",
+  icon: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4",
+};
+const termosLink: NavLink = {
+  href: "/termos",
+  label: "Termos de Uso",
+  icon: "M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6",
+};
+const documentosLinks = [privacidadeLink, termosLink];
+
 /** Abas da administração que só a direção vê: financeiro, contratos (com valores), lembretes de cobrança e Configurações (visibilidade). */
 export const ABAS_SO_DIRECAO = [
   "/dashboard/admin/contratos",
@@ -247,19 +262,19 @@ function linksDoPerfil(user: Pick<SessionUser, "role" | "isCoordenacao" | "funca
     const direcao = ehDirecao({ role: user.role, funcao: user.funcao ?? null });
     const admin = direcao ? adminLinks : adminLinks.filter((l) => !ABAS_SO_DIRECAO.includes(l.href));
     const relatorio = direcao && infantil ? [relatorioLink("Pedagógico")] : [];
-    return [...baseLinks, ...notas, ...relatorio, ...admin, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink];
+    return [...baseLinks, ...notas, ...relatorio, ...admin, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink, ...documentosLinks];
   }
   if (user.role === "GUARDIAN") {
-    return [...baseLinks, ...(fundamental ? [boletimLink] : []), ...guardianLinks, ...(infantil ? [relatorioLink()] : []), guiaLink];
+    return [...baseLinks, ...(fundamental ? [boletimLink] : []), ...guardianLinks, ...(infantil ? [relatorioLink()] : []), guiaLink, ...documentosLinks];
   }
   if (user.role === "STAFF" && user.isCoordenacao) {
     const relatorio = infantil ? [relatorioLink("Pedagógico")] : [];
-    return [...baseLinks, ...notas, ...relatorio, consultaAlunosLink, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink];
+    return [...baseLinks, ...notas, ...relatorio, consultaAlunosLink, fichasLink, historicoLink, saudeLink("Secretaria"), rotinaLink("Secretaria"), guiaLink, ...documentosLinks];
   }
   // Professores veem as notas (só leitura) das próprias turmas do Fundamental I; para auxiliares
   // a área é fixa como bloqueada e some pelo filtro de áreas.
-  if (user.role === "STAFF") return [...baseLinks, ...notas, ...(infantil ? [relatorioLink("Pedagógico")] : []), fichasLink, guiaLink];
-  return [...baseLinks, guiaLink];
+  if (user.role === "STAFF") return [...baseLinks, ...notas, ...(infantil ? [relatorioLink("Pedagógico")] : []), fichasLink, guiaLink, ...documentosLinks];
+  return [...baseLinks, guiaLink, ...documentosLinks];
 }
 
 interface ComunicadoResumo {

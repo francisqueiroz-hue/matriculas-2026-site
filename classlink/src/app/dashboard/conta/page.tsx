@@ -92,6 +92,31 @@ export default function ContaPage() {
         <p className="text-sm text-slate-500">{user.schoolName}</p>
       </div>
 
+      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="font-semibold">Privacidade e termos</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Consulte os documentos publicados quando quiser. Abrir para ler não registra aceite.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a
+            href="/privacidade"
+            target="_blank"
+            rel="noopener"
+            className="rounded-md border border-indigo-300 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950"
+          >
+            Política de Privacidade
+          </a>
+          <a
+            href="/termos"
+            target="_blank"
+            rel="noopener"
+            className="rounded-md border border-indigo-300 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950"
+          >
+            Termos de Uso
+          </a>
+        </div>
+      </div>
+
       <NotificacoesAparelho />
 
       {!user.email && (
