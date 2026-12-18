@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, apiJson } from "@/lib/api-client";
 import { ImportarCardapios } from "@/components/ImportarCardapios";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 const DIAS = ["seg", "ter", "qua", "qui", "sex"] as const;
 type Dia = (typeof DIAS)[number];
@@ -129,7 +130,7 @@ function Editor({
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const editando = f.id !== null;
-  const years = Array.from(new Set([...turmas.map((t) => t.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const years = filtrarAnosReais([...turmas.map((t) => t.year), new Date().getFullYear()]);
   const turmasDoAno = turmas.filter((t) => t.year === year);
 
   function setItem(dia: Dia, r: number, valor: string) {

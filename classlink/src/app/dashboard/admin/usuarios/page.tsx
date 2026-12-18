@@ -6,6 +6,7 @@ import { apiJson } from "@/lib/api-client";
 import { useCurrentUser } from "@/components/UserContext";
 import { textoSenhaNaoEnviada } from "@/lib/protecao-exclusao";
 import { ehDirecao, ehSecretaria, podeEditarCadastroEquipe, secretariaPodeEditarFuncao } from "@/lib/equipe";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 type Funcao = "DIRECAO" | "SECRETARIA" | "COORDENACAO" | "PROFESSOR" | "AUXILIAR";
 
@@ -82,7 +83,7 @@ function textoAcesso(prefixo: string, data: RespostaAcesso) {
 function SeletorTurmas({ classes, value, onChange }: { classes: ClassOption[]; value: string[]; onChange: (ids: string[]) => void }) {
   const [year, setYear] = useState(new Date().getFullYear());
   if (classes.length === 0) return null;
-  const years = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const years = filtrarAnosReais([...classes.map((c) => c.year), new Date().getFullYear()]);
   const classesDoAno = classes.filter((c) => c.year === year);
   const marcadasOutroAno = classes.filter((c) => c.year !== year && value.includes(c.id)).length;
   return (

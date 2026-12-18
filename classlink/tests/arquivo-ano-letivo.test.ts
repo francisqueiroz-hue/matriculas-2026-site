@@ -9,7 +9,7 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@prisma/client", () => ({ Prisma: {} }));
 
-import { resolverAnoConteudo } from "@/lib/ano-letivo";
+import { anosDoSeletorArquivo, filtrarAnosReais, resolverAnoConteudo } from "@/lib/ano-letivo";
 import { visibilidadePorPublico } from "@/lib/escopo-acesso";
 import { publicoDoItem } from "@/lib/publico-ano";
 
@@ -30,6 +30,17 @@ describe("ano letivo do conteúdo novo", () => {
     expect(() => resolverAnoConteudo(2025, null, dez2026)).toThrow(/já está arquivado/);
     expect(() => resolverAnoConteudo(undefined, 2025, dez2026)).toThrow(/já está arquivado/);
     expect(() => resolverAnoConteudo(2028, null, dez2026)).toThrow(/ano corrente ou do ano seguinte/);
+  });
+});
+
+describe("seletor de ano: sem arquivado inventado", () => {
+  it("dez/2026 mostra só 2027 e 2026; jan/2027, 2028, 2027 e 2026 arquivado", () => {
+    expect(anosDoSeletorArquivo(dez2026)).toEqual([2027, 2026]);
+    expect(anosDoSeletorArquivo(jan2027)).toEqual([2028, 2027, 2026]);
+  });
+
+  it("anos vindos de dados: 2025/2024 fora, duplicados fora, ordem decrescente", () => {
+    expect(filtrarAnosReais([2025, 2026, 2024, 2027, 2026])).toEqual([2027, 2026]);
   });
 });
 

@@ -151,7 +151,7 @@ export function anoAnterior(ano: number, agora: Date = new Date()): boolean {
  */
 export function anosDoSeletorRelatorio(anosComRelatorio: number[], agora: Date = new Date()): number[] {
   const atual = anoAtualNaEscola(agora);
-  const anteriores = anosComRelatorio.filter((a) => Number.isInteger(a) && a < atual);
+  const anteriores = anosComRelatorio.filter((a) => Number.isInteger(a) && a >= 2026 && a < atual);
   return [...new Set([...anteriores, atual, atual + 1])].sort((a, b) => a - b);
 }
 

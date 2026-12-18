@@ -11,6 +11,7 @@ import { textoSenhaNaoEnviada } from "@/lib/protecao-exclusao";
 import { BuscaAluno } from "@/components/BuscaAluno";
 import { filtrarAlunos } from "@/lib/busca-aluno";
 import { ROTULO_TURNO, TURNOS_ALUNO, rotuloTurno } from "@/lib/turno-aluno";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 interface ClassOption {
   id: string;
@@ -507,7 +508,7 @@ function AlunosContent() {
 
   // Anos letivos das turmas carregadas + ano atual, do mais recente ao mais antigo
   // (mesmo padrão da página de Turmas).
-  const anos = Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a);
+  const anos = filtrarAnosReais([...classes.map((c) => c.year), new Date().getFullYear()]);
   const turmasCadastro = classes.filter((c) => c.year === cadastroAno);
 
   function verCadastro(alunoId: string) {

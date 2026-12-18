@@ -8,6 +8,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { ehDirecao } from "@/lib/equipe";
 import { nomeTurmaSemAno } from "@/lib/nome-turma";
 import { rotuloTurno } from "@/lib/turno-aluno";
+import { filtrarAnosReais } from "@/lib/ano-letivo";
 
 interface ClassItem {
   id: string;
@@ -41,9 +42,7 @@ function TurmasContent() {
   const [abertaId, setAbertaId] = useState<string | null>(null);
   const [listas, setListas] = useState<Record<string, ListaAlunos>>({});
 
-  const years = Array.from(
-    new Set([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()]),
-  ).sort((a, b) => b - a);
+  const years = filtrarAnosReais([...(classes?.map((c) => c.year) ?? []), new Date().getFullYear()]);
   const visibleClasses = classes?.filter((c) => c.year === year) ?? [];
 
   function load() {
