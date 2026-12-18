@@ -170,8 +170,17 @@ export default function PrivacidadePage() {
             <li>Dados de saúde, laudo e imagem: enquanto o consentimento estiver ativo e o aluno estiver matriculado.</li>
             <li>Pedidos de matrícula não concluídos: até 12 meses.</li>
             <li>
-              Mensagens e Mural: a família vê apenas os do ano letivo em curso. A escola os guarda por até 12 meses após o
-              fim do ano letivo e depois os elimina.
+              Mensagens: a família vê apenas a conversa do ano letivo em curso e enquanto ela não estiver arquivada. A
+              direção pode arquivar uma conversa manualmente durante o ano letivo, por exemplo quando o vínculo com a
+              escola se encerra ou a matrícula não será renovada; ao arquivar, a família perde o acesso àquela conversa
+              no aplicativo, mas a escola continua podendo consultar o histórico arquivado quando necessário. Ao fim de
+              cada ano letivo, as conversas daquele ano são arquivadas automaticamente para as famílias. No ano letivo
+              seguinte, uma nova conversa é iniciada, sem reabrir a conversa arquivada do ano anterior para a família. A
+              escola guarda as mensagens arquivadas por até 12 meses após o fim do ano letivo e depois as elimina.
+            </li>
+            <li>
+              Mural: a família vê apenas as publicações do ano letivo em curso. A escola as guarda por até 12 meses após o
+              fim do ano letivo e depois as elimina.
             </li>
             <li>Registros de acesso: pelo menos 6 meses (Marco Civil da Internet, art. 15); sessões vencidas são apagadas automaticamente.</li>
           </ul>

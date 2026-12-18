@@ -1,10 +1,12 @@
+import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Resto da auditoria de permissões (18/12/2026): secretaria cadastra/edita o operacional,
 // mas não exclui/desativa, não vincula responsável existente, não troca celular de
 // responsável, não vê laudo; coordenação exclui disciplina só sem notas; professor não exporta
-// comunicado, não registra consentimento e só vê ficha das próprias turmas.
+// comunicado, não vê pendentes nem reenvia comunicado, não registra consentimento e só vê
+// ficha das próprias turmas.
 
 type Pessoa = { role: string; funcao: string | null; isCoordenacao?: boolean; active?: boolean; phone?: string | null };
 const estado = vi.hoisted(() => ({
@@ -38,14 +40,22 @@ const prismaMock = vi.hoisted(() => ({
     findFirst: vi.fn(async () => ({ id: "aluno1", name: "Aluno", schoolId: "s1", class: { id: "t1", name: "Maternal I", year: 2027 }, guardians: [] })),
     findMany: vi.fn(async () => []),
   },
-  guardianStudent: { findUnique: vi.fn(async () => ({ guardianId: "resp", studentId: "aluno1" })), findFirst: vi.fn(async () => null), upsert: vi.fn() },
+  guardianStudent: {
+    findUnique: vi.fn(async () => ({ guardianId: "resp", studentId: "aluno1" })),
+    findFirst: vi.fn(async () => null),
+    findMany: vi.fn(async () => []),
+    upsert: vi.fn(),
+  },
   solicitacaoMatricula: { findFirst: vi.fn(async () => ({ id: "sol1" })), delete: vi.fn() },
   disciplina: { findFirst: vi.fn(async () => ({ id: "d1" })), delete: vi.fn() },
   nota: { count: vi.fn(async () => 0) },
   resultadoProvaFinal: { count: vi.fn(async () => 0) },
   class: { findFirst: vi.fn(async () => ({ id: "t1", name: "Maternal I", year: 2027 })), update: vi.fn(async () => ({ id: "t1" })) },
   classTeacher: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
-  comunicado: { findFirst: vi.fn(async () => ({ id: "c1" })) },
+  comunicado: {
+    findFirst: vi.fn(async () => ({ id: "c1", titulo: "Circular" })),
+    findUniqueOrThrow: vi.fn(async () => ({ schoolId: "s1", audience: "SCHOOL", classId: null, alunoId: null })),
+  },
   respostaComunicado: { findMany: vi.fn(async () => []) },
   consentimentoLgpd: { updateMany: vi.fn(async () => ({ count: 1 })), create: vi.fn(), findMany: vi.fn(async () => []) },
   matriculaDocumento: { findMany: vi.fn(async () => []) },
@@ -57,6 +67,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/erros-servidor", () => ({ registrarErroServidor: vi.fn() }));
 vi.mock("@/lib/envio-acesso", () => ({ enviarAcessoPeloApp: vi.fn(async () => ({ enviado: true })), descreverEnvio: vi.fn(() => "ok") }));
 vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: vi.fn(async () => undefined) }));
+vi.mock("@/lib/push", () => ({ notifyUsers: vi.fn(async () => undefined) }));
 
 import { DELETE as excluirAluno } from "@/app/api/admin/students/[id]/route";
 import { DELETE as excluirSolicitacao } from "@/app/api/admin/matriculas/[id]/route";
@@ -66,6 +77,8 @@ import { DELETE as excluirDisciplina } from "@/app/api/admin/disciplinas/[id]/ro
 import { PATCH as editarTurma } from "@/app/api/admin/classes/[id]/route";
 import { PATCH as editarUsuario, DELETE as excluirUsuario } from "@/app/api/admin/users/[id]/route";
 import { GET as exportarComunicado } from "@/app/api/comunicados/[id]/export/route";
+import { GET as pendentesComunicado } from "@/app/api/comunicados/[id]/pendentes/route";
+import { POST as reenviarComunicado } from "@/app/api/comunicados/[id]/reenviar/[guardianId]/route";
 import { POST as registrarConsentimento } from "@/app/api/fichas-matricula/[studentId]/consentimentos/route";
 import { exigirEquipe, exigirGestaoFicha } from "@/lib/ficha-matricula-acesso";
 import { exigirPodeExcluirConversa } from "@/lib/permissoes-mensagens";
@@ -86,6 +99,7 @@ beforeEach(() => {
     sec: { role: "ADMIN", funcao: "SECRETARIA", active: true },
     coord: { role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true, active: true },
     prof: { role: "STAFF", funcao: "PROFESSOR", active: true },
+    aux: { role: "STAFF", funcao: "AUXILIAR", active: true },
     resp: { role: "GUARDIAN", funcao: null, active: true, phone: "5521987654321" },
   };
   entrarComo("sec");
@@ -152,6 +166,27 @@ describe("coordenação e professor", () => {
     expect((await exportarComunicado(req(), ctx({ id: "c1" }))).status).toBe(403);
     entrarComo("sec");
     expect((await exportarComunicado(req(), ctx({ id: "c1" }))).status).toBe(200);
+  });
+
+  it("professor e auxiliar não veem pendentes nem reenviam comunicado; gestão sim", async () => {
+    for (const id of ["prof", "aux"]) {
+      entrarComo(id);
+      expect((await pendentesComunicado(req(), ctx({ id: "c1" }))).status).toBe(403);
+      expect((await reenviarComunicado(req(), ctx({ id: "c1", guardianId: "resp" }))).status).toBe(403);
+    }
+    for (const id of ["dir", "sec", "coord"]) {
+      entrarComo(id);
+      expect((await pendentesComunicado(req(), ctx({ id: "c1" }))).status).toBe(200);
+      expect((await reenviarComunicado(req(), ctx({ id: "c1", guardianId: "resp" }))).status).toBe(200);
+    }
+  });
+
+  it("tela do comunicado só busca/mostra pendentes, reenvio e exportação para a gestão", () => {
+    const fonte = readFileSync("src/app/dashboard/comunicados/[id]/page.tsx", "utf8");
+    expect(fonte).toContain("const gestao = ehGestao(perfilAcessoDe(user));");
+    expect(fonte).toContain("if (gestao) {");
+    expect(fonte).toContain("{gestao && comunicado.tipo !== \"CIRCULAR\" && (");
+    expect(fonte).toContain("{gestao && (");
   });
 
   it("professor não registra consentimento LGPD", async () => {

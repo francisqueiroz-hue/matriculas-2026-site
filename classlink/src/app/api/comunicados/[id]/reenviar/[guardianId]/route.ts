@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { ehGestaoDaSessao, requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { notifyUsers } from "@/lib/push";
 import { exigirArea } from "@/lib/visibilidade-server";
@@ -9,6 +9,14 @@ import { exigirArea } from "@/lib/visibilidade-server";
 export async function POST(_request: Request, ctx: RouteContext<"/api/comunicados/[id]/reenviar/[guardianId]">) {
   try {
     const session = await requireRole("ADMIN", "STAFF");
+    // Reenviar dispara push para a família: só gestão (direção, secretaria e
+    // coordenação); professor e auxiliar recebem 403.
+    if (!(await ehGestaoDaSessao(session))) {
+      return NextResponse.json(
+        { error: "Somente a direção, a secretaria e a coordenação reenviam notificações de comunicados." },
+        { status: 403 },
+      );
+    }
     await exigirArea(session, "COMUNICADOS");
     const { id: comunicadoId, guardianId } = await ctx.params;
 

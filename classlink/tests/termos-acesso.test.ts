@@ -23,6 +23,16 @@ describe("acesso à Política de Privacidade e aos Termos", () => {
     }
   });
 
+  it("Política descreve arquivamento manual/automático das conversas e retenção", () => {
+    const fonte = readFileSync("src/app/privacidade/page.tsx", "utf8");
+    expect(fonte).toContain("arquivar uma conversa manualmente durante o ano letivo");
+    expect(fonte).toContain("a família perde o acesso àquela conversa");
+    expect(fonte).toContain("escola continua podendo consultar o histórico arquivado");
+    expect(fonte).toContain("arquivadas automaticamente para as famílias");
+    expect(fonte).toContain("uma nova conversa é iniciada");
+    expect(fonte).toContain("guarda as mensagens arquivadas por até 12 meses após o fim do ano letivo");
+  });
+
   it("Minha conta mostra os links no topo e ler não registra aceite", () => {
     const fonte = readFileSync("src/app/dashboard/conta/page.tsx", "utf8");
     expect(fonte).toContain("Privacidade e termos");

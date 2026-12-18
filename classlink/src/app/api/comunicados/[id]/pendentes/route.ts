@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { ehGestaoDaSessao, requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { getPublicoAlvo } from "@/lib/comunicados";
 import { exigirArea } from "@/lib/visibilidade-server";
@@ -9,6 +9,14 @@ import { exigirArea } from "@/lib/visibilidade-server";
 export async function GET(_request: Request, ctx: RouteContext<"/api/comunicados/[id]/pendentes">) {
   try {
     const session = await requireRole("ADMIN", "STAFF");
+    // Pendentes expõem responsáveis/alunos fora do escopo da turma: só gestão
+    // (direção, secretaria e coordenação); professor e auxiliar recebem 403.
+    if (!(await ehGestaoDaSessao(session))) {
+      return NextResponse.json(
+        { error: "Somente a direção, a secretaria e a coordenação veem os pendentes de comunicados." },
+        { status: 403 },
+      );
+    }
     await exigirArea(session, "COMUNICADOS");
     const { id: comunicadoId } = await ctx.params;
 
