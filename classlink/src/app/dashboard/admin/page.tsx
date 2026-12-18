@@ -162,8 +162,13 @@ export default function AdminMetricsPage() {
           </>
         )}
 
-        <DiagnosticoAvisos />
-        <SaudeSistema />
+        {/* Configuração técnica (avisos/Firebase/WhatsApp) e saúde do sistema: só direção. Secretaria é ADMIN, mas não mexe. */}
+        {souDirecao && (
+          <>
+            <DiagnosticoAvisos />
+            <SaudeSistema />
+          </>
+        )}
       </div>
     </AdminGuard>
   );
