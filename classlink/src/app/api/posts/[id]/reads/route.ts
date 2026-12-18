@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { filtroDeVisibilidade, turmasVisiveisNoMural } from "@/lib/visibilidade-posts";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { publicoDoItem } from "@/lib/publico-ano";
 
 /** Lista de quem já visualizou o aviso ("visto por"), visível para staff/admin. */
 export async function GET(_request: Request, ctx: RouteContext<"/api/posts/[id]/reads">) {
@@ -23,20 +24,17 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/posts/[id]/
       orderBy: { readAt: "asc" },
     });
 
-    // Quem deveria ter visto e ainda não abriu: responsáveis ativos da turma (ou da escola toda).
-    const destinatarios = await prisma.user.findMany({
-      where: {
-        schoolId: session.schoolId,
-        role: "GUARDIAN",
-        active: true,
-        deletedAt: null,
-        studentLinks: {
-          some: { student: { deletedAt: null, ...(post.audience === "CLASS" && post.classId ? { classId: post.classId } : {}) } },
-        },
-      },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
+    // Quem deveria ter visto e ainda não abriu: público do ano letivo do aviso (aviso de
+    // 2026 consultado em 2027 não cobra família nova nem quem não renovou).
+    const publico = await publicoDoItem({
+      schoolId: session.schoolId,
+      audience: post.audience,
+      anoLetivo: post.anoLetivo,
+      classId: post.classId,
     });
+    const destinatarios = [...new Map(publico.map((l) => [l.guardian.id, { id: l.guardian.id, name: l.guardian.name }])).values()].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
     const leram = new Set(reads.map((r) => r.user.id));
     const pendentes = destinatarios.filter((d) => !leram.has(d.id));
 

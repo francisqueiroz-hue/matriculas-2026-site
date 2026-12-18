@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
@@ -78,6 +79,7 @@ const base = {
   class: null,
   aluno: null,
   criadoPor: { id: "d1", name: "Dir", role: "ADMIN", funcao: null, nomeParaFamilias: null },
+  anoLetivo: 2027,
   dataCriacao: new Date("2026-10-20T12:00:00Z"),
   prazoResposta: null,
   respostas: [],
@@ -97,10 +99,10 @@ describe("GET /api/comunicados", () => {
     const quando = new Date("2026-10-21T10:00:00Z");
     prismaMock.comunicado.findMany.mockResolvedValue([{ ...base, id: "c1", tipo: "CIRCULAR", leituras: [{ userId: "g1", lidoEm: quando }] }]);
 
-    const json = await (await GET()).json();
+    const json = await (await GET(new NextRequest("http://t/api/comunicados"))).json();
     const args = prismaMock.comunicado.findMany.mock.calls[0][0];
     // Fechamento do ano anterior: filhos na turma de 2027, comunicado da escola toda só de 2027 em diante.
-    expect(args.where.OR[0]).toEqual({ audience: "SCHOOL", dataCriacao: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } });
+    expect(args.where.OR[0]).toEqual({ audience: "SCHOOL", anoLetivo: { in: [2027] } });
     expect(args.include.leituras).toEqual({ where: { userId: "g1" }, select: { userId: true, lidoEm: true } });
     expect(json.comunicados[0].lidoEm).toBe(quando.toISOString());
     expect(json.comunicados[0].leituras).toBeUndefined();
@@ -119,7 +121,7 @@ describe("GET /api/comunicados", () => {
       { ...base, id: "c1", tipo: "CIRCULAR", leituras: [{ userId: "g1", lidoEm: new Date() }] },
     ]);
 
-    const json = await (await GET()).json();
+    const json = await (await GET(new NextRequest("http://t/api/comunicados"))).json();
     expect(json.comunicados[0].totalRespostas).toBe(1);
     expect(json.comunicados[0].totalPublicoAlvo).toBe(2);
   });

@@ -11,6 +11,8 @@ import {
   type FichaSaudeDados,
 } from "@/lib/ficha-saude";
 import type { AlteracaoCampo } from "@/lib/historico-cadastro";
+import { turmaVigente } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 /**
  * Quem pode ler e editar a ficha de saúde e as pessoas autorizadas de um aluno:
@@ -44,7 +46,8 @@ export async function acessoFichaSaude(studentId: string) {
     select: {
       id: true,
       name: true,
-      class: { select: { name: true } },
+      classId: true,
+      class: { select: { id: true, name: true, year: true } },
       guardians: {
         where: { guardian: { deletedAt: null } },
         select: { relation: true, guardian: { select: { id: true, name: true } } },
@@ -53,6 +56,13 @@ export async function acessoFichaSaude(studentId: string) {
     },
   });
   if (!aluno) throw new AuthError("Aluno não encontrado", 404);
+  if (papel === "FAMILIA") {
+    const vigente = await turmaVigente(aluno);
+    // Sem turma vigente no ano corrente (não renovou), a ficha arquiva para a família.
+    if (vigente.year < anoLetivoCorrente() && aluno.class.year < anoLetivoCorrente()) {
+      throw new AuthError("Aluno não encontrado", 404);
+    }
+  }
   return { session, papel, aluno };
 }
 

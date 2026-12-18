@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
             : {
                 OR: filhos.map((f) => ({
                   studentId: f.studentId,
-                  anoLetivo: { gte: f.anoTurma },
+                  anoLetivo: { gte: f.anoAcesso },
                 })),
               }),
         },

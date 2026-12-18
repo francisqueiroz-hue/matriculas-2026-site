@@ -120,6 +120,7 @@ export const createPostSchema = z.object({
   body: z.string().min(1).max(5000),
   audience: z.enum(["SCHOOL", "CLASS"]),
   classId: z.string().optional(),
+  anoLetivo: z.coerce.number().int().min(2020).max(2100).optional(),
   mediaUrl: z.string().min(1).optional(), // caminho do objeto no Storage, não uma URL pública
   mediaType: z.enum(["image", "video", "pdf"]).optional(),
   // PDF convertido em imagens no navegador: caminhos das páginas, em ordem (ver lib/midia-aviso).
@@ -165,6 +166,7 @@ export const createComunicadoSchema = z.object({
   audience: z.enum(["SCHOOL", "CLASS", "STUDENT"]),
   classId: z.string().optional(),
   alunoId: z.string().optional(), // obrigatório quando audience = STUDENT; sempre direcionado aos responsáveis do aluno
+  anoLetivo: z.coerce.number().int().min(2020).max(2100).optional(),
   prazoResposta: z.string().datetime().optional(),
 });
 
@@ -178,6 +180,7 @@ export const createEnqueteSchema = z.object({
   anonima: z.boolean().default(true),
   // Interna: para a equipe (professores e auxiliares respondem), não para as famílias.
   interna: z.boolean().default(false),
+  anoLetivo: z.coerce.number().int().min(2020).max(2100).optional(),
   prazo: z.string().datetime().optional(),
   perguntas: z
     .array(

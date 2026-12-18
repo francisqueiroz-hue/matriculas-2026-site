@@ -2,6 +2,7 @@ import { z } from "zod";
 import "@/lib/zod-sem-eval";
 import { prisma } from "@/lib/prisma";
 import { notifyUsers } from "@/lib/push";
+import { responsaveisDoItem } from "@/lib/publico-ano";
 
 /**
  * Cardápios semanais: a direção/coordenação cadastra com antecedência e, na segunda-feira
@@ -166,7 +167,7 @@ export function textoCardapio(semanaInicio: string, conteudo: ConteudoCardapio, 
 export async function publicarCardapio(cardapioId: string): Promise<boolean> {
   const cardapio = await prisma.cardapio.findUnique({
     where: { id: cardapioId },
-    include: { class: { select: { id: true, name: true } } },
+    include: { class: { select: { id: true, name: true, year: true } } },
   });
   if (!cardapio || cardapio.status !== "AGENDADO") return false;
 
@@ -186,6 +187,7 @@ export async function publicarCardapio(cardapioId: string): Promise<boolean> {
       title: titulo,
       body: textoCardapio(semana, conteudo, cardapio.observacoes),
       audience: cardapio.classId ? "CLASS" : "SCHOOL",
+      anoLetivo: cardapio.class?.year ?? cardapio.semanaInicio.getUTCFullYear(),
       classId: cardapio.classId,
       mediaUrl: cardapio.imagemPath,
       mediaType: cardapio.imagemPath ? "image" : null,
@@ -195,18 +197,14 @@ export async function publicarCardapio(cardapioId: string): Promise<boolean> {
   });
   await prisma.cardapio.update({ where: { id: cardapio.id }, data: { postId: post.id } });
 
-  const familias = await prisma.user.findMany({
-    where: {
-      schoolId: cardapio.schoolId,
-      role: "GUARDIAN",
-      active: true,
-      deletedAt: null,
-      studentLinks: { some: { student: { deletedAt: null, ...(cardapio.classId ? { classId: cardapio.classId } : {}) } } },
-    },
-    select: { id: true },
+  const familias = await responsaveisDoItem({
+    schoolId: cardapio.schoolId,
+    audience: cardapio.classId ? "CLASS" : "SCHOOL",
+    classId: cardapio.classId,
+    anoLetivo: cardapio.class?.year ?? cardapio.semanaInicio.getUTCFullYear(),
   });
   await notifyUsers(
-    familias.map((f) => f.id),
+    familias,
     { title: titulo, body: "Veja o que as crianças vão comer nesta semana.", url: "/dashboard/cardapio" },
   ).catch((err) => console.error("push do cardápio falhou", err));
   return true;

@@ -43,7 +43,14 @@ const prismaMock = vi.hoisted(() => ({
   guardianStudent: {
     findUnique: vi.fn(async () => ({ guardianId: "resp", studentId: "aluno1" })),
     findFirst: vi.fn(async () => null),
-    findMany: vi.fn(async () => []),
+    findMany: vi.fn(async () => [
+      {
+        guardianId: "resp",
+        studentId: "aluno1",
+        guardian: { id: "resp", name: "Resp", email: null },
+        student: { id: "aluno1", name: "Aluno", classId: "t1", class: { id: "t1", name: "Maternal I", year: 2026 }, turmasPorAno: [] },
+      },
+    ]),
     upsert: vi.fn(),
   },
   solicitacaoMatricula: { findFirst: vi.fn(async () => ({ id: "sol1" })), delete: vi.fn() },
@@ -53,9 +60,10 @@ const prismaMock = vi.hoisted(() => ({
   class: { findFirst: vi.fn(async () => ({ id: "t1", name: "Maternal I", year: 2027 })), update: vi.fn(async () => ({ id: "t1" })) },
   classTeacher: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
   comunicado: {
-    findFirst: vi.fn(async () => ({ id: "c1", titulo: "Circular" })),
-    findUniqueOrThrow: vi.fn(async () => ({ schoolId: "s1", audience: "SCHOOL", classId: null, alunoId: null })),
+    findFirst: vi.fn(async () => ({ id: "c1", titulo: "Circular", audience: "SCHOOL", anoLetivo: 2026, classId: null, alunoId: null })),
+    findUniqueOrThrow: vi.fn(async () => ({ schoolId: "s1", audience: "SCHOOL", anoLetivo: 2026, classId: null, alunoId: null })),
   },
+  alunoTurmaAno: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
   respostaComunicado: { findMany: vi.fn(async () => []) },
   consentimentoLgpd: { updateMany: vi.fn(async () => ({ count: 1 })), create: vi.fn(), findMany: vi.fn(async () => []) },
   matriculaDocumento: { findMany: vi.fn(async () => []) },

@@ -4,6 +4,7 @@ import { handleApiError } from "@/lib/http";
 import { requireCronSecret } from "@/lib/cron-auth";
 import { getPublicoAlvo } from "@/lib/comunicados";
 import { argsLimparTokensVencidos } from "@/lib/renovacao-sessao";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 /**
  * Job diário: para comunicados cujo prazo_resposta já passou, marca como
@@ -25,7 +26,7 @@ async function handle(request: NextRequest) {
     requireCronSecret(request);
 
     const comunicadosVencidos = await prisma.comunicado.findMany({
-      where: { prazoResposta: { lt: new Date() } },
+      where: { prazoResposta: { lt: new Date() }, anoLetivo: { gte: anoLetivoCorrente() } },
       select: { id: true },
     });
 

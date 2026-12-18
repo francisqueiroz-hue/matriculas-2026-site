@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { AuthError, requireSession } from "@/lib/session";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { vinculosVigentesFamilia } from "@/lib/escopo-acesso";
 
 /**
  * Ponto de entrada da tela "Saúde e autorizados":
@@ -16,11 +17,14 @@ export async function GET() {
     const session = await requireSession();
     await exigirArea(session, "SAUDE");
     if (session.role === "GUARDIAN") {
-      const links = await prisma.guardianStudent.findMany({
-        where: { guardianId: session.sub, student: { schoolId: session.schoolId, deletedAt: null } },
-        select: { student: { select: { id: true, name: true, class: { select: { name: true } } } } },
-        orderBy: { student: { name: "asc" } },
-      });
+      const vigentes = new Set((await vinculosVigentesFamilia(session.sub)).map((v) => v.studentId));
+      const links = (
+        await prisma.guardianStudent.findMany({
+          where: { guardianId: session.sub, student: { schoolId: session.schoolId, deletedAt: null } },
+          select: { student: { select: { id: true, name: true, class: { select: { name: true } } } } },
+          orderBy: { student: { name: "asc" } },
+        })
+      ).filter((l) => vigentes.has(l.student.id));
       return NextResponse.json(
         { papel: "FAMILIA", alunos: links.map((l) => ({ id: l.student.id, name: l.student.name, turma: l.student.class?.name ?? null })) },
         { headers: { "Cache-Control": "private, no-store" } },

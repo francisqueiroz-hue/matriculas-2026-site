@@ -51,7 +51,7 @@ export async function exigirTurmaPublicavel(sessao: Sessao, classId: string) {
 export async function exigirAlunoPublicavel(sessao: Sessao, alunoId: string) {
   const aluno = await prisma.student.findFirst({
     where: { id: alunoId, schoolId: sessao.schoolId, deletedAt: null },
-    select: { id: true, classId: true },
+    select: { id: true, classId: true, class: { select: { year: true } } },
   });
   if (!aluno) throw new ErroDeUsuario("Aluno não encontrado.", 404);
   await exigirLecionaNaTurma(sessao, aluno.classId, "Você não leciona na turma deste aluno.");

@@ -465,6 +465,8 @@ model Post {
   mediaPaginas String[]     @default([])
   mediaNome    String? // nome do PDF original, para o texto alternativo das páginas
   audience     PostAudience
+  // Ano letivo do aviso: 2026 arquiva para a família na virada; 2027 pode ser preparado em dez/2026.
+  anoLetivo    Int
 
   school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   schoolId String
@@ -483,6 +485,7 @@ model Post {
 
   @@index([schoolId])
   @@index([classId])
+  @@index([schoolId, anoLetivo])
 }
 
 // Confirmação de leitura ("visto por")
@@ -576,6 +579,7 @@ model Comunicado {
   titulo        String
   descricao     String
   audience      PostAudience // "toda_escola" ou turma específica (reaproveita o mesmo enum do mural)
+  anoLetivo     Int // ano do comunicado; anterior arquiva para a família, escola consulta
   prazoResposta DateTime?
 
   school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -600,6 +604,7 @@ model Comunicado {
   @@index([schoolId])
   @@index([classId])
   @@index([alunoId])
+  @@index([schoolId, anoLetivo])
 }
 
 // Abertura do comunicado pelo responsável: gravada pelo servidor na primeira vez que ele abre
@@ -1123,6 +1128,7 @@ model Enquete {
   // Enquete interna: feita pela direção ou coordenação para a equipe (professores e auxiliares
   // respondem). Nunca aparece para as famílias. Falso = enquete às famílias (padrão, como antes).
   interna     Boolean      @default(false)
+  anoLetivo   Int // ano da enquete; anterior arquiva para família/equipe respondente, gestão consulta
   prazo       DateTime?
   encerradaEm DateTime?
 
@@ -1146,6 +1152,7 @@ model Enquete {
 
   @@index([schoolId])
   @@index([schoolId, interna])
+  @@index([schoolId, anoLetivo])
   @@index([classId])
   @@index([alunoId])
 }

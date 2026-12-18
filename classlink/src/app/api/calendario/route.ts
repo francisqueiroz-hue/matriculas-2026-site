@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     await exigirArea(session, "CALENDARIO");
     const ano = anoPedido(request);
     const perfil = await perfilCalendario(session.sub);
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const anosVisiveis = ANOS_CALENDARIO.filter((a) => podeVerCalendarioAno(perfil, a, hoje));
     if (!podeVerCalendarioAno(perfil, ano, hoje)) {
       return NextResponse.json(

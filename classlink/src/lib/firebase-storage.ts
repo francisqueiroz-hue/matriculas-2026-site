@@ -14,7 +14,7 @@ export interface UploadResult {
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB (imagem já deve chegar comprimida do cliente)
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50MB
-const SIGNED_URL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+const SIGNED_URL_TTL_MS = 2 * 60 * 60 * 1000; // 2 horas: link de mídia não atravessa a virada do ano
 
 /**
  * Onde as mídias ficam: no Vercel Blob (privado) quando há um Blob store conectado ao

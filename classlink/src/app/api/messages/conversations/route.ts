@@ -9,6 +9,7 @@ import { arquivarConversasDeAnosEncerrados } from "@/lib/conversas-arquivo-serve
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { inicioPeriodoMensagensFamilia } from "@/lib/mensagens-periodo";
+import { vinculosVigentesFamilia } from "@/lib/escopo-acesso";
 
 export async function GET(request: NextRequest) {
   try {
@@ -90,6 +91,9 @@ export async function POST(request: NextRequest) {
     }
     if (!podeConversar(meuPerfil, perfilOutro)) {
       return NextResponse.json({ error: MENSAGEM_BLOQUEIO }, { status: 403 });
+    }
+    if (meuPerfil === "familia" && (await vinculosVigentesFamilia(session.sub)).length === 0) {
+      return NextResponse.json({ error: "As conversas do ano anterior estão arquivadas. Fale com a secretaria pelo WhatsApp da escola." }, { status: 403 });
     }
     const staffId = meuPerfil === "familia" ? counterpart.id : session.sub;
     const guardianId = meuPerfil === "familia" ? session.sub : counterpart.id;

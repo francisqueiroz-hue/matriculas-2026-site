@@ -10,6 +10,7 @@
 // Nada é criado para dezembro/2026 ou meses fora do contrato; mês que a escola já lançou com
 // outro valor não é tocado.
 import { prisma } from "@/lib/prisma";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 import { escolaEhDemonstracao } from "@/lib/escola-demonstracao";
 import { alunoLiberadoNoInter, isBancoInterConfigured } from "@/lib/banco-inter";
 import { camposFaltandoNoEndereco, emitirBoletoNoInter } from "@/lib/boleto-emissao";
@@ -78,13 +79,13 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
       where: {
         status: STATUS_CONTRATO_COBRAVEL,
         modelo: { not: null },
-        OR: alunos.map((a) => ({ studentId: a.id, anoLetivo: { gte: a.class.year } })),
+        OR: alunos.map((a) => ({ studentId: a.id, anoLetivo: { gte: Math.max(a.class.year, anoLetivoCorrente(hoje)) } })),
       },
       orderBy: [{ anoLetivo: "desc" }, { updatedAt: "desc" }],
       select: { studentId: true, anoLetivo: true, modelo: true, condicoes: true },
     }),
     prisma.boleto.findMany({
-      where: { OR: alunos.map((a) => ({ studentId: a.id, mesReferencia: { gte: `${a.class.year}-01` } })) },
+      where: { OR: alunos.map((a) => ({ studentId: a.id, mesReferencia: { gte: `${Math.max(a.class.year, anoLetivoCorrente(hoje))}-01` } })) },
       select: { studentId: true, mesReferencia: true, valor: true, status: true, codigoSolicitacao: true, porResponsavelFinanceiro: true, destinatarioId: true },
     }),
   ]);

@@ -11,6 +11,8 @@ import { executarComLimite } from "@/lib/concorrencia";
 import { dataBR } from "@/lib/boleto-aviso";
 import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 import { avisadosDoItem, type VinculoResponsavel } from "@/lib/responsavel-financeiro";
+import { publicoDoItem } from "@/lib/publico-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 import {
   CONFIG_PADRAO,
   diasCorridos,
@@ -122,9 +124,10 @@ async function pendenciasDeComunicado(schoolId: string, agora: Date): Promise<Pe
       schoolId,
       // Circular só pede leitura: fica fora para não virar cobrança diária de leitura.
       tipo: { in: ["AUTORIZACAO_PASSEIO", "CONFIRMACAO_REUNIAO"] },
+      anoLetivo: { gte: anoLetivoCorrente(agora) },
       OR: [{ prazoResposta: { gt: agora } }, { prazoResposta: null, dataCriacao: { gte: limiteSemPrazo } }],
     },
-    select: { id: true, tipo: true, titulo: true, dataCriacao: true, audience: true, classId: true, alunoId: true },
+    select: { id: true, tipo: true, titulo: true, dataCriacao: true, audience: true, anoLetivo: true, classId: true, alunoId: true },
   });
   if (comunicados.length === 0) return [];
 
@@ -135,16 +138,9 @@ async function pendenciasDeComunicado(schoolId: string, agora: Date): Promise<Pe
   // Basta um responsável do aluno ter respondido: o outro não é lembrado.
   const respondido = new Set(respostas.map((r) => `${r.comunicadoId}:${r.alunoId}`));
 
-  const vinculos = await prisma.guardianStudent.findMany({
-    where: { guardian: { schoolId, ...responsavelAtivo }, student: { schoolId, deletedAt: null } },
-    select: { guardianId: true, studentId: true, student: { select: { name: true, classId: true } } },
-  });
-
   const pendencias: Pendencia[] = [];
   for (const c of comunicados) {
-    const alvo = vinculos.filter((v) =>
-      c.audience === "CLASS" ? v.student.classId === c.classId : c.audience === "STUDENT" ? v.studentId === c.alunoId : true,
-    );
+    const alvo = await publicoDoItem({ schoolId, audience: c.audience, anoLetivo: c.anoLetivo, classId: c.classId, alunoId: c.alunoId });
     for (const v of alvo) {
       if (respondido.has(`${c.id}:${v.studentId}`)) continue;
       const nome = primeiroNome(v.student.name);

@@ -4,6 +4,8 @@ import type { AccessTokenPayload } from "@/lib/auth";
 import { visibilidadePorPublico } from "@/lib/escopo-acesso";
 import { ehGestao, respondeEnqueteInterna } from "@/lib/equipe";
 import { perfilDaSessao } from "@/lib/session";
+import { publicoDoItem } from "@/lib/publico-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 type SessaoEnquete = Pick<AccessTokenPayload, "sub" | "role" | "schoolId">;
 
@@ -22,7 +24,7 @@ export async function filtroDeVisibilidadeEnquetes(session: SessaoEnquete): Prom
   }
   const perfil = await perfilDaSessao(session);
   if (ehGestao(perfil)) return {};
-  if (respondeEnqueteInterna(perfil)) return { interna: true };
+  if (respondeEnqueteInterna(perfil)) return { interna: true, anoLetivo: { gte: anoLetivoCorrente() } };
   // Perfil desconhecido: não vê nada (padrão seguro).
   return { id: { in: [] } };
 }
@@ -53,6 +55,7 @@ export const ONDE_RESPONDE_INTERNA: Prisma.UserWhereInput = {
 export async function publicoDaEnquete(e: {
   schoolId: string;
   audience: string;
+  anoLetivo?: number;
   classId: string | null;
   alunoId: string | null;
   interna?: boolean;
@@ -71,17 +74,7 @@ export async function publicoDaEnquete(e: {
       orderBy: { name: "asc" },
     });
   }
-  const links = await prisma.guardianStudent.findMany({
-    where: {
-      guardian: { schoolId: e.schoolId, active: true, deletedAt: null },
-      student: {
-        deletedAt: null,
-        ...(e.audience === "CLASS" ? { classId: e.classId ?? undefined } : {}),
-        ...(e.audience === "STUDENT" ? { id: e.alunoId ?? undefined } : {}),
-      },
-    },
-    select: { guardian: { select: { id: true, name: true } } },
-  });
+  const links = await publicoDoItem({ ...e, anoLetivo: e.anoLetivo ?? anoLetivoCorrente() });
   const porId = new Map<string, { id: string; name: string }>();
   for (const l of links) porId.set(l.guardian.id, l.guardian);
   return [...porId.values()];

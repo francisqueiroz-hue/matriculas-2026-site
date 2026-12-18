@@ -17,6 +17,25 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
     const existing = await prisma.class.findFirst({ where: { id, schoolId: session.schoolId } });
     if (!existing) return NextResponse.json({ error: "Turma não encontrada" }, { status: 404 });
 
+    // Reaproveitar a linha da turma trocando o ano faria o conteúdo arquivado reaparecer.
+    if (body.year !== undefined && body.year !== existing.year) {
+      const [alunos, historico, posts, comunicados, enquetes, eventos, cardapios] = await Promise.all([
+        prisma.student.count({ where: { classId: id } }),
+        prisma.alunoTurmaAno.count({ where: { classId: id } }),
+        prisma.post.count({ where: { classId: id } }),
+        prisma.comunicado.count({ where: { classId: id } }),
+        prisma.enquete.count({ where: { classId: id } }),
+        prisma.event.count({ where: { classId: id } }),
+        prisma.cardapio.count({ where: { classId: id } }),
+      ]);
+      if (alunos + historico + posts + comunicados + enquetes + eventos + cardapios > 0) {
+        return NextResponse.json(
+          { error: "Não dá para trocar o ano de uma turma com alunos ou conteúdo: o ano anterior ficaria visível de novo. Crie uma turma nova para o ano seguinte." },
+          { status: 409 },
+        );
+      }
+    }
+
     const updated = await prisma.class.update({ where: { id }, data: body });
     return NextResponse.json({ class: updated });
   } catch (error) {

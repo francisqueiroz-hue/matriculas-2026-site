@@ -8,6 +8,7 @@ import { montarBoletim } from "@/lib/boletim";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { exigirAlunosDoFundamental } from "@/lib/relatorio-infantil";
 import { turmaDoAlunoNoContexto, turmaVigente } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/notas/[studentId]">) {
   try {
@@ -26,6 +27,9 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/notas/[s
     // 31/12/2026, mesmo para quem já foi passado para 2027; depois, só 2027).
     const turmaPedida = session.role === "GUARDIAN" ? null : request.nextUrl.searchParams.get("turma");
     const turma = session.role === "GUARDIAN" ? await turmaVigente(aluno) : await turmaDoAlunoNoContexto(session.schoolId, aluno, turmaPedida);
+    if (session.role === "GUARDIAN" && turma.year < anoLetivoCorrente()) {
+      return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    }
     exigirAlunosDoFundamental([{ class: turma }]);
 
     if (turmaPedida && turma.id !== aluno.classId) await exigirLecionaNaTurma(session, turma.id, "Você não tem acesso ao boletim deste aluno.");

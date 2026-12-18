@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/http";
 import { ONDE_GESTAO, cargoParaExibir, perfilDoUsuario } from "@/lib/permissoes-mensagens";
 import { SELECT_PESSOA, nomeInstitucional } from "@/lib/nome-institucional";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { vinculosVigentesFamilia } from "@/lib/escopo-acesso";
 
 /**
  * Pessoas com quem o usuário atual pode iniciar uma conversa família ↔ escola (regras em
@@ -18,6 +19,7 @@ export async function GET() {
     const perfil = await perfilDoUsuario(session.sub);
 
     if (perfil === "familia") {
+      if ((await vinculosVigentesFamilia(session.sub)).length === 0) return NextResponse.json({ perfil, contacts: [] });
       const gestao = await prisma.user.findMany({
         where: { schoolId: session.schoolId, active: true, deletedAt: null, ...ONDE_GESTAO },
         select: SELECT_PESSOA,

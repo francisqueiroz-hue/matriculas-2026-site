@@ -8,6 +8,7 @@ import { responsavelVeItem } from "@/lib/responsavel-financeiro";
 import { escolaEhDemonstracao, MENSAGEM_BOLETO_DEMONSTRACAO } from "@/lib/escola-demonstracao";
 import { ErroDeUsuario } from "@/lib/erros";
 import { turmaVigente } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 /** Baixa o PDF do boleto sob demanda direto da API do Inter — não guardamos o PDF em repouso. */
 export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing/boletos/[id]/pdf">) {
@@ -20,13 +21,16 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
 
     const boleto = await prisma.boleto.findFirst({
       where: { id, schoolId: session.schoolId },
-      include: { student: { select: { id: true, classId: true, class: { select: { name: true, year: true } } } } },
+      include: { student: { select: { id: true, classId: true, deletedAt: true, class: { select: { name: true, year: true } } } } },
     });
     if (!boleto || !boleto.codigoSolicitacao) {
       return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
     }
 
     if (session.role === "GUARDIAN") {
+      if (boleto.status === "CANCELADO" || boleto.student.deletedAt) {
+        return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
+      }
       const vinculo = await prisma.guardianStudent.findUnique({
         where: { guardianId_studentId: { guardianId: session.sub, studentId: boleto.studentId } },
       });
@@ -35,7 +39,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/billing
       // família em qualquer status (404, como na lista). Direção: inalterado.
       const anoCompetencia = Number(boleto.mesReferencia.slice(0, 4));
       // Ano da turma VIGENTE: o boleto de dezembro/2026 de quem já foi passado para 2027 segue aberto até 31/12.
-      if (anoCompetencia < (await turmaVigente(boleto.student)).year) {
+      if (anoCompetencia < Math.max((await turmaVigente(boleto.student)).year, anoLetivoCorrente())) {
         return NextResponse.json({ error: "Boleto não encontrado" }, { status: 404 });
       }
     }

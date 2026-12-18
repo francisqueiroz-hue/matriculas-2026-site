@@ -32,7 +32,7 @@ export async function GET() {
           : {
               OR: filhos.map((f) => ({
                 studentId: f.studentId,
-                mesReferencia: { gte: `${f.anoTurma}-01` },
+                mesReferencia: { gte: `${f.anoAcesso}-01` },
               })),
             }),
       },

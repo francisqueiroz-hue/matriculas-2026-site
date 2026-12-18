@@ -9,6 +9,8 @@ import { createEventSchema } from "@/lib/validators";
 import { notifyUsers } from "@/lib/push";
 import { exigirTurmaPublicavel } from "@/lib/turmas-acesso";
 import { alunosDaFamilia, inicioDoAnoLetivo, turmasQueAcompanha } from "@/lib/escopo-acesso";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
+import { responsaveisDoItem } from "@/lib/publico-ano";
 import { exigirArea } from "@/lib/visibilidade-server";
 
 export async function GET(request: NextRequest) {
@@ -23,12 +25,12 @@ export async function GET(request: NextRequest) {
     // ativo, nenhum evento. Equipe como antes (professor: suas turmas; direção: tudo).
     let or: Prisma.EventWhereInput[] | undefined;
     if (session.role === "GUARDIAN") {
-      const vinculos = await alunosDaFamilia(session.sub);
+      const vinculos = (await alunosDaFamilia(session.sub)).filter((v) => v.vigenteNoAno);
       if (vinculos.length === 0) return NextResponse.json({ events: [] });
-      const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
+      const inicioAno = inicioDoAnoLetivo(Math.max(anoLetivoCorrente(), Math.min(...vinculos.map((v) => v.anoAcesso))));
       or = [
-        { classId: null, startsAt: { gte: inicioDoAnoLetivo(anoMaisAntigo) } },
-        { classId: { in: [...new Set(vinculos.map((v) => v.classId))] } },
+        { classId: null, startsAt: { gte: inicioAno } },
+        { classId: { in: [...new Set(vinculos.map((v) => v.classId))] }, startsAt: { gte: inicioAno } },
       ];
     } else {
       const visibleClassIds = await turmasQueAcompanha(session);
@@ -87,19 +89,17 @@ export async function POST(request: NextRequest) {
     // visualização (não há aviso automático nessa data; a gestão avisa se quiser).
     if (eventoProgramado(event)) return NextResponse.json({ event }, { status: 201 });
 
-    const recipients = await prisma.user.findMany({
-      where: {
-        schoolId: session.schoolId,
-        role: "GUARDIAN",
-        active: true,
-        ...(body.classId ? { studentLinks: { some: { student: { classId: body.classId, deletedAt: null } } } } : {}),
-      },
-      select: { id: true },
+    const anoEvento = new Date(body.startsAt).getFullYear();
+    const recipientIds = await responsaveisDoItem({
+      schoolId: session.schoolId,
+      audience: body.classId ? "CLASS" : "SCHOOL",
+      classId: body.classId ?? null,
+      anoLetivo: anoEvento,
     });
     // after: na Vercel, trabalho solto com "void" pode ser cortado ao responder.
     after(() =>
       notifyUsers(
-        recipients.map((r) => r.id),
+        recipientIds,
         { title: `Novo evento: ${event.title}`, body: event.description?.slice(0, 120) ?? "", url: "/dashboard/agenda" },
       ).catch((err) => console.error("push notify failed", err)),
     );

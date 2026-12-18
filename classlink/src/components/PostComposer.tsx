@@ -107,6 +107,7 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
           title,
           body,
           audience,
+          anoLetivo: audience === "SCHOOL" ? year : undefined,
           classId: audience === "CLASS" ? classId : undefined,
           mediaUrl,
           mediaType,
@@ -183,9 +184,9 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
           </select>
         )}
 
-        {audience === "CLASS" && (
+        {(
           <select
-            aria-label="Ano letivo da turma"
+            aria-label="Ano letivo"
             value={year}
             onChange={(e) => {
               setYear(Number(e.target.value));
@@ -194,8 +195,9 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
             }}
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
           >
-            {Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()]))
-              .sort((a, b) => b - a)
+            {Array.from(new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...classes.map((c) => c.year)]))
+              .filter((y) => y >= new Date().getFullYear())
+              .sort((a, b) => a - b)
               .map((y) => (
                 <option key={y} value={y}>
                   {y}

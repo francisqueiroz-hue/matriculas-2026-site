@@ -74,6 +74,7 @@ export function ComunicadoComposer({ onCreated }: { onCreated: () => void }) {
           titulo,
           descricao,
           audience,
+          anoLetivo: audience === "SCHOOL" ? year : undefined,
           classId: audience === "CLASS" || audience === "STUDENT" ? classId : undefined,
           alunoId: audience === "STUDENT" ? alunoId : undefined,
           prazoResposta: prazoResposta ? new Date(prazoResposta).toISOString() : undefined,
@@ -145,9 +146,9 @@ export function ComunicadoComposer({ onCreated }: { onCreated: () => void }) {
           <option value="STUDENT">Aluno individual (aos responsáveis)</option>
         </select>
 
-        {(audience === "CLASS" || audience === "STUDENT") && (
+        {(
           <select
-            aria-label="Ano letivo da turma"
+            aria-label="Ano letivo"
             value={year}
             onChange={(e) => {
               setYear(Number(e.target.value));
@@ -157,8 +158,9 @@ export function ComunicadoComposer({ onCreated }: { onCreated: () => void }) {
             }}
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
           >
-            {Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()]))
-              .sort((a, b) => b - a)
+            {Array.from(new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...classes.map((c) => c.year)]))
+              .filter((y) => y >= new Date().getFullYear())
+              .sort((a, b) => a - b)
               .map((y) => (
                 <option key={y} value={y}>
                   {y}

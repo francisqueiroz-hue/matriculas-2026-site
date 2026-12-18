@@ -182,13 +182,13 @@ async function main() {
 
   await prisma.post.createMany({
     data: [
-      { title: "Bem-vindos à conta de demonstração", body: "Esta é uma publicação fictícia do Mural, só para conferir como as famílias veem o app.", audience: "SCHOOL", schoolId: ESCOLA_ID, authorId: DIRECAO_ID },
-      { title: "Atividade de pintura (exemplo)", body: "Hoje a turma explorou cores e texturas. Texto de exemplo, sem dados reais.", audience: "CLASS", classId: TURMA_EI_ID, schoolId: ESCOLA_ID, authorId: DIRECAO_ID },
+      { title: "Bem-vindos à conta de demonstração", body: "Esta é uma publicação fictícia do Mural, só para conferir como as famílias veem o app.", audience: "SCHOOL", anoLetivo: new Date().getFullYear(), schoolId: ESCOLA_ID, authorId: DIRECAO_ID },
+      { title: "Atividade de pintura (exemplo)", body: "Hoje a turma explorou cores e texturas. Texto de exemplo, sem dados reais.", audience: "CLASS", anoLetivo: new Date().getFullYear(), classId: TURMA_EI_ID, schoolId: ESCOLA_ID, authorId: DIRECAO_ID },
     ],
   });
 
   await prisma.comunicado.create({
-    data: { tipo: "CIRCULAR", titulo: "Circular de exemplo", descricao: "Comunicado fictício para conferir a tela de Comunicados.", audience: "SCHOOL", schoolId: ESCOLA_ID, criadoPorId: DIRECAO_ID },
+    data: { tipo: "CIRCULAR", titulo: "Circular de exemplo", descricao: "Comunicado fictício para conferir a tela de Comunicados.", audience: "SCHOOL", anoLetivo: new Date().getFullYear(), schoolId: ESCOLA_ID, criadoPorId: DIRECAO_ID },
   });
   await prisma.comunicado.create({
     data: {
@@ -196,6 +196,7 @@ async function main() {
       titulo: "Passeio ao parque (exemplo)",
       descricao: "Autorização fictícia: responda para ver como funciona. Nada é enviado a ninguém.",
       audience: "CLASS",
+      anoLetivo: new Date().getFullYear(),
       classId: TURMA_EF_ID,
       prazoResposta: new Date(`${somarDias(hoje, 7)}T23:00:00Z`),
       schoolId: ESCOLA_ID,
@@ -271,6 +272,7 @@ async function main() {
       titulo: "Pesquisa de satisfação (exemplo)",
       descricao: "Enquete fictícia. As respostas ficam só na escola de demonstração.",
       audience: "SCHOOL",
+      anoLetivo: new Date().getFullYear(),
       prazo: new Date(`${somarDias(hoje, 10)}T23:00:00Z`),
       schoolId: ESCOLA_ID,
       criadoPorId: DIRECAO_ID,

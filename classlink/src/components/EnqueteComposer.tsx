@@ -109,6 +109,7 @@ export function EnqueteComposer({ onCreated }: { onCreated: () => void }) {
           descricao: descricao || undefined,
           interna,
           audience: interna ? "SCHOOL" : audience,
+          anoLetivo: interna || audience === "SCHOOL" ? year : undefined,
           classId: !interna && (audience === "CLASS" || audience === "STUDENT") ? classId : undefined,
           alunoId: !interna && audience === "STUDENT" ? alunoId : undefined,
           anonima: !interna && audience === "STUDENT" ? false : !identificada,
@@ -204,9 +205,9 @@ export function EnqueteComposer({ onCreated }: { onCreated: () => void }) {
           <option value="STUDENT">Aluno individual (aos responsáveis)</option>
         </select>
         )}
-        {!interna && (audience === "CLASS" || audience === "STUDENT") && (
-          <select aria-label="Ano letivo da turma" value={year} onChange={(e) => { setYear(Number(e.target.value)); setClassId(""); setAlunoId(""); }} className={pequeno}>
-            {Array.from(new Set([...classes.map((c) => c.year), new Date().getFullYear()])).sort((a, b) => b - a).map((y) => (
+        {(
+          <select aria-label="Ano letivo" value={year} onChange={(e) => { setYear(Number(e.target.value)); setClassId(""); setAlunoId(""); }} className={pequeno}>
+            {Array.from(new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...classes.map((c) => c.year)])).filter((y) => y >= new Date().getFullYear()).sort((a, b) => a - b).map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>

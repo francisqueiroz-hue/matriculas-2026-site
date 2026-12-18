@@ -6,6 +6,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { perfilAcessoDe, podePublicar } from "@/lib/equipe";
 import { apiJson } from "@/lib/api-client";
 import { ComunicadoComposer } from "@/components/ComunicadoComposer";
+import { FiltroAnoArquivo } from "@/components/FiltroAnoArquivo";
 import { formatarDataHora } from "@/lib/datas";
 import {
   alunosSemResposta,
@@ -104,12 +105,16 @@ function ComunicadoCard({ c, situacao }: { c: ComunicadoItem; situacao?: Situaca
 export default function ComunicadosPage() {
   const user = useCurrentUser();
   const [comunicados, setComunicados] = useState<ComunicadoItem[] | null>(null);
+  const [anoArquivo, setAnoArquivo] = useState("");
+  const equipe = user.role !== "GUARDIAN";
 
   function load() {
-    apiJson<{ comunicados: ComunicadoItem[] }>("/api/comunicados").then((data) => setComunicados(data.comunicados));
+    apiJson<{ comunicados: ComunicadoItem[] }>(`/api/comunicados${equipe && anoArquivo ? `?ano=${anoArquivo}` : ""}`).then((data) =>
+      setComunicados(data.comunicados),
+    );
   }
 
-  useEffect(load, []);
+  useEffect(load, [equipe, anoArquivo]);
 
   const podeCriar = podePublicar(perfilAcessoDe(user));
   const responsavel = user.role === "GUARDIAN";
@@ -122,6 +127,7 @@ export default function ComunicadosPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Comunicados</h1>
 
+      {equipe && <FiltroAnoArquivo ano={anoArquivo} onChange={setAnoArquivo} />}
       {podeCriar && <ComunicadoComposer onCreated={load} />}
 
       {comunicados === null && <p className="text-sm text-slate-500">Carregando comunicados...</p>}

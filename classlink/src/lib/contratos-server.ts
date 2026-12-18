@@ -14,6 +14,7 @@ import {
 import { mensagemPendenciaRenovacao, pendenciaRenovacaoAluno } from "@/lib/renovacao-pendencia-server";
 import { CAMPANHA_REMATRICULA } from "@/lib/rematricula";
 import { turmaVigente } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 /** Impressão digital SHA-256 (hex) do arquivo — comprova que o PDF guardado é o mesmo que foi enviado. */
 export function sha256Hex(bytes: Uint8Array): string {
@@ -43,7 +44,7 @@ export async function carregarContratoComAcesso(contratoId: string, session: Acc
     if (contrato.status === "CANCELADO") return null;
     // Ano da turma VIGENTE (a do ano corrente): quem já foi passado para 2027 segue com o
     // contrato de 2026 aberto até 31/12/2026 (Francis, 08/12/2026).
-    if (contrato.anoLetivo < (await turmaVigente(student)).year) return null;
+    if (contrato.anoLetivo < Math.max((await turmaVigente(student)).year, anoLetivoCorrente())) return null;
     const vinculo = await prisma.guardianStudent.findUnique({
       where: { guardianId_studentId: { guardianId: session.sub, studentId: contrato.studentId } },
     });

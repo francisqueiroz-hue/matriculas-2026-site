@@ -120,7 +120,7 @@ describe("agenda: fechamento do ano anterior", () => {
     // Fechamento do ano anterior E visualização programada: os dois filtros juntos.
     expect(where.AND[0].OR).toEqual([
       { classId: null, startsAt: { gte: INICIO_2027 } },
-      { classId: { in: ["2ano"] } },
+      { classId: { in: ["2ano"] }, startsAt: { gte: INICIO_2027 } },
     ]);
     expect(where.AND[1].OR[0]).toEqual({ visibleFrom: null });
     expect(where.AND[1].OR[1].visibleFrom.lte).toBeInstanceOf(Date);
@@ -161,7 +161,7 @@ describe("cardápios: fechamento do ano anterior", () => {
     expect(args.where.semanaInicio.gte).toBeInstanceOf(Date);
     expect(args.where.OR).toEqual([
       { classId: null, semanaInicio: { gte: new Date(Date.UTC(2027, 0, 1)) } },
-      { classId: { in: ["2ano"] } },
+      { classId: { in: ["2ano"] }, semanaInicio: { gte: new Date(Date.UTC(2027, 0, 1)) } },
     ]);
   });
 
@@ -277,13 +277,9 @@ describe("responder comunicado: fechamento do ano anterior", () => {
     );
     expect(res.status).toBe(404);
     const where = prismaMock.comunicado.findFirst.mock.calls[0][0].where;
-    expect(where.OR[0]).toEqual({ audience: "SCHOOL", dataCriacao: { gte: INICIO_2027 } });
-    expect(where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["2ano"] } });
-    expect(where.OR[2]).toEqual({
-      audience: "STUDENT",
-      alunoId: "a1",
-      OR: [{ class: { year: { gte: 2027 } } }, { classId: null, dataCriacao: { gte: INICIO_2027 } }],
-    });
+    expect(where.OR[0]).toEqual({ audience: "SCHOOL", anoLetivo: { in: [2027] } });
+    expect(where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["2ano"] }, anoLetivo: { gte: 2027 } });
+    expect(where.OR[2]).toEqual({ audience: "STUDENT", alunoId: "a1", anoLetivo: { gte: 2027 } });
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 });

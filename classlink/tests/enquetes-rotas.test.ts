@@ -186,8 +186,8 @@ describe("criar enquete", () => {
 
   beforeEach(() => {
     sessaoMock.atual = { sub: "d1", role: "ADMIN", schoolId: "s1" };
-    prismaMock.class.findFirst.mockResolvedValue({ id: "c1" });
-    prismaMock.enquete.create.mockResolvedValue({ id: "e9", titulo: "Satisfação", schoolId: "s1", audience: "CLASS", classId: "c1", alunoId: null });
+    prismaMock.class.findFirst.mockResolvedValue({ id: "c1", year: 2026 });
+    prismaMock.enquete.create.mockResolvedValue({ id: "e9", titulo: "Satisfação", schoolId: "s1", audience: "CLASS", anoLetivo: 2026, classId: "c1", alunoId: null });
   });
 
   it("cria anônima por padrão e notifica o público", async () => {
@@ -197,7 +197,7 @@ describe("criar enquete", () => {
   });
 
   it("aluno individual não pode ser anônima", async () => {
-    prismaMock.student.findFirst.mockResolvedValue({ id: "a1", classId: "c1" });
+    prismaMock.student.findFirst.mockResolvedValue({ id: "a1", classId: "c1", class: { year: 2026 } });
     const res = await criar(req(corpo({ audience: "STUDENT", alunoId: "a1", anonima: true })));
     expect(res.status).toBe(400);
     expect(prismaMock.enquete.create).not.toHaveBeenCalled();
