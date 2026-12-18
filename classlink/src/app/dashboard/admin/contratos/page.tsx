@@ -941,7 +941,7 @@ function ContratoAdminCard({ c, onMudou }: { c: Contrato; onMudou: () => void })
               {ev.usuario && ` · ${ev.usuario.name}`}
               {ev.ipOrigem && ` · IP ${ev.ipOrigem}`}
               {ev.detalhe && ` · ${ev.detalhe}`}
-              {ev.arquivoSha256 && <span className="block break-all font-mono text-slate-400">SHA-256 {ev.arquivoSha256}</span>}
+              {ev.arquivoSha256 && <span className="block break-all font-mono text-slate-500">SHA-256 {ev.arquivoSha256}</span>}
             </li>
           ))}
         </ol>

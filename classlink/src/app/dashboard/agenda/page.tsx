@@ -269,7 +269,7 @@ export default function AgendaPage() {
             <details className="group rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
                 <span>Eventos anteriores ({anteriores.length})</span>
-                <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-180">
+                <span aria-hidden="true" className="text-slate-500 transition-transform group-open:rotate-180">
                   ▾
                 </span>
               </summary>

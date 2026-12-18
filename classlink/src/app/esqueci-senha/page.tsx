@@ -47,7 +47,7 @@ export default function EsqueciSenhaPage() {
               Se encontrarmos uma conta com esse e-mail ou telefone, enviamos agora uma nova senha por WhatsApp ou
               e-mail. Confira suas mensagens.
             </p>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Não chegou? Envie <strong>ACESSO</strong> para o WhatsApp da escola {NUMERO_WHATSAPP_ESCOLA_FORMATADO} e
               receba uma senha nova na hora.
             </p>

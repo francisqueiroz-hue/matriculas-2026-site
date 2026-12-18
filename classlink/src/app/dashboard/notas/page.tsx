@@ -367,7 +367,7 @@ function NotasContent({ podeEditar, podeExportar }: { podeEditar: boolean; podeE
                     {CAMPOS.map((campo) => (
                       <th key={campo} className="border-b border-l border-slate-200 px-2 py-1 text-center text-xs font-normal">
                         {CAMPO_LABEL[campo]}
-                        <span className="block text-[10px] text-slate-400">até {NOTA_MAXIMA[campo]}</span>
+                        <span className="block text-[10px] text-slate-500">até {NOTA_MAXIMA[campo]}</span>
                       </th>
                     ))}
                     <th className="border-b border-slate-200 px-2 py-1 text-center text-xs font-normal">Média</th>

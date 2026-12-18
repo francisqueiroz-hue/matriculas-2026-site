@@ -181,6 +181,13 @@ export default function ContaPage() {
           identificação serão anonimizados e o acesso ao app será encerrado. Mensagens e avisos já publicados são
           mantidos de forma anonimizada para preservar o histórico da turma.
         </p>
+        <p className="mt-2 text-sm text-red-700/80 dark:text-red-300/80">
+          Como a escola trata os seus dados e os do aluno:{" "}
+          <a href="/privacidade" target="_blank" rel="noopener" className="font-medium underline">
+            Política de Privacidade
+          </a>
+          .
+        </p>
 
         {!confirming ? (
           <button

@@ -109,6 +109,10 @@ function LoginForm() {
         >
           📣 Matrículas e rematrícula 2027 — saiba mais
         </a>
+
+        <Link href="/privacidade" className="mt-4 block text-center text-xs text-slate-500 hover:underline">
+          Política de Privacidade
+        </Link>
       </GlassCard>
     </div>
   );

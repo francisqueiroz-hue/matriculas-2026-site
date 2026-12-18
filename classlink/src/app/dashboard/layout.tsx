@@ -34,10 +34,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
     },
   });
   if (!user) redirect("/login");
-  // O que a direção desligou para este perfil (tela Configurações): some do menu e da tela.
-  const areasBloqueadas = await areasBloqueadasDoUsuario(user);
-  // Notas/Boletim só no Fundamental I; Relatório individual só na Educação Infantil.
-  const etapas = await etapasDoUsuario(user);
+  // As duas consultas não dependem uma da outra: em paralelo, cada troca de tela espera uma ida
+  // ao banco a menos.
+  const [areasBloqueadas, etapas] = await Promise.all([
+    // O que a direção desligou para este perfil (tela Configurações): some do menu e da tela.
+    areasBloqueadasDoUsuario(user),
+    // Notas/Boletim só no Fundamental I; Relatório individual só na Educação Infantil.
+    etapasDoUsuario(user),
+  ]);
 
   return (
     <UserProvider

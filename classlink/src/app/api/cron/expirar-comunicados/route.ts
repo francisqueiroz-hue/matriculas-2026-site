@@ -3,11 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { requireCronSecret } from "@/lib/cron-auth";
 import { getPublicoAlvo } from "@/lib/comunicados";
+import { argsLimparTokensVencidos } from "@/lib/renovacao-sessao";
 
 /**
  * Job diário: para comunicados cujo prazo_resposta já passou, marca como
  * "pendente_expirado" todo par responsável/aluno do público-alvo que ainda
  * não tinha registrado nenhuma resposta. Gerado pelo servidor, nunca pelo cliente.
+ * Aproveita a execução para apagar sessões (refresh tokens) vencidas há mais de 7 dias.
  */
 // Vercel Cron só invoca via GET; aceitamos POST também para schedulers externos (ex: cron-job.org).
 export async function GET(request: NextRequest) {
@@ -54,7 +56,20 @@ async function handle(request: NextRequest) {
       totalMarcados += resultado.count;
     }
 
-    return NextResponse.json({ ok: true, comunicadosVerificados: comunicadosVencidos.length, marcadosComoExpirados: totalMarcados });
+    // Limpeza de sessões vencidas: falha aqui não desfaz o trabalho dos comunicados.
+    let sessoesVencidasApagadas: number | null = null;
+    try {
+      sessoesVencidasApagadas = (await prisma.refreshToken.deleteMany(argsLimparTokensVencidos(agora))).count;
+    } catch (err) {
+      console.error("Falha ao apagar sessões vencidas", err);
+    }
+
+    return NextResponse.json({
+      ok: true,
+      comunicadosVerificados: comunicadosVencidos.length,
+      marcadosComoExpirados: totalMarcados,
+      sessoesVencidasApagadas,
+    });
   } catch (error) {
     return handleApiError(error);
   }

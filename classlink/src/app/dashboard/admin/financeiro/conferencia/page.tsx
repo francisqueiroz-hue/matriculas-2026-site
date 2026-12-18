@@ -429,7 +429,7 @@ function ConferenciaContent() {
                       Cancelar boleto (duplicado)
                     </button>
                   ) : (
-                    <span className="text-xs text-slate-400">Emitido no banco: cancele no próprio banco</span>
+                    <span className="text-xs text-slate-500">Emitido no banco: cancele no próprio banco</span>
                   )}
                 </div>
               </li>
@@ -465,7 +465,7 @@ function ConferenciaContent() {
                 </div>
                 <div>
                   <dt className="text-slate-500">Recebido</dt>
-                  <dd className="font-semibold">{l.valorPago === null ? <span className="font-normal text-slate-400">não informado</span> : reais(l.valorPago)}</dd>
+                  <dd className="font-semibold">{l.valorPago === null ? <span className="font-normal text-slate-500">não informado</span> : reais(l.valorPago)}</dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">{l.encargos ? "Juros/multa" : "Diferença"}</dt>
@@ -525,7 +525,7 @@ function ConferenciaContent() {
                   </button>
                 </>
               ) : (
-                <span className="text-xs text-slate-400">Confirmado pelo banco: não se altera aqui</span>
+                <span className="text-xs text-slate-500">Confirmado pelo banco: não se altera aqui</span>
               )}
             </div>
             {corrigindo === l.id && (

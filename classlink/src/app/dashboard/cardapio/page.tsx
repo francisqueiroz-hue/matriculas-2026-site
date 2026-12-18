@@ -74,7 +74,7 @@ function VerCardapio({ c }: { c: Cardapio }) {
                   <span className="block text-xs font-normal text-slate-500">Sem cardápio neste dia</span>
                 </p>
               ) : itens.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-400">—</p>
+                <p className="mt-1 text-xs text-slate-500">—</p>
               ) : (
                 <ul className="mt-1 space-y-1">
                   {itens.map((x) => (
@@ -288,7 +288,7 @@ function Editor({
                 className="w-36 bg-transparent py-1 text-sm outline-none"
               />
               {f.conteudo.refeicoes.length > 1 && (
-                <button type="button" onClick={() => removerRefeicao(r)} aria-label={`Remover ${nome}`} className="px-2 text-slate-400 hover:text-red-600">
+                <button type="button" onClick={() => removerRefeicao(r)} aria-label={`Remover ${nome}`} className="px-2 text-slate-500 hover:text-red-600">
                   ×
                 </button>
               )}

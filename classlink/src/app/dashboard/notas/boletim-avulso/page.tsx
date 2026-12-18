@@ -505,7 +505,7 @@ function EditorAvulso() {
                   </td>
                   <td className="px-1 py-1 text-center">
                     {doApp.length > 0 && !doApp.includes(disciplina) && (
-                      <button type="button" onClick={() => removerDisciplina(d)} aria-label={`Tirar ${disciplina} do boletim`} className="rounded px-2 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                      <button type="button" onClick={() => removerDisciplina(d)} aria-label={`Tirar ${disciplina} do boletim`} className="rounded px-2 text-slate-500 hover:bg-red-50 hover:text-red-600">
                         ×
                       </button>
                     )}

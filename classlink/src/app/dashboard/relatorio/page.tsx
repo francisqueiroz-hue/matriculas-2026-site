@@ -424,7 +424,7 @@ function EditorRelatorio({
       <span className="font-medium">{rotulo}</span>
       {dica && <span className="ml-1 text-xs text-slate-500">{dica}</span>}
       <textarea value={valor} onChange={(e) => onChange(e.target.value)} maxLength={max} rows={linhas} readOnly={somenteLeitura} className={`${CAMPO_TEXTO} read-only:bg-slate-50`} />
-      <span className="block text-right text-[11px] text-slate-400">
+      <span className="block text-right text-[11px] text-slate-500">
         {valor.length}/{max}
       </span>
     </label>

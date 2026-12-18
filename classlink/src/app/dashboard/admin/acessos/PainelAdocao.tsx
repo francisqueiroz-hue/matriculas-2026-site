@@ -97,7 +97,7 @@ export function PainelAdocao({ turmaSelecionada, onTurma }: { turmaSelecionada: 
             </div>
           ))}
         </div>
-        <p className="mt-1 text-[10px] text-slate-400">A última barra (mais clara) é a semana atual, ainda em andamento.</p>
+        <p className="mt-1 text-[10px] text-slate-500">A última barra (mais clara) é a semana atual, ainda em andamento.</p>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">

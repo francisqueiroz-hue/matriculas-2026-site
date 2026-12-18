@@ -920,7 +920,7 @@ function AlunosContent() {
                   </div>
                 </div>
               )}
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-500">
                 Informe pelo menos um dos dois — e-mail ou telefone. Sem e-mail, o login é feito pelo telefone; o
                 próprio responsável pode adicionar um e-mail depois, em Minha conta.
               </p>

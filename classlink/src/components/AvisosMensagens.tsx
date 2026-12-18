@@ -198,7 +198,7 @@ export function AvisosMensagensProvider({ children }: { children: React.ReactNod
             <p className="font-semibold text-slate-900">
               {aviso.viaWhatsApp ? "💬 WhatsApp" : "✉️ Mensagem"} de {aviso.remetente}
             </p>
-            <button type="button" onClick={() => setAviso(null)} aria-label="Fechar aviso" className="text-slate-400 hover:text-slate-600">
+            <button type="button" onClick={() => setAviso(null)} aria-label="Fechar aviso" className="text-slate-500 hover:text-slate-600">
               ✕
             </button>
           </div>
