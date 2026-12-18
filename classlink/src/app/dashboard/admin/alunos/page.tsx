@@ -7,6 +7,7 @@ import { apiFetch, apiJson } from "@/lib/api-client";
 import { ROTULO_CAMPO } from "@/lib/historico-cadastro";
 import { useCurrentUser } from "@/components/UserContext";
 import { ehDirecao } from "@/lib/equipe";
+import { textoSenhaNaoEnviada } from "@/lib/protecao-exclusao";
 import { BuscaAluno } from "@/components/BuscaAluno";
 import { filtrarAlunos } from "@/lib/busca-aluno";
 import { ROTULO_TURNO, TURNOS_ALUNO, rotuloTurno } from "@/lib/turno-aluno";
@@ -253,7 +254,7 @@ function AlunosContent() {
           ? "Responsável vinculado."
           : data.envio?.enviado
             ? `Responsável criado. ${data.envio.mensagem}`
-            : `Responsável criado. ${data.envio?.mensagem ?? ""} Senha temporária: ${data.temporaryPassword} — entregue pessoalmente ou tente de novo em Acessos.`,
+            : `Responsável criado. ${textoSenhaNaoEnviada(data.envio?.mensagem, data.temporaryPassword, "entregue pessoalmente ou tente de novo em Acessos.")}`,
       }));
       setGuardianForms((prev) => ({ ...prev, [studentId]: { email: "", guardianName: "", phone: "", relation: "" } }));
       load();
@@ -295,7 +296,7 @@ function AlunosContent() {
         ...prev,
         [studentId]: data.envio?.enviado
           ? `Nova senha gerada. ${data.envio.mensagem}`
-          : `${data.envio?.mensagem ?? ""} Nova senha temporária: ${data.temporaryPassword} — entregue pessoalmente.`,
+          : textoSenhaNaoEnviada(data.envio?.mensagem, data.temporaryPassword, "entregue pessoalmente."),
       }));
     } catch (err) {
       setFeedback((prev) => ({ ...prev, [studentId]: err instanceof Error ? err.message : "Erro ao redefinir senha" }));

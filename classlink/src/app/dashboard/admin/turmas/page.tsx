@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { AcoesPdf } from "@/components/AcoesPdf";
 import { apiJson } from "@/lib/api-client";
+import { useCurrentUser } from "@/components/UserContext";
+import { ehDirecao } from "@/lib/equipe";
 import { nomeTurmaSemAno } from "@/lib/nome-turma";
 import { rotuloTurno } from "@/lib/turno-aluno";
 
@@ -28,6 +30,9 @@ const dataBR = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" }).format(new Date(iso));
 
 function TurmasContent() {
+  const usuario = useCurrentUser();
+  // Excluir turma é só da direção e só de turma vazia (o servidor confere; aqui só esconde o botão).
+  const souDirecao = ehDirecao({ role: usuario.role, funcao: usuario.funcao ?? null });
   const [classes, setClasses] = useState<ClassItem[] | null>(null);
   const [name, setName] = useState("");
   const [year, setYear] = useState(new Date().getFullYear());
@@ -79,10 +84,19 @@ function TurmasContent() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Remover esta turma? Alunos vinculados também serão removidos.")) return;
-    await apiJson(`/api/admin/classes/${id}`, { method: "DELETE" });
-    load();
+  async function handleDelete(c: ClassItem) {
+    setError(null);
+    if (c._count.students > 0) {
+      setError(`A turma ${c.name} tem ${c._count.students} aluno(s). Mova os alunos para outra turma antes de excluir.`);
+      return;
+    }
+    if (!confirm(`Excluir a turma ${c.name}? Só é possível excluir turma sem alunos.`)) return;
+    try {
+      await apiJson(`/api/admin/classes/${c.id}`, { method: "DELETE" });
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao excluir turma");
+    }
   }
 
   return (
@@ -168,9 +182,11 @@ function TurmasContent() {
                   {nomeTurmaSemAno(c.name, c.year)}{" "}
                   <span className="text-xs text-slate-500">· {c._count.students} aluno(s)</span>
                 </button>
-                <button type="button" onClick={() => handleDelete(c.id)} className="text-xs text-red-600 hover:underline">
-                  Remover
-                </button>
+                {souDirecao && (
+                  <button type="button" onClick={() => handleDelete(c)} className="text-xs text-red-600 hover:underline">
+                    Remover
+                  </button>
+                )}
               </div>
 
               {aberta && (

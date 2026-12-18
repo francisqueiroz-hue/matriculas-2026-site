@@ -19,6 +19,16 @@ import {
 } from "@/lib/equipe";
 import { descreverEnvio, enviarAcessoPeloApp } from "@/lib/envio-acesso";
 import { encerrarTodasAsSessoes } from "@/lib/renovacao-sessao";
+import {
+  CAMPO_CELULAR,
+  CAMPO_SENHA,
+  ENTIDADE_USUARIO,
+  JANELA_CELULAR_TROCADO_MS,
+  MENSAGEM_CELULAR_E_SENHA_JUNTOS,
+  MENSAGEM_CELULAR_TROCADO_HA_POUCO,
+  MENSAGEM_RESPONSAVEL_SEM_CELULAR,
+  mostraSenhaNoPainel,
+} from "@/lib/protecao-exclusao";
 
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/users/[id]">) {
   try {
@@ -47,6 +57,23 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
         if (await telefoneEmUso(phone, id)) {
           return NextResponse.json({ error: "Celular já cadastrado para outro usuário" }, { status: 409 });
         }
+      }
+    }
+
+    // Senha nova (auditoria de permissões, Francis, 18/12/2026): quem não é direção não troca o
+    // celular e gera a senha no mesmo pedido, nem gera a senha nas 24 h seguintes a uma troca de
+    // celular feita por quem não é direção; e não gera senha de responsável sem celular (a senha
+    // não teria como chegar a ele). Assim a senha nova vai para o celular que já era da pessoa.
+    const quem = await prisma.user.findUnique({ where: { id: session.sub }, select: { role: true, funcao: true, name: true } });
+    const souDirecao = quem != null && ehDirecao(quem);
+    const celularMuda = phone !== undefined && phone !== existing.phone;
+    if (!souDirecao && body.resetPassword) {
+      if (celularMuda) return NextResponse.json({ error: MENSAGEM_CELULAR_E_SENHA_JUNTOS }, { status: 403 });
+      if (existing.role === "GUARDIAN" && !existing.phone) {
+        return NextResponse.json({ error: MENSAGEM_RESPONSAVEL_SEM_CELULAR }, { status: 400 });
+      }
+      if (await celularTrocadoHaPoucoPorQuemNaoEDirecao(session.schoolId, id)) {
+        return NextResponse.json({ error: MENSAGEM_CELULAR_TROCADO_HA_POUCO }, { status: 403 });
       }
     }
 
@@ -87,6 +114,25 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       if (temporaryPassword) {
         await tx.refreshToken.updateMany(encerrarTodasAsSessoes(id));
       }
+      // Histórico de quem trocou o celular ou gerou senha (a trava de 24 h lê daqui).
+      const historico = [
+        ...(celularMuda ? [{ campo: CAMPO_CELULAR, valorAnterior: existing.phone, valorNovo: phone ?? null }] : []),
+        ...(temporaryPassword ? [{ campo: CAMPO_SENHA, valorAnterior: null, valorNovo: "senha provisória gerada" }] : []),
+      ];
+      if (historico.length > 0) {
+        await tx.alteracaoCadastro.createMany({
+          data: historico.map((h) => ({
+            schoolId: session.schoolId,
+            entidade: ENTIDADE_USUARIO,
+            entidadeId: id,
+            campo: h.campo,
+            valorAnterior: h.valorAnterior,
+            valorNovo: h.campo === CAMPO_CELULAR && !souDirecao ? `${h.valorNovo ?? ""} (por quem não é direção)`.trim() : h.valorNovo,
+            porUserId: session.sub,
+            porNome: quem?.name ?? "",
+          })),
+        });
+      }
       return updated;
     });
 
@@ -95,8 +141,10 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
 
     return NextResponse.json({
       user: { id: user.id, name: user.name, active: user.active },
-      // A senha só aparece no painel se não deu para enviar (para repassar pessoalmente).
-      temporaryPassword: envio && !envio.enviado ? temporaryPassword : undefined,
+      // A senha só aparece no painel se não deu para enviar (para repassar pessoalmente), e a de
+      // responsável só para a direção (ver mostraSenhaNoPainel).
+      temporaryPassword:
+        envio && !envio.enviado && mostraSenhaNoPainel(souDirecao, existing.role) ? temporaryPassword : undefined,
       envio: envio && { enviado: envio.enviado, mensagem: descreverEnvio(envio) },
     });
   } catch (error) {
@@ -125,6 +173,26 @@ export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/admi
   } catch (error) {
     return handleApiError(error);
   }
+}
+
+/**
+ * Celular trocado nas últimas 24 h por quem não é direção? A troca fica no histórico com
+ * "(por quem não é direção)" no valor novo.
+ */
+async function celularTrocadoHaPoucoPorQuemNaoEDirecao(schoolId: string, userId: string): Promise<boolean> {
+  const desde = new Date(Date.now() - JANELA_CELULAR_TROCADO_MS);
+  const troca = await prisma.alteracaoCadastro.findFirst({
+    where: {
+      schoolId,
+      entidade: ENTIDADE_USUARIO,
+      entidadeId: userId,
+      campo: CAMPO_CELULAR,
+      criadoEm: { gte: desde },
+      valorNovo: { endsWith: "(por quem não é direção)" },
+    },
+    select: { id: true },
+  });
+  return troca != null;
 }
 
 /**
