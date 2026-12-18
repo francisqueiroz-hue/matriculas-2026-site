@@ -174,12 +174,10 @@ describe("senha de responsável", () => {
     expect(filtro).toMatchObject({ entidade: "USUARIO", entidadeId: "r1", campo: "celular" });
   });
 
-  it("troca de celular pela secretaria fica marcada no histórico", async () => {
+  it("secretaria não troca o celular do responsável (login da família é só da direção)", async () => {
     const r = await editarUsuario(req({ phone: "(21) 98888-7777" }), ctx("r1"));
-    expect(r.status).toBe(200);
-    const linha = banco.tx.alteracaoCadastro.createMany.mock.calls[0][0].data[0];
-    expect(linha).toMatchObject({ campo: "celular", valorAnterior: "5521999990000" });
-    expect(linha.valorNovo).toMatch(/\(por quem não é direção\)$/);
+    expect(r.status).toBe(403);
+    expect(banco.tx.user.update).not.toHaveBeenCalled();
   });
 
   it("direção pode trocar o celular e gerar a senha juntos", async () => {
