@@ -338,6 +338,15 @@ export const acaoContratoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("DEVOLVER"), motivo: z.string().trim().min(3, "Informe o motivo da devolução").max(500) }),
 ]);
 
+/** Cancelar/reativar o envio do contrato (aluno não irá se rematricular). Motivo opcional. */
+export const cancelamentoContratoSchema = z.discriminatedUnion("acao", [
+  z.object({
+    acao: z.literal("CANCELAR"),
+    motivo: z.string().trim().max(500).optional().transform((v) => v || null),
+  }),
+  z.object({ acao: z.literal("REATIVAR") }),
+]);
+
 /** Configuração dos lembretes automáticos de pendências (Gestão › Lembretes). */
 export const configLembretesSchema = z.object({
   ativos: z.boolean(),

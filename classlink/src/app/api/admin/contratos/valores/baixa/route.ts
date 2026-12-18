@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       mensalidade: c.student.mensalidadeValor === null ? null : Number(c.student.mensalidadeValor),
       bolsista: c.student.bolsista,
     });
-    const assinado = c.arquivos.length > 0 || c.status !== "AGUARDANDO_ASSINATURA";
+    const assinado = c.arquivos.length > 0 || (c.status !== "AGUARDANDO_ASSINATURA" && c.status !== "CANCELADO");
     if (!podeDarBaixa(conf.situacao, assinado)) {
       return NextResponse.json(
         { error: assinado ? "Este contrato não tem pendência de valor." : "Contrato ainda não assinado: use “Atualizar este contrato com o valor corrigido”." },

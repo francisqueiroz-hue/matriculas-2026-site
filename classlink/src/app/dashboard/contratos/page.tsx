@@ -58,6 +58,7 @@ const STATUS_COR: Record<ContratoStatus, string> = {
   EM_CONFERENCIA: "bg-sky-100 text-sky-900",
   AGUARDANDO_ORIGINAL: "bg-indigo-100 text-indigo-900",
   COMPLETO: "bg-emerald-100 text-emerald-900",
+  CANCELADO: "bg-slate-200 text-slate-700",
 };
 
 const botaoPrimario =

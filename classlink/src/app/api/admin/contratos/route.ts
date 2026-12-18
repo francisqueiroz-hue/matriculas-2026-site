@@ -43,6 +43,16 @@ export async function POST(request: NextRequest) {
       select: { id: true, name: true, class: { select: { year: true } } },
     });
     if (!aluno) return NextResponse.json({ error: "Aluno não encontrado" }, { status: 404 });
+    const cancelado = await prisma.contrato.findFirst({
+      where: { schoolId: session.schoolId, studentId: aluno.id, anoLetivo: dados.anoLetivo, status: "CANCELADO" },
+      select: { id: true },
+    });
+    if (cancelado) {
+      return NextResponse.json(
+        { error: `O contrato ${dados.anoLetivo} de ${aluno.name} foi cancelado porque o aluno não irá se rematricular. Reative o envio em vez de enviar outro.` },
+        { status: 409 },
+      );
+    }
     // Trava de renovação: contrato de ano seguinte ao da turma atual só sai com o ano
     // anterior quitado. Contrato do ano da turma (ou anterior) não é renovação.
     if (dados.anoLetivo > aluno.class.year) {

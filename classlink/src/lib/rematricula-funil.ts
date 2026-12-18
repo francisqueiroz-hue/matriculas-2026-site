@@ -8,9 +8,10 @@ export type EtapaRematricula =
   | "CONFIRMOU"
   | "CONTRATO_ENVIADO"
   | "CONTRATO_EM_CONFERENCIA"
-  | "CONTRATO_ASSINADO";
+  | "CONTRATO_ASSINADO"
+  | "NAO_REMATRICULA";
 
-export const ORDEM_ETAPAS: EtapaRematricula[] = ["NAO_CONFIRMOU", "CONFIRMOU", "CONTRATO_ENVIADO", "CONTRATO_EM_CONFERENCIA", "CONTRATO_ASSINADO"];
+export const ORDEM_ETAPAS: EtapaRematricula[] = ["NAO_CONFIRMOU", "CONFIRMOU", "CONTRATO_ENVIADO", "CONTRATO_EM_CONFERENCIA", "CONTRATO_ASSINADO", "NAO_REMATRICULA"];
 
 export const ROTULO_ETAPA: Record<EtapaRematricula, string> = {
   NAO_CONFIRMOU: "Ainda não confirmou",
@@ -18,12 +19,15 @@ export const ROTULO_ETAPA: Record<EtapaRematricula, string> = {
   CONTRATO_ENVIADO: "Contrato aguardando assinatura",
   CONTRATO_EM_CONFERENCIA: "Contrato em conferência",
   CONTRATO_ASSINADO: "Contrato assinado",
+  NAO_REMATRICULA: "Não irá se rematricular",
 };
 
-export type StatusContrato = "AGUARDANDO_ASSINATURA" | "EM_CONFERENCIA" | "AGUARDANDO_ORIGINAL" | "COMPLETO" | "DEVOLVIDO";
+export type StatusContrato = "AGUARDANDO_ASSINATURA" | "EM_CONFERENCIA" | "AGUARDANDO_ORIGINAL" | "COMPLETO" | "DEVOLVIDO" | "CANCELADO";
 
 export function etapaDoAluno(entrada: { confirmou: boolean; contratoStatus: StatusContrato | null }): EtapaRematricula {
   switch (entrada.contratoStatus) {
+    case "CANCELADO":
+      return "NAO_REMATRICULA";
     case "COMPLETO":
       return "CONTRATO_ASSINADO";
     case "EM_CONFERENCIA":
@@ -39,7 +43,7 @@ export function etapaDoAluno(entrada: { confirmou: boolean; contratoStatus: Stat
 
 /** Já conta como matriculado no ano: confirmou ou já está em alguma fase do contrato. */
 export function contaComoRematriculado(etapa: EtapaRematricula): boolean {
-  return etapa !== "NAO_CONFIRMOU";
+  return etapa !== "NAO_CONFIRMOU" && etapa !== "NAO_REMATRICULA";
 }
 
 export function resumirFunil(etapas: EtapaRematricula[]) {
@@ -47,7 +51,8 @@ export function resumirFunil(etapas: EtapaRematricula[]) {
   for (const e of etapas) porEtapa[e]++;
   const total = etapas.length;
   const rematriculados = etapas.filter(contaComoRematriculado).length;
-  return { total, rematriculados, faltam: total - rematriculados, porEtapa };
+  // Quem não irá se rematricular sai do "faltam": não é pendência, é decisão registrada.
+  return { total, rematriculados, faltam: total - rematriculados - porEtapa.NAO_REMATRICULA, porEtapa };
 }
 
 /** Texto da cobrança manual por WhatsApp; null quando não há nada a cobrar da família. */

@@ -38,6 +38,9 @@ export async function carregarContratoComAcesso(contratoId: string, session: Acc
   const { student, ...contrato } = achado;
   if (session.role === "ADMIN") return contrato;
   if (session.role === "GUARDIAN") {
+    // Envio cancelado (não irá se rematricular): some para a família e bloqueia
+    // download/preenchimento/assinatura; direção continua vendo o histórico.
+    if (contrato.status === "CANCELADO") return null;
     // Ano da turma VIGENTE (a do ano corrente): quem já foi passado para 2027 segue com o
     // contrato de 2026 aberto até 31/12/2026 (Francis, 08/12/2026).
     if (contrato.anoLetivo < (await turmaVigente(student)).year) return null;

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
+import { CancelarContratoBotao } from "@/components/CancelarContratoBotao";
 import { apiJson } from "@/lib/api-client";
 import {
   ORDEM_ETAPAS,
@@ -14,6 +15,7 @@ import {
 interface Linha {
   id: string;
   nome: string;
+  contrato: { id: string; status: string; canceladoEm: string | null; motivoCancelamento: string | null } | null;
   turma: { id: string; nome: string } | null;
   etapa: EtapaRematricula;
   responsaveis: { id: string; nome: string; telefone: string | null }[];
@@ -30,6 +32,7 @@ const COR: Record<EtapaRematricula, string> = {
   CONTRATO_ENVIADO: "bg-indigo-100 text-indigo-900",
   CONTRATO_EM_CONFERENCIA: "bg-violet-100 text-violet-900",
   CONTRATO_ASSINADO: "bg-emerald-100 text-emerald-900",
+  NAO_REMATRICULA: "bg-slate-200 text-slate-700",
 };
 
 function Conteudo() {
@@ -38,11 +41,12 @@ function Conteudo() {
   const [etapa, setEtapa] = useState<EtapaRematricula | "">("");
   const [turma, setTurma] = useState("");
 
-  useEffect(() => {
+  const carregar = () => {
     apiJson<Dados>("/api/admin/rematricula")
-      .then(setDados)
+      .then((d) => { setDados(d); setErro(null); })
       .catch(() => setErro("Não foi possível carregar a rematrícula. Atualize a página para tentar de novo."));
-  }, []);
+  };
+  useEffect(carregar, []);
 
   const turmas = useMemo(() => {
     const mapa = new Map<string, string>();
@@ -108,6 +112,20 @@ function Conteudo() {
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${COR[a.etapa]}`}>{ROTULO_ETAPA[a.etapa]}</span>
                 </div>
+                {a.contrato && (a.contrato.status === "AGUARDANDO_ASSINATURA" || a.contrato.status === "DEVOLVIDO" || a.contrato.status === "CANCELADO") && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <CancelarContratoBotao
+                      contratoId={a.contrato.id}
+                      nomeAluno={a.nome}
+                      cancelado={a.contrato.status === "CANCELADO"}
+                      onMudou={carregar}
+                      onErro={setErro}
+                    />
+                    {a.contrato.status === "CANCELADO" && a.contrato.motivoCancelamento && (
+                      <span className="text-xs text-slate-500">Motivo: {a.contrato.motivoCancelamento}</span>
+                    )}
+                  </div>
+                )}
                 {a.responsaveis.length > 0 && (
                   <ul className="mt-2 flex flex-wrap gap-2">
                     {a.responsaveis.map((r) => {
