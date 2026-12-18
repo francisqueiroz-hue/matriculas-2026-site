@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AdminGuard } from "@/components/AdminGuard";
 import { apiJson } from "@/lib/api-client";
 import { useCurrentUser } from "@/components/UserContext";
-import { ehDirecao } from "@/lib/equipe";
+import { ehDirecao, ehSecretaria, podeEditarCadastroEquipe, secretariaPodeEditarFuncao } from "@/lib/equipe";
 
 type Funcao = "DIRECAO" | "SECRETARIA" | "COORDENACAO" | "PROFESSOR" | "AUXILIAR";
 
@@ -129,10 +129,16 @@ function SeletorTurmas({ classes, value, onChange }: { classes: ClassOption[]; v
 }
 
 function UsuariosContent() {
-  // Só a direção dá a função Direção (o servidor também confere).
+  // Secretaria só edita/cadastra professores e auxiliares (Francis, 18/12/2026);
+  // direção, coordenação e secretaria são só da direção. O servidor também confere.
   const eu = useCurrentUser();
-  const souDirecao = ehDirecao({ role: eu.role, funcao: eu.funcao ?? null });
-  const funcoesPermitidas = (Object.keys(FUNCAO_LABEL) as Funcao[]).filter((f) => souDirecao || f !== "DIRECAO");
+  const meuPerfil = { role: eu.role, funcao: eu.funcao ?? null };
+  const souDirecao = ehDirecao(meuPerfil);
+  const souSecretaria = ehSecretaria(meuPerfil);
+  const funcoesPermitidas = (Object.keys(FUNCAO_LABEL) as Funcao[]).filter(
+    (f) => souDirecao || (souSecretaria && secretariaPodeEditarFuncao(f)),
+  );
+  const possoEditar = (u: UserItem) => podeEditarCadastroEquipe(meuPerfil, u);
   const [users, setUsers] = useState<UserItem[] | null>(null);
   const [classes, setClasses] = useState<ClassOption[]>([]);
 
@@ -267,6 +273,7 @@ function UsuariosContent() {
         <p className="text-sm text-slate-500">
           Direção, coordenação, professores e auxiliares. O cadastro funciona como o dos responsáveis: basta o nome e o
           celular (ou e-mail) — a senha provisória é gerada automaticamente e pode ser enviada pelo WhatsApp.
+          {souSecretaria && " Você edita e cadastra professores e auxiliares; direção, coordenação e secretaria são só da direção."}
         </p>
       </div>
 
@@ -386,17 +393,21 @@ function UsuariosContent() {
                     {u.classesTeaching.length > 0 && ` · ${u.classesTeaching.map((c) => c.class.name).join(", ")}`}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
-                  <button type="button" onClick={() => startEdit(u)} className="text-xs text-indigo-600 hover:underline">
-                    Editar
-                  </button>
-                  <button type="button" onClick={() => handleResetPassword(u.id)} className="text-xs text-indigo-600 hover:underline">
-                    Redefinir senha
-                  </button>
-                  <button type="button" onClick={() => handleExcluir(u)} className="text-xs text-red-600 hover:underline">
-                    Excluir
-                  </button>
-                </div>
+                {possoEditar(u) ? (
+                  <div className="flex items-center gap-3">
+                    <button type="button" onClick={() => startEdit(u)} className="text-xs text-indigo-600 hover:underline">
+                      Editar
+                    </button>
+                    <button type="button" onClick={() => handleResetPassword(u.id)} className="text-xs text-indigo-600 hover:underline">
+                      Redefinir senha
+                    </button>
+                    <button type="button" onClick={() => handleExcluir(u)} className="text-xs text-red-600 hover:underline">
+                      Excluir
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-400">Só a direção edita</span>
+                )}
               </div>
               {feedback[u.id] && <p className="mt-1 text-xs text-slate-500">{feedback[u.id]}</p>}
             </li>

@@ -40,6 +40,40 @@ export function ehDirecao(user: { role: Role; funcao: FuncaoEquipe | null }): bo
 export const MENSAGEM_SO_DIRECAO =
   "Somente a direção tem acesso ao financeiro, às mensalidades, aos contratos e à configuração do aplicativo. Peça à direção.";
 
+/** Secretaria: administra cadastros (ADMIN), mas não é direção. */
+export function ehSecretaria(user: { role: Role; funcao: FuncaoEquipe | null }): boolean {
+  return user.role === "ADMIN" && user.funcao === "SECRETARIA";
+}
+
+/**
+ * Contatos/cadastro da equipe (regra do Francis, 18/12/2026): a secretaria só edita
+ * professores e auxiliares — não direção, não coordenação e nem outra secretaria (inclusive
+ * ela mesma pela tela Equipe; o próprio celular/nome ela ajusta na própria conta). Sem isso,
+ * ela trocaria celular/senha de um superior ou de uma colega e travaria o acesso deles.
+ * Vale para editar, excluir, redefinir/enviar acesso e cadastrar: criar coordenação ou
+ * secretaria, ou promover um professor a essas funções, seria o mesmo desvio por outra porta.
+ * A direção edita toda a equipe; a coordenação continua sem acesso à tela Equipe (regra atual).
+ */
+export const FUNCOES_QUE_SECRETARIA_EDITA: FuncaoEquipe[] = ["PROFESSOR", "AUXILIAR"];
+
+export function secretariaPodeEditarFuncao(funcao: FuncaoEquipe | null | undefined): boolean {
+  return funcao != null && FUNCOES_QUE_SECRETARIA_EDITA.includes(funcao);
+}
+
+/** Pode mexer no cadastro de alguém da equipe (alvo já deduzido p/ cadastros antigos). */
+export function podeEditarCadastroEquipe(
+  quem: { role: Role; funcao: FuncaoEquipe | null },
+  alvo: { role: Role; funcao: FuncaoEquipe | null; isCoordenacao: boolean },
+  novaFuncao?: FuncaoEquipe | null,
+): boolean {
+  if (ehDirecao(quem)) return true;
+  if (!ehSecretaria(quem)) return false;
+  return secretariaPodeEditarFuncao(funcaoDoUsuario(alvo)) && (novaFuncao == null || secretariaPodeEditarFuncao(novaFuncao));
+}
+
+export const MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES =
+  "A secretaria só edita o cadastro de professores e auxiliares. Para direção, coordenação ou secretaria, peça à direção.";
+
 /** Dados do perfil usados nas regras de acesso (lidos do banco, nunca só do token). */
 export interface PerfilAcesso {
   role: Role;

@@ -30,6 +30,7 @@ const prismaMock = vi.hoisted(() => ({
     findFirst: vi.fn(),
     findMany: vi.fn(async () => []),
     update: vi.fn(),
+    create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "novo", ...data })),
   },
   student: { findMany: vi.fn(), findFirst: vi.fn() },
   boleto: { findMany: vi.fn(async () => []) },
@@ -39,6 +40,8 @@ const prismaMock = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/erros-servidor", () => ({ registrarErroServidor: vi.fn() }));
+const envioMock = vi.hoisted(() => vi.fn(async () => ({ enviado: true, via: "convite" })));
+vi.mock("@/lib/envio-acesso", () => ({ enviarAcessoPeloApp: envioMock, descreverEnvio: vi.fn(() => "ok") }));
 
 import { ehDirecao, perfilDaFuncao, FUNCAO_LABEL } from "@/lib/equipe";
 import { requireDirecao, exigirDirecaoSeAdmin } from "@/lib/session";
@@ -53,6 +56,8 @@ import { GET as saudeSistema, DELETE as limparSaude } from "@/app/api/admin/saud
 import { GET as diagnosticoAvisos } from "@/app/api/admin/diagnostico/route";
 import { POST as testarFirebase } from "@/app/api/admin/diagnostico/firebase/route";
 import { GET as modelosWhatsApp, POST as cadastrarModelosWhatsApp } from "@/app/api/admin/whatsapp/modelos/route";
+import { POST as enviarAcesso } from "@/app/api/admin/acessos/enviar/route";
+import { podeEditarCadastroEquipe } from "@/lib/equipe";
 
 function entrarComo(id: string, pessoa: Pessoa) {
   estado.pessoas[id] = pessoa;
@@ -179,6 +184,87 @@ describe("Secretaria nas rotas do servidor", () => {
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
+  it("secretaria só edita professores e auxiliares — não direção, coordenação nem secretaria (nem ela mesma)", async () => {
+    entrarComo("sec", { role: "ADMIN", funcao: "SECRETARIA" });
+    const ctx = (id: string) => ({ params: Promise.resolve({ id }) }) as never;
+    const patch = (corpo: unknown) => new NextRequest("http://t/api/admin/users/x", { method: "PATCH", body: JSON.stringify(corpo) });
+    const alvos = [
+      { id: "dir", role: "ADMIN", funcao: "DIRECAO", isCoordenacao: false },
+      { id: "coord", role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true },
+      { id: "coord-antiga", role: "STAFF", funcao: null, isCoordenacao: true },
+      { id: "sec2", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false },
+      { id: "sec", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false },
+    ] as const;
+    for (const alvo of alvos) {
+      prismaMock.user.findFirst.mockResolvedValueOnce(alvo);
+      expect((await editarUsuario(patch({ phone: "21988887777" }), ctx(alvo.id))).status).toBe(403);
+      prismaMock.user.findFirst.mockResolvedValueOnce(alvo);
+      expect((await editarUsuario(patch({ resetPassword: true }), ctx(alvo.id))).status).toBe(403);
+      if (alvo.id !== "sec") {
+        prismaMock.user.findFirst.mockResolvedValueOnce(alvo);
+        expect((await excluirUsuario(new NextRequest("http://t", { method: "DELETE" }), ctx(alvo.id))).status).toBe(403);
+      }
+    }
+    // Promover professor a coordenação/secretaria, ou marcar isCoordenacao: também não.
+    for (const corpo of [{ funcao: "COORDENACAO" }, { funcao: "SECRETARIA" }, { isCoordenacao: true }]) {
+      prismaMock.user.findFirst.mockResolvedValueOnce({ id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false });
+      expect((await editarUsuario(patch(corpo), ctx("p1"))).status).toBe(403);
+    }
+    // Cadastrar direção/coordenação/secretaria: não. Professor/auxiliar: sim.
+    for (const funcao of ["DIRECAO", "COORDENACAO", "SECRETARIA"]) {
+      const novo = new NextRequest("http://t/api/admin/users", {
+        method: "POST",
+        body: JSON.stringify({ name: "Nova", phone: "21999990000", funcao }),
+      });
+      expect((await criarUsuario(novo)).status).toBe(403);
+    }
+    const novoProf = new NextRequest("http://t/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify({ name: "Prof Novo", phone: "21999990001", funcao: "PROFESSOR" }),
+    });
+    expect((await criarUsuario(novoProf)).status).toBe(201);
+
+    // Editar professor continua funcionando.
+    prismaMock.user.findFirst.mockResolvedValueOnce({ id: "p1", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false });
+    prismaMock.$transaction.mockImplementationOnce(async (cb: never) =>
+      (cb as (tx: unknown) => Promise<unknown>)({
+        classTeacher: { deleteMany: vi.fn(), createMany: vi.fn() },
+        user: { update: vi.fn(async () => ({ id: "p1", name: "Prof", active: true })) },
+        refreshToken: { updateMany: vi.fn() },
+      }),
+    );
+    expect((await editarUsuario(patch({ name: "Prof Editado" }), ctx("p1"))).status).toBe(200);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("secretaria não envia acesso (gera senha nova) para direção/coordenação/secretaria; envia p/ professor e família", async () => {
+    entrarComo("sec", { role: "ADMIN", funcao: "SECRETARIA" });
+    prismaMock.user.findMany.mockResolvedValueOnce([
+      { id: "coord", name: "Coord", role: "STAFF", funcao: "COORDENACAO", isCoordenacao: true },
+      { id: "sec2", name: "Sec2", role: "ADMIN", funcao: "SECRETARIA", isCoordenacao: false },
+      { id: "p1", name: "Prof", role: "STAFF", funcao: "PROFESSOR", isCoordenacao: false },
+      { id: "fam", name: "Família", role: "GUARDIAN", funcao: null, isCoordenacao: false },
+    ] as never);
+    const res = await enviarAcesso(
+      new NextRequest("http://t/api/admin/acessos/enviar", { method: "POST", body: JSON.stringify({ ids: ["coord", "sec2", "p1", "fam"] }) }),
+    );
+    const dados = await res.json();
+    expect(dados.resultados.map((r: { enviado: boolean }) => r.enviado)).toEqual([false, false, true, true]);
+    expect(envioMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("regra central: direção edita todos; coordenação continua sem editar cadastro da equipe", () => {
+    const dir = { role: "ADMIN", funcao: "DIRECAO" } as const;
+    const sec = { role: "ADMIN", funcao: "SECRETARIA" } as const;
+    const coord = { role: "STAFF", funcao: "COORDENACAO" } as const;
+    const alvo = (role: string, funcao: string | null, isCoordenacao = false) => ({ role, funcao, isCoordenacao }) as never;
+    expect(podeEditarCadastroEquipe(dir, alvo("STAFF", "COORDENACAO", true))).toBe(true);
+    expect(podeEditarCadastroEquipe(sec, alvo("STAFF", "AUXILIAR"))).toBe(true);
+    expect(podeEditarCadastroEquipe(sec, alvo("STAFF", null))).toBe(true); // professor antigo
+    expect(podeEditarCadastroEquipe(sec, alvo("ADMIN", "SECRETARIA"))).toBe(false);
+    expect(podeEditarCadastroEquipe(coord, alvo("STAFF", "PROFESSOR"))).toBe(false);
+  });
+
   it("a direção não perde o próprio acesso por engano ao se marcar como Secretaria", async () => {
     prismaMock.user.findFirst.mockResolvedValueOnce({ id: "dir", role: "ADMIN", funcao: "DIRECAO" });
     const res = await editarUsuario(
@@ -251,6 +337,18 @@ describe("varredura das rotas", () => {
       expect(ler(rota)).toContain("exigirDirecaoSeAdmin(session)");
     },
   );
+});
+
+describe("Equipe/Acessos: secretaria só professores e auxiliares na tela", () => {
+  it("ações de editar/senha/excluir e funções do cadastro seguem a regra central", () => {
+    const equipe = readFileSync(join(__dirname, "..", "src", "app", "dashboard", "admin", "usuarios", "page.tsx"), "utf8");
+    expect(equipe).toContain("podeEditarCadastroEquipe(meuPerfil, u)");
+    expect(equipe).toContain("secretariaPodeEditarFuncao(f)");
+    expect(equipe).toContain("Só a direção edita");
+    const acessos = readFileSync(join(__dirname, "..", "src", "app", "dashboard", "admin", "acessos", "page.tsx"), "utf8");
+    expect(acessos).toContain("protegido(r)");
+    expect(acessos).toContain("Só a direção edita");
+  });
 });
 
 describe("Painel: configuração de avisos e saúde do sistema", () => {
