@@ -21,7 +21,7 @@ const prismaMock = vi.hoisted(() => ({
   guardianStudent: { findMany: vi.fn() },
   class: { findFirst: vi.fn() },
   student: { findFirst: vi.fn() },
-  contrato: { findMany: vi.fn(async () => [] as unknown[]) },
+  contrato: { findMany: vi.fn(async () => [] as unknown[]), findFirst: vi.fn(async () => null) },
   boleto: { findMany: vi.fn(async () => [] as unknown[]) },
 }));
 const sessao = vi.hoisted(() => ({ atual: { sub: "g1", role: "GUARDIAN", schoolId: "s1", name: "Maria" } }));
