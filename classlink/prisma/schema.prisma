@@ -504,11 +504,15 @@ model Conversation {
   staffId    String
   guardian   User     @relation("ConversationGuardian", fields: [guardianId], references: [id], onDelete: Cascade)
   guardianId String
+  // Uma conversa limpa por ano letivo: a do ano encerrado arquiva para a família e
+  // permanece consultável pela escola; o ano novo cria outra, sem reabrir a antiga.
+  anoLetivo  Int
   createdAt  DateTime @default(now())
+  archivedAt DateTime?
 
   messages Message[]
 
-  @@unique([staffId, guardianId])
+  @@unique([staffId, guardianId, anoLetivo])
 }
 
 model Message {
@@ -814,6 +818,7 @@ model TeamConversation {
   userBId String
 
   createdAt DateTime @default(now())
+  archivedAt DateTime?
 
   messages TeamMessage[]
 
@@ -1523,6 +1528,7 @@ model MensagemEquipe {
   createdAt         DateTime @default(now())
   // Atualizado a cada resposta: ordena a lista e acende "não lida" para quem já tinha lido.
   ultimaAtividadeEm DateTime @default(now())
+  archivedAt        DateTime?
 
   respostas MensagemEquipeResposta[]
   leituras  MensagemEquipeLeitura[]

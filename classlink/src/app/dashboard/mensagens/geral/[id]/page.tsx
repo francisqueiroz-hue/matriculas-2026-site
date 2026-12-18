@@ -7,7 +7,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
 import { useConsultaAdaptativa } from "@/lib/consulta-adaptativa";
 import { formatarDataHora } from "@/lib/datas";
-import { ehGestao, perfilAcessoDe } from "@/lib/equipe";
+import { ehDirecao, perfilAcessoDe } from "@/lib/equipe";
 
 interface Pessoa {
   id: string;
@@ -105,7 +105,7 @@ export default function MensagemEquipeGeralPage() {
   if (erro) return <p role="alert" className="text-sm text-red-600">{erro}</p>;
   if (!mensagem) return <p className="text-sm text-slate-500">Carregando mensagem...</p>;
 
-  const podeExcluir = ehGestao(perfilAcessoDe(user));
+  const podeExcluir = ehDirecao(perfilAcessoDe(user));
 
   return (
     <div className="max-w-2xl space-y-4">

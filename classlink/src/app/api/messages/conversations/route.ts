@@ -3,16 +3,23 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
-import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, perfilDoUsuario, podeConversar, perfilMensagens } from "@/lib/permissoes-mensagens";
+import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, ehDirecaoMensagens, podeConsultarArquivadasMensagens, perfilDoUsuario, podeConversar, perfilMensagens } from "@/lib/permissoes-mensagens";
+import { anoLetivoAtual } from "@/lib/conversas-arquivo";
+import { arquivarConversasDeAnosEncerrados } from "@/lib/conversas-arquivo-server";
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { inicioPeriodoMensagensFamilia } from "@/lib/mensagens-periodo";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireSession();
     await exigirArea(session, "MENSAGENS");
     const perfil = await perfilDoUsuario(session.sub);
+    await arquivarConversasDeAnosEncerrados(session.schoolId);
+    const souDirecao = await ehDirecaoMensagens(session.sub);
+    const podeConsultarArquivadas = await podeConsultarArquivadasMensagens(session.sub);
+    const verArquivadas = podeConsultarArquivadas && request.nextUrl.searchParams.get("arquivadas") === "1";
+    const filtroArquivo = verArquivadas ? { archivedAt: { not: null } } : { archivedAt: null, anoLetivo: anoLetivoAtual() };
     // Professores e auxiliares não conversam com famílias (conversas antigas ficam ocultas).
     if (perfil === "professor") return NextResponse.json({ conversations: [] });
 
@@ -28,9 +35,12 @@ export async function GET() {
         perfil === "familia"
           ? // A família só vê as conversas com a direção/coordenação, e só as que têm
             // mensagem no período visível.
-            { guardianId: session.sub, staff: ONDE_GESTAO, messages: { some: filtroPeriodo } }
+            { guardianId: session.sub, staff: ONDE_GESTAO, ...filtroArquivo, messages: { some: filtroPeriodo } }
           : // Famílias excluídas (saíram da escola) não aparecem mais na lista.
-            { staffId: session.sub, guardian: { deletedAt: null } },
+            verArquivadas && souDirecao
+              ? // Direção consulta o arquivo de toda a escola, mesmo sem ser participante.
+                { staff: { schoolId: session.schoolId }, guardian: { deletedAt: null }, ...filtroArquivo }
+              : { staffId: session.sub, guardian: { deletedAt: null }, ...filtroArquivo },
       include: {
         staff: { select: SELECT_PESSOA },
         guardian: { select: { id: true, name: true } },
@@ -48,7 +58,7 @@ export async function GET() {
     // Famílias veem a equipe pelo cargo/nome institucional, não pelo nome pessoal.
     return NextResponse.json({
       conversations: conversations.map((c) => ({ ...c, staff: pessoaParaQuemVe(c.staff, session.role) })),
-      podeExcluir: perfil === "gestao",
+      podeExcluir: souDirecao, podeArquivar: souDirecao, podeConsultarArquivadas, arquivadas: verArquivadas,
     });
   } catch (error) {
     return handleApiError(error);
@@ -85,9 +95,9 @@ export async function POST(request: NextRequest) {
     const guardianId = meuPerfil === "familia" ? session.sub : counterpart.id;
 
     const conversation = await prisma.conversation.upsert({
-      where: { staffId_guardianId: { staffId, guardianId } },
-      update: {},
-      create: { staffId, guardianId },
+      where: { staffId_guardianId_anoLetivo: { staffId, guardianId, anoLetivo: anoLetivoAtual() } },
+      update: {}, // ano novo = conversa nova limpa; arquivada anterior não reabre
+      create: { staffId, guardianId, anoLetivo: anoLetivoAtual() },
       include: {
         staff: { select: { id: true, name: true, role: true } },
         guardian: { select: { id: true, name: true } },

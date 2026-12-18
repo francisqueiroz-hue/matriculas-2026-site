@@ -38,7 +38,7 @@ export function autorParaExibir(u: { id: string; name: string; role: "ADMIN" | "
 
 /** Assunto da escola da sessão, ou 404. */
 export async function carregarMensagemEquipe(id: string, schoolId: string) {
-  const mensagem = await prisma.mensagemEquipe.findFirst({ where: { id, schoolId }, select: { id: true, autorId: true, titulo: true } });
+  const mensagem = await prisma.mensagemEquipe.findFirst({ where: { id, schoolId }, select: { id: true, autorId: true, titulo: true, archivedAt: true, ultimaAtividadeEm: true } });
   if (!mensagem) throw new AuthError("Mensagem não encontrada", 404);
   return mensagem;
 }

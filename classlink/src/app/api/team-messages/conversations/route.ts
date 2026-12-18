@@ -4,32 +4,24 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { ordenarDupla } from "@/lib/messaging";
-import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, perfilDoUsuario, perfilMensagens, podeConversar } from "@/lib/permissoes-mensagens";
+import { MENSAGEM_BLOQUEIO, ONDE_GESTAO, ehDirecaoMensagens, perfilDoUsuario, perfilMensagens, podeConversar } from "@/lib/permissoes-mensagens";
+import { arquivarConversasDeAnosEncerrados } from "@/lib/conversas-arquivo-server";
 import { exigirArea } from "@/lib/visibilidade-server";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireRole("ADMIN", "STAFF");
     await exigirArea(session, "MENSAGENS");
     const perfil = await perfilDoUsuario(session.sub);
+    await arquivarConversasDeAnosEncerrados(session.schoolId);
+    const souDirecao = await ehDirecaoMensagens(session.sub);
+    const verArquivadas = request.nextUrl.searchParams.get("arquivadas") === "1"; // escola consulta arquivo; excluir/arquivar segue só direção
 
     const conversations = await prisma.teamConversation.findMany({
-      where:
-        // Colegas excluídos (saíram da escola) não aparecem mais na lista.
-        perfil === "gestao"
-          ? {
-              OR: [
-                { userAId: session.sub, userB: { deletedAt: null } },
-                { userBId: session.sub, userA: { deletedAt: null } },
-              ],
-            }
-          : // Professores/auxiliares: só as conversas com a direção/coordenação.
-            {
-              OR: [
-                { userAId: session.sub, userB: { ...ONDE_GESTAO, deletedAt: null } },
-                { userBId: session.sub, userA: { ...ONDE_GESTAO, deletedAt: null } },
-              ],
-            },
+      where: {
+        ...(verArquivadas ? { archivedAt: { not: null } } : { archivedAt: null }),
+        ...(perfil === "gestao" ? { OR: [{ userAId: session.sub, userB: { deletedAt: null } }, { userBId: session.sub, userA: { deletedAt: null } }] } : { OR: [{ userAId: session.sub, userB: { ...ONDE_GESTAO, deletedAt: null } }, { userBId: session.sub, userA: { ...ONDE_GESTAO, deletedAt: null } }] }),
+      },
       include: {
         userA: { select: { id: true, name: true, role: true } },
         userB: { select: { id: true, name: true, role: true } },
@@ -39,7 +31,7 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json({ conversations, podeExcluir: perfil === "gestao" });
+    return NextResponse.json({ conversations, podeExcluir: souDirecao, podeArquivar: souDirecao, podeConsultarArquivadas: true, arquivadas: verArquivadas });
   } catch (error) {
     return handleApiError(error);
   }
@@ -70,7 +62,7 @@ export async function POST(request: NextRequest) {
 
     const conversation = await prisma.teamConversation.upsert({
       where: { userAId_userBId: { userAId, userBId } },
-      update: {},
+      update: { archivedAt: null },
       create: { userAId, userBId, schoolId: session.schoolId },
       include: {
         userA: { select: { id: true, name: true, role: true } },

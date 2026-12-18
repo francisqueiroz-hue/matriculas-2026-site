@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
-  mensagemEquipe: { findMany: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+  mensagemEquipe: { findMany: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(async () => ({ count: 0 })), delete: vi.fn() },
+  conversation: { updateMany: vi.fn(async () => ({ count: 0 })) }, teamConversation: { updateMany: vi.fn(async () => ({ count: 0 })) },
   mensagemEquipeResposta: { create: vi.fn(), findMany: vi.fn() },
   mensagemEquipeLeitura: { upsert: vi.fn() },
   user: { findMany: vi.fn(), findUnique: vi.fn() },
@@ -70,7 +71,7 @@ describe("mensagens para toda a equipe", () => {
 
   it("família não lista, não abre e não responde", async () => {
     atual.sub = "fam";
-    expect((await listar()).status).toBe(403);
+    expect((await listar(new NextRequest("http://t"))).status).toBe(403);
     expect((await abrir(new NextRequest("http://t"), ctx)).status).toBe(403);
     expect((await responder(json("http://t", { corpo: "oi" }), ctx)).status).toBe(403);
     expect(prismaMock.mensagemEquipe.findMany).not.toHaveBeenCalled();
@@ -79,11 +80,11 @@ describe("mensagens para toda a equipe", () => {
   it("toda a equipe abre e responde; a lista é sempre da escola da sessão", async () => {
     for (const sub of ["dir", "sec", "coord", "prof", "aux"]) {
       atual.sub = sub;
-      expect((await listar()).status).toBe(200);
+      expect((await listar(new NextRequest("http://t"))).status).toBe(200);
       expect((await abrir(new NextRequest("http://t"), ctx)).status).toBe(200);
       expect((await responder(json("http://t", { corpo: "Ciente" }), ctx)).status).toBe(201);
     }
-    expect(prismaMock.mensagemEquipe.findMany.mock.calls[0][0].where).toEqual({ schoolId: "s1" });
+    expect(prismaMock.mensagemEquipe.findMany.mock.calls[0][0].where).toEqual({ schoolId: "s1", archivedAt: null });
     expect(prismaMock.mensagemEquipe.findFirst.mock.calls[0][0].where).toEqual({ id: "m1", schoolId: "s1" });
   });
 
@@ -93,18 +94,20 @@ describe("mensagens para toda a equipe", () => {
     expect((await responder(json("http://t", { corpo: "x" }), ctx)).status).toBe(404);
   });
 
-  it("só a gestão exclui; professor recebe 403", async () => {
+  it("só a direção exclui; professor e coordenação recebem 403", async () => {
     atual.sub = "prof";
     expect((await excluir(new NextRequest("http://t"), ctx)).status).toBe(403);
     atual.sub = "coord";
+    expect((await excluir(new NextRequest("http://t"), ctx)).status).toBe(403);
+    atual.sub = "dir";
     expect((await excluir(new NextRequest("http://t"), ctx)).status).toBe(200);
     expect(prismaMock.mensagemEquipe.delete).toHaveBeenCalledTimes(1);
   });
 
   it("lista informa se a pessoa pode escrever", async () => {
     atual.sub = "prof";
-    expect((await (await listar()).json()).podeEscrever).toBe(false);
+    expect((await (await listar(new NextRequest("http://t"))).json()).podeEscrever).toBe(false);
     atual.sub = "coord";
-    expect((await (await listar()).json()).podeEscrever).toBe(true);
+    expect((await (await listar(new NextRequest("http://t"))).json()).podeEscrever).toBe(true);
   });
 });

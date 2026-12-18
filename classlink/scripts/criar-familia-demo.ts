@@ -286,7 +286,7 @@ async function main() {
   await prisma.conversation.create({
     data: {
       staffId: DIRECAO_ID,
-      guardianId: FAMILIA_ID,
+      guardianId: FAMILIA_ID, anoLetivo: new Date().getFullYear(),
       messages: { create: [{ senderId: DIRECAO_ID, body: "Olá! Esta é uma conversa de exemplo da conta de demonstração. Ninguém recebe o que for escrito aqui." }] },
     },
   });

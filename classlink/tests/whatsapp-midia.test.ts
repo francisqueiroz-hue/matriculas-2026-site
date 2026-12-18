@@ -8,7 +8,7 @@ vi.mock("@vercel/blob", () => blobMock);
 const prismaMock = vi.hoisted(() => ({
   message: { findUnique: vi.fn(), create: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
   user: { update: vi.fn(), findMany: vi.fn() },
-  conversation: { findUniqueOrThrow: vi.fn() },
+  conversation: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
   whatsappFalha: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null), upsert: vi.fn() },
   school: { findUnique: vi.fn(async () => null), updateMany: vi.fn() },
 }));
@@ -19,7 +19,7 @@ vi.mock("@/lib/avisos-equipe", () => ({ avisarEquipePorWhatsApp: vi.fn(async () 
 vi.mock("@/lib/permissoes-mensagens", () => ({
   conversaDaFamiliaComGestao: vi.fn(async () => "conv1"),
   exigirPodeConversar: vi.fn(async () => undefined),
-  exigirPodeExcluirConversa: vi.fn(),
+  exigirPodeExcluirConversa: vi.fn(), ehDirecaoMensagens: vi.fn(async () => true), perfilDoUsuario: vi.fn(async () => "gestao"),
 }));
 vi.mock("@/lib/messaging", () => ({ assertConversationParticipant: vi.fn(async () => ({ staffId: "staff1", guardianId: "g1" })) }));
 vi.mock("@/lib/session", () => ({ requireSession: vi.fn(async () => ({ sub: "staff1", role: "ADMIN", schoolId: "escola1" })) }));
@@ -53,6 +53,7 @@ function respostaArquivo(bytes: Buffer, tipo = "image/jpeg") {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
+  prismaMock.conversation.findUnique.mockResolvedValue({ id: "conv1", staffId: "staff1", guardianId: "g1", anoLetivo: 2026, archivedAt: null, staff: { schoolId: "escola1" } });
   process.env.WHATSAPP_API_TOKEN = "token-escola";
   delete process.env.WHATSAPP_API_URL;
 });

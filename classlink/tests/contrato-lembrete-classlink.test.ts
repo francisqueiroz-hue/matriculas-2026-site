@@ -46,7 +46,7 @@ describe("lembrar no ClassLink", () => {
     banco.prisma.contrato.findFirst.mockResolvedValue(contrato("AGUARDANDO_ASSINATURA"));
     const res = await POST(req({ responsavelId: "resp1" }), ctx);
     expect(res.status).toBe(201);
-    expect(banco.prisma.conversation.upsert.mock.calls[0][0].create).toEqual({ staffId: "dir1", guardianId: "resp1" });
+    expect(banco.prisma.conversation.upsert.mock.calls[0][0].create).toEqual({ staffId: "dir1", guardianId: "resp1", anoLetivo: 2027 });
     const msg = banco.prisma.message.create.mock.calls[0][0].data;
     expect(msg).toMatchObject({ conversationId: "conv1", senderId: "dir1", channel: "APP" });
     expect(msg.body).toMatch(/Olá, Maria!.*contrato de matrícula 2027 de Ravi está aguardando/);
