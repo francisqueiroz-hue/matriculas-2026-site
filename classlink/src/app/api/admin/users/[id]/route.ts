@@ -11,7 +11,9 @@ import { telefoneEmUso } from "@/lib/usuarios";
 import {
   ehDirecao,
   ehSecretaria,
+  MENSAGEM_CELULAR_RESPONSAVEL_SO_DIRECAO,
   MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES,
+  MENSAGEM_SO_DIRECAO_EXCLUI,
   MENSAGEM_SO_DIRECAO_DESATIVA_EXCLUI_EQUIPE,
   podeDesativarOuExcluirCadastroEquipe,
   podeEditarCadastroEquipe,
@@ -67,6 +69,10 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
     const quem = await prisma.user.findUnique({ where: { id: session.sub }, select: { role: true, funcao: true, name: true } });
     const souDirecao = quem != null && ehDirecao(quem);
     const celularMuda = phone !== undefined && phone !== existing.phone;
+    // Celular do responsável é o login da família: trocar é só da direção.
+    if (!souDirecao && existing.role === "GUARDIAN" && celularMuda) {
+      return NextResponse.json({ error: MENSAGEM_CELULAR_RESPONSAVEL_SO_DIRECAO }, { status: 403 });
+    }
     if (!souDirecao && body.resetPassword) {
       if (celularMuda) return NextResponse.json({ error: MENSAGEM_CELULAR_E_SENHA_JUNTOS }, { status: 403 });
       if (existing.role === "GUARDIAN" && !existing.phone) {
@@ -199,9 +205,9 @@ async function celularTrocadoHaPoucoPorQuemNaoEDirecao(schoolId: string, userId:
  * Cadastro da equipe (Francis, 18/12/2026): a secretaria cadastra e edita professores e
  * auxiliares e redefine a senha deles; direção, coordenação e secretaria (inclusive ela mesma
  * e colegas) ela não edita, assim como não promove ninguém a essas funções nem marca
- * `isCoordenacao`. Desativar/reativar ou excluir qualquer pessoa da equipe é só da direção
- * (evitar exclusão proposital). Responsáveis (GUARDIAN) seguem como antes: secretaria edita
- * e exclui em Alunos/Acessos. A função de quem chama é lida do banco, vale na hora.
+ * `isCoordenacao`. Desativar/reativar ou excluir qualquer pessoa — equipe ou responsável —
+ * é só da direção (evitar exclusão proposital). Responsável a secretaria edita o nome;
+ * celular (login da família) só a direção troca. Função lida do banco, vale na hora.
  */
 async function bloqueioCadastroEquipe(
   sessaoId: string,
@@ -219,13 +225,18 @@ async function bloqueioCadastroEquipe(
     excluir?: boolean;
   } = {},
 ): Promise<string | null> {
-  if (alvo.role === "GUARDIAN") return null;
   const quem = await prisma.user.findUnique({
     where: { id: sessaoId },
     select: { role: true, funcao: true, isCoordenacao: true },
   });
   if (!quem) return MENSAGEM_SECRETARIA_SO_PROFESSORES_AUXILIARES;
   if (ehDirecao(quem)) return null;
+  if (alvo.role === "GUARDIAN") {
+    if (opcoes.excluir || (opcoes.novoActive !== undefined && opcoes.novoActive !== alvo.active)) {
+      return MENSAGEM_SO_DIRECAO_EXCLUI;
+    }
+    return null;
+  }
   if (
     (opcoes.excluir || (opcoes.novoActive !== undefined && opcoes.novoActive !== alvo.active)) &&
     !podeDesativarOuExcluirCadastroEquipe(quem)

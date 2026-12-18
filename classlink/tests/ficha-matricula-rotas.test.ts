@@ -8,6 +8,8 @@ const prismaMock = vi.hoisted(() => ({
   matriculaDocumento: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
   consentimentoLgpd: { findMany: vi.fn(), updateMany: vi.fn() },
   contrato: { findMany: vi.fn() },
+  user: { findUnique: vi.fn() },
+  classTeacher: { findFirst: vi.fn(), findMany: vi.fn() },
   pushToken: { findMany: vi.fn() },
 }));
 const pushMock = vi.hoisted(() => ({ notifyUsers: vi.fn() }));
@@ -59,6 +61,14 @@ beforeEach(() => {
   prismaMock.matriculaDocumento.findMany.mockResolvedValue([]);
   prismaMock.consentimentoLgpd.findMany.mockResolvedValue([]);
   prismaMock.contrato.findMany.mockResolvedValue([]);
+  // Função lida do banco: ADMIN sem função = direção antiga; STAFF aqui é coordenação
+  // (gestão, mas sem laudo — laudo é só da direção, secretaria inclusive não vê).
+  prismaMock.user.findUnique.mockImplementation(async () =>
+    sessaoMock.atual.role === "ADMIN"
+      ? { role: "ADMIN", funcao: null, isCoordenacao: false }
+      : { role: sessaoMock.atual.role, funcao: "COORDENACAO", isCoordenacao: true },
+  );
+  prismaMock.classTeacher.findMany.mockResolvedValue([]);
   prismaMock.pushToken.findMany.mockResolvedValue([]);
   pushMock.notifyUsers.mockResolvedValue({ aparelhos: 0, enviados: 0, erros: [] });
   prismaMock.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
-import { alunoDaEscola, etapasDoContrato, exigirEquipe } from "@/lib/ficha-matricula-acesso";
+import { alunoDaEscola, etapasDoContrato, exigirEquipe, exigirEscopoFicha } from "@/lib/ficha-matricula-acesso";
 import { atualizarDocumentoSchema, dadosDaAtualizacao, etapaDaFicha, montarChecklist, podeVerTipo, tiposVisiveis } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -11,6 +11,7 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/fichas-m
     const session = await exigirEquipe();
     await exigirArea(session, "FICHAS");
     const { studentId } = await ctx.params;
+    await exigirEscopoFicha(session, studentId);
     const entrada = atualizarDocumentoSchema.parse(await request.json());
 
     // Laudo: dado sensível e voluntário — só a direção.

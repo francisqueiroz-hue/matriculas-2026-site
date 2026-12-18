@@ -9,7 +9,7 @@ import { normalizePhoneBR, samePhoneBR } from "@/lib/whatsapp";
 import { telefoneEmUso } from "@/lib/usuarios";
 import { descreverEnvio, enviarAcessoPeloApp } from "@/lib/envio-acesso";
 import { responsaveisSemelhantes } from "@/lib/nomes-semelhantes";
-import { ehDirecao } from "@/lib/equipe";
+import { ehDirecao, MENSAGEM_VINCULAR_RESPONSAVEL_EXISTENTE } from "@/lib/equipe";
 import { MENSAGEM_SENHA_RESPONSAVEL_SO_DIRECAO, mostraSenhaNoPainel } from "@/lib/protecao-exclusao";
 
 /** Vincula um responsável (existente ou novo) a um aluno. Vínculo explícito e revogável (LGPD). */
@@ -52,6 +52,12 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/admin/s
           ).find((candidate) => candidate.phone && samePhoneBR(candidate.phone, phone)) ?? null
         : null;
     let temporaryPassword: string | undefined;
+
+    // Vincular responsável JÁ existente (por id, e-mail ou celular) a um aluno dá a essa
+    // conta acesso aos dados/boletos dele: só a direção. Secretaria cadastra novo.
+    if (guardian && !souDirecao) {
+      return NextResponse.json({ error: MENSAGEM_VINCULAR_RESPONSAVEL_EXISTENTE }, { status: 403 });
+    }
 
     if (!guardian && body.guardianId) {
       return NextResponse.json({ error: "Responsável não encontrado" }, { status: 404 });

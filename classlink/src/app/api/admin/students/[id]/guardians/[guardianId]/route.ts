@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireDirecao } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { desvincularResponsavel } from "@/lib/exclusao";
 
@@ -13,7 +13,8 @@ export async function DELETE(
   ctx: RouteContext<"/api/admin/students/[id]/guardians/[guardianId]">,
 ) {
   try {
-    const session = await requireRole("ADMIN");
+    // Desvincular/excluir acesso do responsável: só a direção.
+    const session = await requireDirecao();
     const { id: studentId, guardianId } = await ctx.params;
 
     const student = await prisma.student.findFirst({ where: { id: studentId, schoolId: session.schoolId } });

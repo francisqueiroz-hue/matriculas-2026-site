@@ -402,8 +402,8 @@ function AcessosContent() {
                     >
                       Gerar nova senha
                     </button>
-                    {/* Excluir equipe é só da direção; famílias a secretaria continua excluindo. */}
-                    {(souDirecao || publico === "familias") && (
+                    {/* Excluir qualquer cadastro (equipe ou família) é só da direção. */}
+                    {souDirecao && (
                       <button
                         type="button"
                         onClick={() => excluir(r)}

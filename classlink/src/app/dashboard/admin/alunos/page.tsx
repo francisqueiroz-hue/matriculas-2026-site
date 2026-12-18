@@ -686,9 +686,11 @@ function AlunosContent() {
                   <Link href={`/dashboard/fichas?aluno=${s.id}`} className="text-xs text-indigo-700 hover:underline">
                     Ficha da matrícula
                   </Link>
-                  <button type="button" onClick={() => handleDelete(s.id, s.name)} className="text-xs text-red-600 hover:underline">
-                    Excluir
-                  </button>
+                  {souDirecao && (
+                    <button type="button" onClick={() => handleDelete(s.id, s.name)} className="text-xs text-red-600 hover:underline">
+                      Excluir
+                    </button>
+                  )}
                 </span>
               </div>
               )}
@@ -835,12 +837,14 @@ function AlunosContent() {
                         >
                           Redefinir senha
                         </button>
-                        <button type="button"
-                          onClick={() => handleUnlinkGuardian(s.id, g.guardian.id, g.guardian.name)}
-                          className="text-xs text-red-600 hover:underline"
-                        >
-                          Revogar vínculo
-                        </button>
+                        {souDirecao && (
+                          <button type="button"
+                            onClick={() => handleUnlinkGuardian(s.id, g.guardian.id, g.guardian.name)}
+                            className="text-xs text-red-600 hover:underline"
+                          >
+                            Revogar vínculo
+                          </button>
+                        )}
                       </span>
                     </li>
                   ),
@@ -897,13 +901,17 @@ function AlunosContent() {
                           {r.email && ` · ${r.email}`}
                           {r.alunos.length > 0 && <span className="block text-xs text-slate-500">Aluno(s): {r.alunos.join(", ")}</span>}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleLinkGuardian(s.id, null, { guardianId: r.id })}
-                          className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                        >
-                          Usar este cadastro
-                        </button>
+                        {souDirecao ? (
+                          <button
+                            type="button"
+                            onClick={() => handleLinkGuardian(s.id, null, { guardianId: r.id })}
+                            className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                          >
+                            Usar este cadastro
+                          </button>
+                        ) : (
+                          <span className="text-xs text-slate-500">Vincular cadastro existente é só da direção.</span>
+                        )}
                       </li>
                     ))}
                   </ul>

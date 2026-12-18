@@ -63,7 +63,11 @@ export async function exigirPodeConversar(userIdA: string, userIdB: string): Pro
  * registros da escola.
  */
 export async function exigirPodeExcluirConversa(userId: string): Promise<void> {
-  if ((await perfilDoUsuario(userId)) !== "gestao") {
+  // Direção ou coordenação de verdade: a secretaria é ADMIN (perfil "gestao" para
+  // conversar), mas excluir conversa/mensagem da equipe é destrutivo e não é dela.
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: SELECT_PERFIL });
+  const funcao = user ? funcaoDoUsuario(user) : null;
+  if (!user || (funcao !== "DIRECAO" && funcao !== "COORDENACAO")) {
     throw new AuthError("Só a direção e a coordenação podem excluir conversas.", 403);
   }
 }

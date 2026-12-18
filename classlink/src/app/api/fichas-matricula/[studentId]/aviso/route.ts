@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/http";
 import { notifyUsers } from "@/lib/push";
-import { alunoDaEscola, etapasDoContrato, exigirEquipe } from "@/lib/ficha-matricula-acesso";
+import { alunoDaEscola, etapasDoContrato, exigirEquipe, exigirEscopoFicha } from "@/lib/ficha-matricula-acesso";
 import { anoLetivoSchema, documentosFaltantes, etapaDaFicha, mensagemDocumentosFaltantes } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
 
@@ -19,6 +19,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/fichas-
     const session = await exigirEquipe();
     await exigirArea(session, "FICHAS");
     const { studentId } = await ctx.params;
+    await exigirEscopoFicha(session, studentId);
     const { anoLetivo, enviar } = corpoSchema.parse(await request.json());
 
     const aluno = await alunoDaEscola(studentId, session.schoolId);
