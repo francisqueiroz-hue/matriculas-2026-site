@@ -34,7 +34,7 @@ describe("quem vê quais enquetes", () => {
   });
 
   it("professor, auxiliar e cadastro antigo sem função: só as internas", async () => {
-    for (const sub of ["prof", "aux", "antigo"]) expect(await filtroDeVisibilidadeEnquetes(s(sub, "STAFF"))).toEqual({ interna: true });
+    for (const sub of ["prof", "aux", "antigo"]) expect(await filtroDeVisibilidadeEnquetes(s(sub, "STAFF"))).toEqual({ interna: true, anoLetivo: { gte: 2026 } });
   });
 
   it("direção, secretaria e coordenação: todas", async () => {
@@ -47,8 +47,8 @@ describe("quem vê quais enquetes", () => {
     // Condições como visibilidadePorPublico devolve para turma de 2027: escola toda só de
     // 2027 em diante — enquete da escola toda de 2026 fica fora da lista e do detalhe.
     const condicoes = [
-      { audience: "SCHOOL", dataCriacao: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } },
-      { audience: "CLASS", classId: { in: ["2ano"] } },
+      { audience: "SCHOOL", anoLetivo: { in: [2027] } },
+      { audience: "CLASS", classId: { in: ["2ano"] }, anoLetivo: { gte: 2027 } },
     ];
     visibilidadeMock.mockResolvedValue({ condicoes, vinculos: [] });
     expect(await filtroDeVisibilidadeEnquetes(s("g1", "GUARDIAN"))).toEqual({ interna: false, OR: condicoes });
@@ -70,7 +70,9 @@ describe("quem vê quais enquetes", () => {
   it("a consulta da enquete aplica o filtro junto com a escola", async () => {
     prismaMock.enquete.findFirst.mockResolvedValue(null);
     await carregarEnqueteVisivel(s("prof", "STAFF"), "e1");
-    expect(prismaMock.enquete.findFirst.mock.calls[0][0].where).toEqual({ AND: [{ id: "e1", schoolId: "s1" }, { interna: true }] });
+    expect(prismaMock.enquete.findFirst.mock.calls[0][0].where).toEqual({
+      AND: [{ id: "e1", schoolId: "s1" }, { interna: true, anoLetivo: { gte: 2026 } }],
+    });
   });
 });
 

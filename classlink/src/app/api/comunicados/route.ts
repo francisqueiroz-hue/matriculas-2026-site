@@ -11,8 +11,9 @@ import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirAlunoPublicavel, exigirTurmaPublicavel } from "@/lib/turmas-acesso";
 import { visibilidadePorPublico } from "@/lib/escopo-acesso";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { anoLetivoCorrente, resolverAnoConteudo } from "@/lib/ano-letivo";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireSession();
     await exigirArea(session, "COMUNICADOS");
@@ -21,9 +22,12 @@ export async function GET() {
     // Comunicados individuais (audience STUDENT) só aparecem para o responsável do próprio aluno-alvo.
     const { condicoes, vinculos } = await visibilidadePorPublico(session);
 
+    const anoParam = Number(request.nextUrl.searchParams.get("ano"));
+    const anoFiltro = session.role !== "GUARDIAN" && Number.isInteger(anoParam) && anoParam > 2000 ? anoParam : undefined;
     const comunicados = await prisma.comunicado.findMany({
       where: {
         schoolId: session.schoolId,
+        ...(anoFiltro ? { anoLetivo: anoFiltro } : {}),
         OR: condicoes,
       },
       include: {
@@ -90,10 +94,11 @@ export async function POST(request: NextRequest) {
 
     let classId: string | null = null;
     let alunoId: string | null = null;
+    let anoDaTurma: number | null = null;
 
     if (body.audience === "CLASS") {
       if (!body.classId) return NextResponse.json({ error: "classId obrigatório" }, { status: 400 });
-      await exigirTurmaPublicavel(session, body.classId);
+      anoDaTurma = (await exigirTurmaPublicavel(session, body.classId)).year;
       classId = body.classId;
     }
 
@@ -101,8 +106,10 @@ export async function POST(request: NextRequest) {
       if (!body.alunoId) return NextResponse.json({ error: "alunoId obrigatório" }, { status: 400 });
       const aluno = await exigirAlunoPublicavel(session, body.alunoId);
       alunoId = aluno.id;
-      classId = aluno.classId; // mantém a mesma filtragem de visibilidade por turma usada nos demais casos
+      classId = aluno.classId;
+      anoDaTurma = aluno.class.year;
     }
+    const anoLetivo = resolverAnoConteudo(body.anoLetivo, anoDaTurma);
 
     const comunicado = await prisma.comunicado.create({
       data: {
@@ -110,6 +117,7 @@ export async function POST(request: NextRequest) {
         titulo: body.titulo,
         descricao: body.descricao,
         audience: body.audience,
+        anoLetivo,
         classId,
         alunoId,
         prazoResposta: body.prazoResposta ? new Date(body.prazoResposta) : null,
@@ -119,7 +127,8 @@ export async function POST(request: NextRequest) {
       include: { class: { select: { id: true, name: true } }, aluno: { select: { id: true, name: true } } },
     });
 
-    const publicoAlvo = await getPublicoAlvo(comunicado.id);
+    const publicoAlvo =
+      body.audience === "CLASS" && anoLetivo > anoLetivoCorrente() ? [] : await getPublicoAlvo(comunicado.id);
     // after: na Vercel, trabalho solto com "void" pode ser cortado ao responder.
     after(() =>
       notifyUsers(

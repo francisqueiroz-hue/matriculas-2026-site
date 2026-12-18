@@ -48,7 +48,8 @@ const PROFESSORA: Sessao = { sub: "p1", role: "STAFF", schoolId: "s1", name: "Pr
 const aluno = {
   id: "a1",
   name: "Lia Souza",
-  class: { name: "Maternal" },
+  classId: "t1",
+  class: { id: "t1", name: "Maternal", year: 2026 },
   guardians: [{ relation: "mãe", guardian: { id: "g1", name: "Ana Souza" } }],
 };
 const consentimento = { id: "c1", versaoTexto: VERSAO_TERMO_SAUDE, consentidoPorNome: "Ana Souza", consentidoEm: new Date() };
@@ -255,7 +256,9 @@ describe("conferência e retirada do consentimento", () => {
 describe("entrada da tela", () => {
   it("família recebe só os filhos; escola recebe as fichas a conferir", async () => {
     sessaoMock.atual = MAE;
-    prismaMock.guardianStudent.findMany.mockResolvedValue([{ student: { id: "a1", name: "Lia Souza", class: { name: "Maternal" } } }]);
+    prismaMock.guardianStudent.findMany.mockResolvedValue([
+      { studentId: "a1", student: { id: "a1", name: "Lia Souza", classId: "t1", class: { name: "Maternal", year: 2026 } } },
+    ]);
     expect(await (await entrada()).json()).toEqual({ papel: "FAMILIA", alunos: [{ id: "a1", name: "Lia Souza", turma: "Maternal" }] });
 
     sessaoMock.atual = DIRECAO;

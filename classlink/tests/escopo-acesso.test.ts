@@ -10,7 +10,7 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@prisma/client", () => ({ Prisma: {} }));
 
-import { alunosDaFamilia, anosDaFamilia, inicioDoAnoLetivo, turmasDaFamilia, turmasQueAcompanha, visibilidadePorPublico } from "@/lib/escopo-acesso";
+import { alunosDaFamilia, anosDaFamilia, turmasDaFamilia, turmasQueAcompanha, visibilidadePorPublico } from "@/lib/escopo-acesso";
 
 const familia = { sub: "g1", role: "GUARDIAN" };
 const professor = { sub: "p1", role: "STAFF" };
@@ -42,9 +42,9 @@ describe("coordenação acompanha a escola toda, como a direção", () => {
 describe("alunos e turmas da família", () => {
   it("só considera filhos não excluídos e devolve a turma de cada um", async () => {
     expect(await alunosDaFamilia("g1")).toEqual([
-      { studentId: "a1", classId: "5ano", anoTurma: 2027 },
-      { studentId: "a2", classId: "5ano", anoTurma: 2027 },
-      { studentId: "a3", classId: "2ano", anoTurma: 2026 },
+      { studentId: "a1", classId: "5ano", anoTurma: 2027, vigenteNoAno: true, anoAcesso: 2027 },
+      { studentId: "a2", classId: "5ano", anoTurma: 2027, vigenteNoAno: true, anoAcesso: 2027 },
+      { studentId: "a3", classId: "2ano", anoTurma: 2026, vigenteNoAno: true, anoAcesso: 2026 },
     ]);
     expect(prismaMock.guardianStudent.findMany.mock.calls[0][0].where).toEqual({
       guardianId: "g1",
@@ -72,15 +72,11 @@ describe("turmasQueAcompanha (Mural e Agenda)", () => {
 describe("visibilidadePorPublico (comunicados e enquetes)", () => {
   it("família vê escola, turmas dos filhos e só os individuais dos próprios filhos, fechando o ano anterior", async () => {
     const { condicoes, vinculos } = await visibilidadePorPublico(familia);
-    const individual = (alunoId: string, ano: number) => ({
-      audience: "STUDENT",
-      alunoId,
-      OR: [{ class: { year: { gte: ano } } }, { classId: null, dataCriacao: { gte: inicioDoAnoLetivo(ano) } }],
-    });
+    const individual = (alunoId: string, ano: number) => ({ audience: "STUDENT", alunoId, anoLetivo: { gte: ano } });
     expect(condicoes).toEqual([
-      // Escola toda: a partir do ano da turma mais antiga dos filhos (2026, do a3).
-      { audience: "SCHOOL", dataCriacao: { gte: inicioDoAnoLetivo(2026) } },
-      { audience: "CLASS", classId: { in: ["5ano", "2ano"] } },
+      // Escola toda: ano corrente e preparação do próximo (2026 e 2027 em dezembro).
+      { audience: "SCHOOL", anoLetivo: { in: [2026, 2027] } },
+      { audience: "CLASS", classId: { in: ["5ano", "2ano"] }, anoLetivo: { gte: 2026 } },
       // Individuais: cada filho fecha o ano anterior ao da própria turma.
       individual("a1", 2027),
       individual("a2", 2027),

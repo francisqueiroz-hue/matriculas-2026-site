@@ -6,6 +6,7 @@ import { handleApiError } from "@/lib/http";
 import { calcResumoFrequencia, abaixoDoMinimoLegal, mesReferenciaParaIntervalo, mesAtualReferencia } from "@/lib/attendance";
 import { exigirArea } from "@/lib/visibilidade-server";
 import { turmaVigente } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 /**
  * Histórico e resumo de frequência de um aluno num mês (padrão: mês corrente). Para a família,
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
     await exigirPodeVerAluno(session, studentId, "à frequência");
 
     // Attendance.date é só-data à meia-noite UTC, como o intervalo do mês: basta comparar o ano.
-    const anoDaFamilia = session.role === "GUARDIAN" ? (await turmaVigente(student)).year : null;
+    const anoDaFamilia = session.role === "GUARDIAN" ? Math.max((await turmaVigente(student)).year, anoLetivoCorrente()) : null;
     const anoFechadoParaFamilia = anoDaFamilia !== null && inicio.getUTCFullYear() !== anoDaFamilia;
     const registros = anoFechadoParaFamilia
       ? []

@@ -74,8 +74,8 @@ describe("abertura de comunicado pela família", () => {
     const res = await GET(req(), ctx);
     expect(res.status).toBe(404);
     const where = prismaMock.comunicado.findFirst.mock.calls[0][0].where;
-    expect(where.OR[0]).toEqual({ audience: "SCHOOL", dataCriacao: { gte: new Date(Date.UTC(2027, 0, 1, 3)) } });
-    expect(where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["5ano"] } });
+    expect(where.OR[0]).toEqual({ audience: "SCHOOL", anoLetivo: { in: [2027] } });
+    expect(where.OR[1]).toEqual({ audience: "CLASS", classId: { in: ["5ano"] }, anoLetivo: { gte: 2027 } });
     expect(prismaMock.comunicadoLeitura.upsert).not.toHaveBeenCalled();
   });
 

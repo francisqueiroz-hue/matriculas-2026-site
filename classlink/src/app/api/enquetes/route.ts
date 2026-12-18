@@ -10,19 +10,23 @@ import { enqueteAberta, normalizarOpcoesPergunta } from "@/lib/enquetes";
 import { filtroDeVisibilidadeEnquetes, publicoDaEnquete } from "@/lib/enquetes-acesso";
 import { exigirAlunoPublicavel, exigirTurmaPublicavel } from "@/lib/turmas-acesso";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { anoLetivoCorrente, resolverAnoConteudo } from "@/lib/ano-letivo";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireSession();
     await exigirArea(session, "ENQUETES");
     const filtro = await filtroDeVisibilidadeEnquetes(session);
 
+    const anoParam = Number(request.nextUrl.searchParams.get("ano"));
+    const anoFiltro = session.role !== "GUARDIAN" && Number.isInteger(anoParam) && anoParam > 2000 ? anoParam : undefined;
     const enquetes = await prisma.enquete.findMany({
-      where: { AND: [{ schoolId: session.schoolId }, filtro] },
+      where: { AND: [{ schoolId: session.schoolId, ...(anoFiltro ? { anoLetivo: anoFiltro } : {}) }, filtro] },
       select: {
         id: true,
         titulo: true,
         audience: true,
+        anoLetivo: true,
         interna: true,
         anonima: true,
         prazo: true,
@@ -95,10 +99,11 @@ export async function POST(request: NextRequest) {
 
     let classId: string | null = null;
     let alunoId: string | null = null;
+    let anoDaTurma: number | null = null;
 
     if (body.audience === "CLASS") {
       if (!body.classId) throw new ErroDeUsuario("Escolha a turma.");
-      await exigirTurmaPublicavel(session, body.classId);
+      anoDaTurma = (await exigirTurmaPublicavel(session, body.classId)).year;
       classId = body.classId;
     }
 
@@ -107,17 +112,20 @@ export async function POST(request: NextRequest) {
       const aluno = await exigirAlunoPublicavel(session, body.alunoId);
       alunoId = aluno.id;
       classId = aluno.classId;
+      anoDaTurma = aluno.class.year;
       // Enquete direcionada a uma única família não pode ser anônima: a escola já sabe quem é.
       if (body.anonima) throw new ErroDeUsuario("Enquete para um aluno individual precisa ser identificada.");
     }
 
     const perguntas = perguntasParaGravar(body);
+    const anoLetivo = resolverAnoConteudo(body.anoLetivo, anoDaTurma);
 
     const enquete = await prisma.enquete.create({
       data: {
         titulo: body.titulo,
         descricao: body.descricao || null,
         audience: body.audience,
+        anoLetivo,
         anonima: body.anonima,
         prazo: body.prazo ? new Date(body.prazo) : null,
         classId,
@@ -126,10 +134,11 @@ export async function POST(request: NextRequest) {
         criadoPorId: session.sub,
         perguntas: { create: perguntas as never },
       },
-      select: { id: true, titulo: true, schoolId: true, audience: true, classId: true, alunoId: true },
+      select: { id: true, titulo: true, schoolId: true, audience: true, anoLetivo: true, classId: true, alunoId: true },
     });
 
-    const publico = await publicoDaEnquete({ ...enquete, interna: false });
+    const publico =
+      body.audience === "CLASS" && anoLetivo > anoLetivoCorrente() ? [] : await publicoDaEnquete({ ...enquete, interna: false });
     after(() =>
       notifyUsers(
         publico.map((p) => p.id),
@@ -162,6 +171,7 @@ async function criarEnqueteInterna(session: { sub: string; schoolId: string }, b
       titulo: body.titulo,
       descricao: body.descricao || null,
       audience: "SCHOOL",
+      anoLetivo: resolverAnoConteudo(body.anoLetivo, null),
       interna: true,
       anonima: body.anonima,
       prazo: body.prazo ? new Date(body.prazo) : null,
@@ -171,7 +181,7 @@ async function criarEnqueteInterna(session: { sub: string; schoolId: string }, b
       criadoPorId: session.sub,
       perguntas: { create: perguntasParaGravar(body) as never },
     },
-    select: { id: true, titulo: true, schoolId: true, audience: true, classId: true, alunoId: true, criadoPorId: true },
+    select: { id: true, titulo: true, schoolId: true, audience: true, anoLetivo: true, classId: true, alunoId: true, criadoPorId: true },
   });
 
   const publico = await publicoDaEnquete({ ...enquete, interna: true });

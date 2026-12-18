@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { handleApiError } from "@/lib/http";
 import { turmasVigentes } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 /**
  * Alunos vinculados ao responsável logado — usado nos seletores de boletim/frequência.
@@ -20,10 +21,12 @@ export async function GET() {
     const alunos = links.map((l) => l.student);
     const vigentes = await turmasVigentes(alunos);
     return NextResponse.json({
-      students: alunos.map((a) => {
-        const t = vigentes.get(a.id);
-        return { id: a.id, name: a.name, class: t ? { id: t.id, name: t.name } : null };
-      }),
+      students: alunos
+        .filter((a) => (vigentes.get(a.id)?.year ?? 0) >= anoLetivoCorrente())
+        .map((a) => {
+          const t = vigentes.get(a.id);
+          return { id: a.id, name: a.name, class: t ? { id: t.id, name: t.name } : null };
+        }),
     });
   } catch (error) {
     return handleApiError(error);

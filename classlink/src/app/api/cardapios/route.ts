@@ -38,7 +38,7 @@ export async function GET() {
           : {
               OR: [
                 { classId: null, ...(desdeEscola ? { semanaInicio: { gte: desdeEscola } } : {}) },
-                { classId: { in: turmas } },
+                { classId: { in: turmas }, ...(desdeEscola ? { semanaInicio: { gte: desdeEscola } } : {}) },
               ],
             }),
       },

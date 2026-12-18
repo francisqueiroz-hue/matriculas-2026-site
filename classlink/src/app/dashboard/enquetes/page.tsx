@@ -6,6 +6,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { perfilAcessoDe, podePublicar } from "@/lib/equipe";
 import { apiJson } from "@/lib/api-client";
 import { EnqueteComposer } from "@/components/EnqueteComposer";
+import { FiltroAnoArquivo } from "@/components/FiltroAnoArquivo";
 import { formatarDataHora } from "@/lib/datas";
 
 interface EnqueteItem {
@@ -66,13 +67,15 @@ export default function EnquetesPage() {
   const user = useCurrentUser();
   const [enquetes, setEnquetes] = useState<EnqueteItem[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [anoArquivo, setAnoArquivo] = useState("");
+  const equipe = user.role !== "GUARDIAN";
 
   function load() {
-    apiJson<{ enquetes: EnqueteItem[] }>("/api/enquetes")
+    apiJson<{ enquetes: EnqueteItem[] }>(`/api/enquetes${equipe && anoArquivo ? `?ano=${anoArquivo}` : ""}`)
       .then((data) => setEnquetes(data.enquetes))
       .catch(() => setErro("Não foi possível carregar as enquetes. Atualize a página para tentar de novo."));
   }
-  useEffect(load, []);
+  useEffect(load, [equipe, anoArquivo]);
 
   const responsavel = user.role === "GUARDIAN";
   const podeCriar = podePublicar(perfilAcessoDe(user));
@@ -84,6 +87,7 @@ export default function EnquetesPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Enquetes</h1>
+      {equipe && <FiltroAnoArquivo ano={anoArquivo} onChange={setAnoArquivo} />}
       {podeCriar && <EnqueteComposer onCreated={load} />}
       {erro && <p role="alert" className="text-sm text-red-600">{erro}</p>}
       {enquetes === null && !erro && <p className="text-sm text-slate-500">Carregando enquetes...</p>}

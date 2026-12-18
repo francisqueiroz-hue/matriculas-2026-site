@@ -179,8 +179,17 @@ export default function PrivacidadePage() {
               escola guarda as mensagens arquivadas por até 12 meses após o fim do ano letivo e depois as elimina.
             </li>
             <li>
-              Mural: a família vê apenas as publicações do ano letivo em curso. A escola as guarda por até 12 meses após o
-              fim do ano letivo e depois as elimina.
+              Mural, comunicados, enquetes, agenda e cardápio: a família vê apenas o conteúdo do ano letivo em curso
+              (e, no fim do ano, o conteúdo já preparado para o ano seguinte, quando a matrícula foi renovada). Ao fim de
+              cada ano letivo, esse conteúdo é arquivado para as famílias e o ano seguinte começa limpo, sem reabrir o
+              ano anterior; quem não renova a matrícula também perde o acesso ao conteúdo do ano encerrado. A escola
+              continua podendo consultar o histórico arquivado quando necessário e o guarda por até 12 meses após o fim
+              do ano letivo, depois o elimina, salvo prazo maior exigido por norma educacional ou legal.
+            </li>
+            <li>
+              Relatórios, rotina, frequência, notas, ficha de saúde, contratos e boletos de ano encerrado também ficam
+              só com a escola; a família acessa os do ano em curso e os documentos do ano seguinte necessários à
+              rematrícula.
             </li>
             <li>Registros de acesso: pelo menos 6 meses (Marco Civil da Internet, art. 15); sessões vencidas são apagadas automaticamente.</li>
           </ul>

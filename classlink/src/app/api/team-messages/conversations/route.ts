@@ -60,9 +60,19 @@ export async function POST(request: NextRequest) {
 
     const [userAId, userBId] = ordenarDupla(session.sub, counterpartUserId);
 
+    const existente = await prisma.teamConversation.findUnique({
+      where: { userAId_userBId: { userAId, userBId } },
+      select: { archivedAt: true },
+    });
+    if (existente?.archivedAt) {
+      return NextResponse.json(
+        { error: "Esta conversa está arquivada. Peça à direção para desarquivar antes de retomar." },
+        { status: 409 },
+      );
+    }
     const conversation = await prisma.teamConversation.upsert({
       where: { userAId_userBId: { userAId, userBId } },
-      update: { archivedAt: null },
+      update: {},
       create: { userAId, userBId, schoolId: session.schoolId },
       include: {
         userA: { select: { id: true, name: true, role: true } },

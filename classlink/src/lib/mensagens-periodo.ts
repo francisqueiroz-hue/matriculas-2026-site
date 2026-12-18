@@ -8,7 +8,7 @@ import { alunosDaFamilia, inicioDoAnoLetivo } from "@/lib/escopo-acesso";
  * nenhuma). A equipe (gestão) não usa este filtro e continua vendo tudo.
  */
 export async function inicioPeriodoMensagensFamilia(guardianId: string): Promise<Date | null> {
-  const vinculos = await alunosDaFamilia(guardianId);
+  const vinculos = (await alunosDaFamilia(guardianId)).filter((v) => v.vigenteNoAno);
   if (vinculos.length === 0) return null;
-  return inicioDoAnoLetivo(Math.min(...vinculos.map((v) => v.anoTurma)));
+  return inicioDoAnoLetivo(Math.min(...vinculos.map((v) => v.anoAcesso)));
 }

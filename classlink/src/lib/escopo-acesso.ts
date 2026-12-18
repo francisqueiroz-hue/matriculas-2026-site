@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { ehCoordenacaoNoBanco, turmasQueLeciona } from "@/lib/turmas-acesso";
 import { turmasVigentes } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente, anosVisiveisFamilia } from "@/lib/ano-letivo";
 
 /**
  * Escopo de acesso: a quais alunos e turmas cada pessoa está ligada.
@@ -26,7 +27,15 @@ import { turmasVigentes } from "@/lib/turma-no-ano";
 
 type SessaoMinima = { sub: string; role: string };
 
-export type VinculoFamilia = { studentId: string; classId: string; anoTurma: number };
+export type VinculoFamilia = {
+  studentId: string;
+  classId: string;
+  anoTurma: number;
+  /** Turma vigente é do ano corrente (ou futuro): o vínculo vale para o conteúdo deste ano. */
+  vigenteNoAno: boolean;
+  /** Corte financeiro/contrato: nunca antes do ano corrente (2026 fecha em 2027 mesmo sem troca de turma). */
+  anoAcesso: number;
+};
 
 /** Filhos ativos (não excluídos) vinculados ao responsável, com a turma vigente e o ano letivo de cada um. */
 export async function alunosDaFamilia(guardianId: string): Promise<VinculoFamilia[]> {
@@ -35,9 +44,16 @@ export async function alunosDaFamilia(guardianId: string): Promise<VinculoFamili
     select: { studentId: true, student: { select: { classId: true, class: { select: { name: true, year: true } } } } },
   });
   const vigentes = await turmasVigentes(links.map((l) => ({ id: l.studentId, classId: l.student.classId, class: l.student.class })));
+  const anoAtual = anoLetivoCorrente();
   return links.map((l) => {
     const t = vigentes.get(l.studentId)!;
-    return { studentId: l.studentId, classId: t.id, anoTurma: t.year };
+    return {
+      studentId: l.studentId,
+      classId: t.id,
+      anoTurma: t.year,
+      vigenteNoAno: t.year >= anoAtual,
+      anoAcesso: Math.max(t.year, anoAtual),
+    };
   });
 }
 
@@ -57,7 +73,13 @@ export function inicioDoAnoLetivo(ano: number): Date {
 
 /** Turmas (sem repetir) dos filhos ativos do responsável. */
 export async function turmasDaFamilia(guardianId: string): Promise<string[]> {
-  return [...new Set((await alunosDaFamilia(guardianId)).map((v) => v.classId))];
+  // Só turmas vigentes no ano corrente: turma de 2026 não acompanha a família em 2027.
+  return [...new Set((await alunosDaFamilia(guardianId)).filter((v) => v.vigenteNoAno).map((v) => v.classId))];
+}
+
+/** Vínculos que valem para o conteúdo do ano corrente (quem não renovou fica de fora). */
+export async function vinculosVigentesFamilia(guardianId: string): Promise<VinculoFamilia[]> {
+  return (await alunosDaFamilia(guardianId)).filter((v) => v.vigenteNoAno);
 }
 
 /**
@@ -76,15 +98,11 @@ export async function turmasQueAcompanha(session: SessaoMinima): Promise<string[
 
 /** Condições do Prisma para itens endereçados à escola, a uma turma ou a um aluno (campo `audience`). */
 export type CondicaoPublico =
-  | { audience: "SCHOOL"; dataCriacao?: { gte: Date } }
-  | { audience: "CLASS"; classId: { in: string[] } }
+  | { audience: "SCHOOL"; anoLetivo?: { in: number[] } }
+  | { audience: "CLASS"; classId: { in: string[] }; anoLetivo?: { gte: number } }
   | { audience: "STUDENT"; alunoId: { in: string[] } }
   | { audience: "STUDENT"; classId: { in: string[] } }
-  | {
-      audience: "STUDENT";
-      alunoId: string;
-      OR: [{ class: { year: { gte: number } } }, { classId: null; dataCriacao: { gte: Date } }];
-    };
+  | { audience: "STUDENT"; alunoId: string; anoLetivo: { gte: number } };
 
 /**
  * Visibilidade de itens com público-alvo escola/turma/aluno (comunicados e enquetes).
@@ -107,20 +125,32 @@ export async function visibilidadePorPublico(
       // Sem filho ativo, a família não vê nada (condição que não casa com nenhum registro).
       return { vinculos, condicoes: [{ audience: "CLASS", classId: { in: [] } }] };
     }
-    const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
+    const vigentes = vinculos.filter((v) => v.vigenteNoAno);
     return {
       vinculos,
       condicoes: [
-        { audience: "SCHOOL", dataCriacao: { gte: inicioDoAnoLetivo(anoMaisAntigo) } },
-        { audience: "CLASS", classId: { in: [...new Set(vinculos.map((v) => v.classId))] } },
+        // Escola toda: ano corrente e o seguinte já preparado; 2026 arquiva na virada.
+        // Sem vínculo vigente (não renovou), nenhum item da escola/turma — só individual futuro.
+        ...(vigentes.length
+          ? [
+              {
+                audience: "SCHOOL" as const,
+                anoLetivo: {
+                  in: anosVisiveisFamilia().filter((ano) => ano >= Math.min(...vigentes.map((v) => v.anoAcesso))),
+                },
+              },
+              {
+                audience: "CLASS" as const,
+                classId: { in: [...new Set(vigentes.map((v) => v.classId))] },
+                anoLetivo: { gte: Math.min(...vigentes.map((v) => v.anoAcesso)) },
+              },
+            ]
+          : []),
         ...vinculos.map(
           (v): CondicaoPublico => ({
             audience: "STUDENT",
             alunoId: v.studentId,
-            OR: [
-              { class: { year: { gte: v.anoTurma } } },
-              { classId: null, dataCriacao: { gte: inicioDoAnoLetivo(v.anoTurma) } },
-            ],
+            anoLetivo: { gte: v.anoAcesso },
           }),
         ),
       ],

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { AuthError, requireSession } from "@/lib/session";
 import { exigirArea, papelDaSessao } from "@/lib/visibilidade-server";
 import { turmaVigente } from "@/lib/turma-no-ano";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 export type PapelRotina = "ESCOLA" | "FAMILIA";
 
@@ -44,6 +45,8 @@ export async function acessoRotina(studentId: string) {
   // Família: turma VIGENTE (a do ano corrente): quem já foi passado para 2027 segue com a rotina
   // de 2026 até 31/12 e, a partir de 2027, só a de 2027 (Francis, 08/12/2026).
   const aluno = papel === "FAMILIA" ? { ...cadastro, class: await turmaVigente(cadastro) } : cadastro;
+  // Ano encerrado arquiva para a família: sem turma vigente no ano corrente, sem rotina.
+  if (papel === "FAMILIA" && aluno.class.year < anoLetivoCorrente()) throw new AuthError("Aluno não encontrado", 404);
   return { session, papel, aluno };
 }
 

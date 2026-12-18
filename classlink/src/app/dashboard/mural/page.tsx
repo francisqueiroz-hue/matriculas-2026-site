@@ -8,6 +8,7 @@ import { juntarPaginas } from "@/lib/paginacao";
 import { PostCard, type PostItem } from "@/components/PostCard";
 import { PostComposer } from "@/components/PostComposer";
 import { IndiqueFamiliaCard } from "@/components/IndiqueFamiliaCard";
+import { FiltroAnoArquivo } from "@/components/FiltroAnoArquivo";
 
 type PaginaPosts = { posts: PostItem[]; nextCursor: string | null };
 
@@ -17,22 +18,26 @@ export default function MuralPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [anoArquivo, setAnoArquivo] = useState("");
+  const equipe = user.role !== "GUARDIAN";
 
   useEffect(() => {
-    apiJson<PaginaPosts>("/api/posts")
+    apiJson<PaginaPosts>(`/api/posts${equipe && anoArquivo ? `?ano=${anoArquivo}` : ""}`)
       .then((data) => {
         setPosts(data.posts);
         setNextCursor(data.nextCursor);
       })
       .catch(() => setErro("Não foi possível carregar os avisos. Atualize a página."));
-  }, []);
+  }, [equipe, anoArquivo]);
 
   async function carregarMais() {
     if (!nextCursor || carregandoMais) return;
     setCarregandoMais(true);
     setErro(null);
     try {
-      const data = await apiJson<PaginaPosts>(`/api/posts?cursor=${encodeURIComponent(nextCursor)}`);
+      const data = await apiJson<PaginaPosts>(
+        `/api/posts?cursor=${encodeURIComponent(nextCursor)}${equipe && anoArquivo ? `&ano=${anoArquivo}` : ""}`,
+      );
       setPosts((prev) => juntarPaginas(prev ?? [], data.posts));
       setNextCursor(data.nextCursor);
     } catch {
@@ -47,6 +52,8 @@ export default function MuralPage() {
       <h1 className="text-xl font-bold">Mural de avisos</h1>
 
       <IndiqueFamiliaCard />
+
+      {equipe && <FiltroAnoArquivo ano={anoArquivo} onChange={setAnoArquivo} />}
 
       {podePublicar(perfilAcessoDe(user)) && (
         <PostComposer onCreated={(post) => setPosts((prev) => [post, ...(prev ?? [])])} />

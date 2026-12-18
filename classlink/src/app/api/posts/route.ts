@@ -10,6 +10,8 @@ import { filtroDeVisibilidadeMural } from "@/lib/visibilidade-posts";
 import { SELECT_PESSOA, pessoaParaQuemVe } from "@/lib/nome-institucional";
 import { exigirTurmaPublicavel } from "@/lib/turmas-acesso";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { anoLetivoCorrente, resolverAnoConteudo } from "@/lib/ano-letivo";
+import { responsaveisDoItem } from "@/lib/publico-ano";
 import { validarMidiaDoAviso } from "@/lib/midia-aviso";
 
 /**
@@ -32,6 +34,8 @@ export async function GET(request: NextRequest) {
     await exigirArea(session, "MURAL");
     const cursor = request.nextUrl.searchParams.get("cursor") ?? undefined;
     const classIdFilter = request.nextUrl.searchParams.get("classId") ?? undefined;
+    const anoParam = Number(request.nextUrl.searchParams.get("ano"));
+    const anoFiltro = session.role !== "GUARDIAN" && Number.isInteger(anoParam) && anoParam > 2000 ? anoParam : undefined;
 
     // Família: turmas atuais dos filhos + escola toda só do ano da turma mais antiga em diante
     // (fechamento do ano anterior); equipe como antes.
@@ -41,6 +45,7 @@ export async function GET(request: NextRequest) {
       where: {
         schoolId: session.schoolId,
         ...(classIdFilter ? { classId: classIdFilter } : {}),
+        ...(anoFiltro ? { anoLetivo: anoFiltro } : {}),
         ...filtro,
       },
       include: {
@@ -83,17 +88,20 @@ export async function POST(request: NextRequest) {
     const midia = validarMidiaDoAviso(body, session.schoolId);
 
     let classId: string | null = null;
+    let anoDaTurma: number | null = null;
     if (body.audience === "CLASS") {
       if (!body.classId) return NextResponse.json({ error: "classId obrigatório" }, { status: 400 });
-      await exigirTurmaPublicavel(session, body.classId);
+      anoDaTurma = (await exigirTurmaPublicavel(session, body.classId)).year;
       classId = body.classId;
     }
+    const anoLetivo = resolverAnoConteudo(body.anoLetivo, anoDaTurma);
 
     const post = await prisma.post.create({
       data: {
         title: body.title,
         body: body.body,
         audience: body.audience,
+        anoLetivo,
         classId,
         mediaUrl: midia.mediaUrl,
         mediaType: midia.mediaType,
@@ -105,21 +113,15 @@ export async function POST(request: NextRequest) {
       include: { author: { select: { id: true, name: true, role: true } }, class: { select: { id: true, name: true } } },
     });
 
-    const recipients = await prisma.user.findMany({
-      where: {
-        schoolId: session.schoolId,
-        role: "GUARDIAN",
-        active: true,
-        ...(classId
-          ? { studentLinks: { some: { student: { classId, deletedAt: null } } } }
-          : {}),
-      },
-      select: { id: true },
-    });
+    // Turma do ano seguinte preparada em dezembro ainda é invisível para a família: sem push agora.
+    const recipientIds =
+      body.audience === "CLASS" && anoLetivo > anoLetivoCorrente()
+        ? []
+        : await responsaveisDoItem({ schoolId: session.schoolId, audience: body.audience, classId, anoLetivo });
     // after: na Vercel, trabalho solto com "void" pode ser cortado ao responder.
     after(() =>
       notifyUsers(
-        recipients.map((r) => r.id),
+        recipientIds,
         { title: `Novo aviso: ${post.title}`, body: post.body.slice(0, 120), url: "/dashboard/mural" },
       ).catch((err) => console.error("push notify failed", err)),
     );

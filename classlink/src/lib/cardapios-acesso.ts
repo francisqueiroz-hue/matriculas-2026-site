@@ -3,6 +3,7 @@ import { perfilDoUsuario } from "@/lib/permissoes-mensagens";
 import { getSignedMediaUrl } from "@/lib/firebase-storage";
 import { dateParaData, type ConteudoCardapio } from "@/lib/cardapios";
 import { alunosDaFamilia, turmasDaFamilia } from "@/lib/escopo-acesso";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 import { turmasQueLeciona } from "@/lib/turmas-acesso";
 
 /** Cardápios são cadastrados pela gestão (direção e coordenação). */
@@ -30,12 +31,11 @@ export async function escopoVisivelCardapios(
   session: { sub: string; role: string },
 ): Promise<{ turmas: string[] | null; desdeEscola: Date | null; semFilhoAtivo: boolean }> {
   if (session.role === "GUARDIAN") {
-    const vinculos = await alunosDaFamilia(session.sub);
+    const vinculos = (await alunosDaFamilia(session.sub)).filter((v) => v.vigenteNoAno);
     if (vinculos.length === 0) return { turmas: [], desdeEscola: null, semFilhoAtivo: true };
-    const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
     return {
       turmas: [...new Set(vinculos.map((v) => v.classId))],
-      desdeEscola: new Date(Date.UTC(anoMaisAntigo, 0, 1)),
+      desdeEscola: new Date(Date.UTC(Math.max(anoLetivoCorrente(), Math.min(...vinculos.map((v) => v.anoAcesso))), 0, 1)),
       semFilhoAtivo: false,
     };
   }

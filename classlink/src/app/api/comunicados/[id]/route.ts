@@ -14,11 +14,9 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/comunic
     await exigirArea(session, "COMUNICADOS");
     const { id } = await ctx.params;
 
-    // Família só abre comunicado visível para ela (mesmas condições da lista, com o
-    // fechamento do ano anterior): fora do público é 404, como se não existisse.
-    // Equipe segue vendo qualquer comunicado da escola, como antes.
-    const { condicoes } =
-      session.role === "GUARDIAN" ? await visibilidadePorPublico(session) : { condicoes: undefined };
+    // Família e professor/auxiliar só abrem comunicado do próprio escopo (mesmas condições
+    // da lista, com o fechamento do ano anterior): fora do público é 404. Gestão: tudo.
+    const { condicoes } = await visibilidadePorPublico(session);
     const comunicado = await prisma.comunicado.findFirst({
       where: { id, schoolId: session.schoolId, ...(condicoes ? { OR: condicoes } : {}) },
       include: {

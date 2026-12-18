@@ -1,4 +1,5 @@
-import { alunosDaFamilia, inicioDoAnoLetivo, turmasQueAcompanha } from "@/lib/escopo-acesso";
+import { alunosDaFamilia, turmasQueAcompanha } from "@/lib/escopo-acesso";
+import { anosVisiveisFamilia } from "@/lib/ano-letivo";
 
 /**
  * Turmas cujos avisos (inclusive o cardápio da turma) a pessoa pode ver no Mural.
@@ -21,13 +22,19 @@ export function filtroDeVisibilidade(turmas: string[] | null) {
  */
 export async function filtroDeVisibilidadeMural(session: { sub: string; role: string }) {
   if (session.role !== "GUARDIAN") return filtroDeVisibilidade(await turmasQueAcompanha(session));
-  const vinculos = await alunosDaFamilia(session.sub);
+  const vinculos = (await alunosDaFamilia(session.sub)).filter((v) => v.vigenteNoAno);
   if (vinculos.length === 0) return { id: { in: [] as string[] } };
-  const anoMaisAntigo = Math.min(...vinculos.map((v) => v.anoTurma));
   return {
     OR: [
-      { audience: "SCHOOL" as const, createdAt: { gte: inicioDoAnoLetivo(anoMaisAntigo) } },
-      { audience: "CLASS" as const, classId: { in: [...new Set(vinculos.map((v) => v.classId))] } },
+      {
+        audience: "SCHOOL" as const,
+        anoLetivo: { in: anosVisiveisFamilia().filter((ano) => ano >= Math.min(...vinculos.map((v) => v.anoAcesso))) },
+      },
+      {
+        audience: "CLASS" as const,
+        classId: { in: [...new Set(vinculos.map((v) => v.classId))] },
+        anoLetivo: { gte: Math.min(...vinculos.map((v) => v.anoAcesso)) },
+      },
     ],
   };
 }

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const prismaMock = vi.hoisted(() => ({
   post: { create: vi.fn(), findMany: vi.fn() },
   user: { findMany: vi.fn(async () => []) },
+  guardianStudent: { findMany: vi.fn(async () => []) },
+  alunoTurmaAno: { findMany: vi.fn(async () => []) },
 }));
 vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
