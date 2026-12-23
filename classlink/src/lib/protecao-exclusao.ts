@@ -51,3 +51,9 @@ export function textoSenhaNaoEnviada(motivo: string | undefined, senha: string |
   if (senha) return `${inicio} Senha provisória: ${senha} — ${complemento}`.trim();
   return `${inicio} A senha não aparece aqui por segurança: peça à direção para gerar e entregar a senha.`.trim();
 }
+
+/**
+ * Histórico (AlteracaoCadastro) de quem da escola registrou ou revogou um consentimento LGPD na
+ * ficha da matrícula. entidadeId = aluno; campo = finalidade.
+ */
+export const ENTIDADE_CONSENTIMENTO = "ALUNO_CONSENTIMENTO";
