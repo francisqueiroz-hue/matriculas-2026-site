@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const tx = vi.hoisted(() => ({ consentimentoLgpd: { updateMany: vi.fn(), create: vi.fn() } }));
+const tx = vi.hoisted(() => ({ consentimentoLgpd: { updateMany: vi.fn(), create: vi.fn() }, alteracaoCadastro: { create: vi.fn() } }));
 const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn(),
   student: { findFirst: vi.fn(), findMany: vi.fn() },
   matriculaDocumento: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
-  consentimentoLgpd: { findMany: vi.fn(), updateMany: vi.fn() },
+  consentimentoLgpd: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
   contrato: { findMany: vi.fn() },
   user: { findUnique: vi.fn() },
   classTeacher: { findFirst: vi.fn(), findMany: vi.fn() },
@@ -17,7 +17,7 @@ const pushMock = vi.hoisted(() => ({ notifyUsers: vi.fn() }));
 vi.mock("@/lib/visibilidade-server", () => ({ exigirArea: async () => {} }));
 vi.mock("@/lib/push", () => pushMock);
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
-const sessaoMock = vi.hoisted(() => ({ atual: { sub: "u1", role: "ADMIN", schoolId: "s1" } as { sub: string; role: string; schoolId: string } }));
+const sessaoMock = vi.hoisted(() => ({ atual: { sub: "u1", role: "ADMIN", schoolId: "s1" } as { sub: string; role: string; schoolId: string; name?: string } }));
 vi.mock("@/lib/session", () => ({
   requireRole: vi.fn(async (...roles: string[]) => {
     if (!roles.includes(sessaoMock.atual.role)) {
@@ -56,7 +56,7 @@ const req = (url: string, metodo = "GET", corpo?: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  sessaoMock.atual = { sub: "u1", role: "ADMIN", schoolId: "s1" };
+  sessaoMock.atual = { sub: "u1", role: "ADMIN", schoolId: "s1", name: "Direção Teste" };
   prismaMock.student.findFirst.mockResolvedValue(aluno);
   prismaMock.matriculaDocumento.findMany.mockResolvedValue([]);
   prismaMock.consentimentoLgpd.findMany.mockResolvedValue([]);
@@ -172,6 +172,15 @@ describe("consentimentos", () => {
       consentidoPorId: "g1",
       consentidoPorNome: "Ana Souza",
     });
+    // Quem da escola registrou fica no histórico.
+    expect(tx.alteracaoCadastro.create.mock.calls[0][0].data).toMatchObject({
+      entidade: "ALUNO_CONSENTIMENTO",
+      entidadeId: "a1",
+      campo: "USO_DE_IMAGEM",
+      porUserId: "u1",
+      porNome: "Direção Teste",
+    });
+    expect(tx.alteracaoCadastro.create.mock.calls[0][0].data.valorNovo).toContain("Ana Souza");
   });
 
   it("recusa responsável que não é deste aluno", async () => {
@@ -183,12 +192,21 @@ describe("consentimentos", () => {
     expect(tx.consentimentoLgpd.create).not.toHaveBeenCalled();
   });
 
-  it("revogar preenche revogadoEm (nunca apaga) e só uma vez", async () => {
-    prismaMock.consentimentoLgpd.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+  it("revogar preenche revogadoEm (nunca apaga), registra quem revogou e só uma vez", async () => {
+    prismaMock.consentimentoLgpd.findFirst
+      .mockResolvedValueOnce({ finalidade: "USO_DE_IMAGEM", versaoTexto: "v1" })
+      .mockResolvedValueOnce(null);
+    tx.consentimentoLgpd.updateMany.mockResolvedValueOnce({ count: 1 });
     expect((await revogar(req("/x", "DELETE"), ctx)).status).toBe(200);
-    const args = prismaMock.consentimentoLgpd.updateMany.mock.calls[0][0];
+    const args = tx.consentimentoLgpd.updateMany.mock.calls[0][0];
     expect(args.where).toMatchObject({ id: "c1", studentId: "a1", schoolId: "s1", revogadoEm: null });
     expect(args.data.revogadoEm).toBeInstanceOf(Date);
+    expect(tx.alteracaoCadastro.create.mock.calls[0][0].data).toMatchObject({
+      entidade: "ALUNO_CONSENTIMENTO",
+      campo: "USO_DE_IMAGEM",
+      valorNovo: "revogado pela escola",
+      porUserId: "u1",
+    });
     expect((await revogar(req("/x", "DELETE"), ctx)).status).toBe(404);
   });
 });
