@@ -456,7 +456,7 @@ export default function CalendarioPage() {
                 </ul>
                 <p className="py-1 text-center text-xs font-bold print:text-[10px]">
                   {diasLetivos === 0 && mes === 1
-                    ? "Colônia de férias (não letivo)"
+                    ? "Início das atividades escolares (não letivo)"
                     : `Dias Letivos: ${diasLetivos}`}
                 </p>
               </section>

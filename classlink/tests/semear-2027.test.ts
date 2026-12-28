@@ -20,14 +20,14 @@ import { conteudoCardapioSchema } from "@/lib/cardapios";
 // Recorte fiel do Calendário 2027 gravado (01/02 a 10/12, 200 dias letivos).
 const CALENDARIO: EventoCalendarioSemeadura[] = [
   { inicio: "2027-01-01", fim: "2027-01-01", descricao: "Confraternização Universal", tipo: "FERIADO", contaLetivo: false },
-  { inicio: "2027-01-04", fim: "2027-01-29", descricao: "Colônia de férias", tipo: "FERIAS", contaLetivo: false },
+  { inicio: "2027-01-04", fim: "2027-01-29", descricao: "Início das atividades escolares", tipo: "FERIAS", contaLetivo: false },
   { inicio: "2027-02-01", fim: "2027-02-01", descricao: "Início do ano letivo (Educação Infantil e Fundamental I)", tipo: "AULAS", contaLetivo: true },
   { inicio: "2027-02-08", fim: "2027-02-08", descricao: "Recesso escolar (Carnaval)", tipo: "RECESSO", contaLetivo: false },
   { inicio: "2027-02-09", fim: "2027-02-09", descricao: "Carnaval", tipo: "FERIADO", contaLetivo: false },
   { inicio: "2027-02-10", fim: "2027-02-12", descricao: "Recesso escolar", tipo: "RECESSO", contaLetivo: false },
   { inicio: "2027-03-26", fim: "2027-03-26", descricao: "Sexta-feira Santa", tipo: "FERIADO", contaLetivo: false },
   { inicio: "2027-05-19", fim: "2027-05-19", descricao: "Conselho de classe do Fundamental I (recesso)", tipo: "CONSELHO", contaLetivo: false },
-  { inicio: "2027-07-05", fim: "2027-07-16", descricao: "Férias escolares e colônia de férias", tipo: "FERIAS", contaLetivo: false },
+  { inicio: "2027-07-05", fim: "2027-07-16", descricao: "Férias escolares", tipo: "FERIAS", contaLetivo: false },
   { inicio: "2027-10-11", fim: "2027-10-11", descricao: "Dia letivo normal", tipo: "OUTRO", contaLetivo: true },
   { inicio: "2027-10-12", fim: "2027-10-12", descricao: "Dia da Padroeira do Brasil", tipo: "FERIADO", contaLetivo: false },
   { inicio: "2027-12-10", fim: "2027-12-10", descricao: "Encerramento do ano letivo", tipo: "AULAS", contaLetivo: true },
@@ -76,9 +76,9 @@ describe("agenda 2027 a partir do calendário", () => {
       expect(e.visibleFrom.getTime()).toBe(visualizacaoAgenda2027(inicio).getTime());
     }
     expect(eventos.every((e) => e.description === "Calendário Escolar 2027")).toBe(true);
-    const colonia = eventos.find((e) => e.title === "Colônia de férias")!;
-    expect(colonia.startsAt.toISOString()).toBe("2027-01-04T12:00:00.000Z");
-    expect(colonia.endsAt?.toISOString()).toBe("2027-01-29T12:00:00.000Z");
+    const inicioAtividades = eventos.find((e) => e.title === "Início das atividades escolares")!;
+    expect(inicioAtividades.startsAt.toISOString()).toBe("2027-01-04T12:00:00.000Z");
+    expect(inicioAtividades.endsAt?.toISOString()).toBe("2027-01-29T12:00:00.000Z");
     const inicio = eventos.find((e) => e.title.startsWith("Início do ano letivo"))!;
     expect(inicio.endsAt).toBeNull();
     expect(eventos.some((e) => e.title === "Dia letivo normal")).toBe(false);

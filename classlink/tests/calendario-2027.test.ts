@@ -52,6 +52,7 @@ describe("calendário escolar 2027 (datas semeadas)", () => {
   it("traz as datas-base de 2027 (início, Carnaval, feriados, férias e encerramento)", () => {
     const textos = eventos.map((e) => `${e.inicio} ${e.descricao}`);
     for (const trecho of [
+      "2027-01-04 Início das atividades escolares",
       "2027-02-01 Início do ano letivo (Educação Infantil e Fundamental I)",
       "2027-02-09 Carnaval",
       "2027-03-26 Sexta-feira Santa",
@@ -91,7 +92,7 @@ describe("calendário escolar 2027 (datas semeadas)", () => {
       "2027-02-06",
       "2027-02-07",
     ]);
-    // Reunião durante a colônia de férias: cor da reunião, como no modelo impresso.
+    // Reunião durante o início das atividades escolares: cor da reunião, como no modelo impresso.
     expect(tipoDoDia(eventos, "2027-01-28")).toBe("REUNIAO");
     expect(tipoDoDia(eventos, "2027-01-20")).toBe("FERIAS");
     expect(tipoDoDia(eventos, "2027-02-09")).toBe("FERIADO");
