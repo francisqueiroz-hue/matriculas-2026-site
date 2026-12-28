@@ -52,7 +52,7 @@ export const ROTULO_TIPO_CALENDARIO: Record<TipoEventoCalendario, string> = {
   AULAS: "Início/reinício/encerramento",
   FERIADO: "Feriado",
   RECESSO: "Recesso/sem atividades",
-  FERIAS: "Colônia/férias",
+  FERIAS: "Férias",
   REUNIAO: "Reunião de pais",
   AVALIACAO: "Testes/provas/recuperação EF1",
   FESTA: "Festa/sábado letivo",
@@ -88,7 +88,7 @@ export const TEXTO_BRANCO_TIPO: Record<TipoEventoCalendario, boolean> = {
 
 /**
  * Quando dois eventos caem no mesmo dia, a cor da grade é a do tipo mais importante
- * (ex.: reunião durante a colônia de férias aparece na cor da reunião, como no modelo).
+ * (ex.: reunião durante o início das atividades escolares aparece na cor da reunião, como no modelo).
  */
 const PRIORIDADE_TIPO: Record<TipoEventoCalendario, number> = {
   FERIADO: 9,
@@ -284,7 +284,7 @@ export const CALENDARIO_2027_SEMENTE: { inicioLetivo: string; fimLetivo: string;
   fimLetivo: "2027-12-10",
   eventos: [
     semente("2027-01-01", "2027-01-01", "Confraternização Universal", "FERIADO", false),
-    semente("2027-01-04", "2027-01-29", "Colônia de férias", "FERIAS", false),
+    semente("2027-01-04", "2027-01-29", "Início das atividades escolares", "FERIAS", false),
     semente("2027-01-28", "2027-01-29", "Reunião de pais do Fundamental I", "REUNIAO", true),
 
     semente("2027-02-01", "2027-02-01", "Início do ano letivo (Educação Infantil e Fundamental I)", "AULAS", true),
@@ -318,7 +318,7 @@ export const CALENDARIO_2027_SEMENTE: { inicioLetivo: string; fimLetivo: string;
     semente("2027-06-28", "2027-07-02", "Reunião de pais da Educação Infantil", "REUNIAO", true),
 
     semente("2027-07-03", "2027-07-03", "Festa dos Avós (sábado letivo)", "FESTA", true),
-    semente("2027-07-05", "2027-07-16", "Férias escolares e colônia de férias", "FERIAS", false),
+    semente("2027-07-05", "2027-07-16", "Férias escolares", "FERIAS", false),
     semente("2027-07-19", "2027-07-19", "Reinício das atividades escolares", "AULAS", true),
     semente("2027-07-26", "2027-07-26", "Dia dos Avós", "OUTRO", true),
     semente("2027-07-31", "2027-07-31", "Mostra Pedagógica (sábado letivo)", "FESTA", true),
