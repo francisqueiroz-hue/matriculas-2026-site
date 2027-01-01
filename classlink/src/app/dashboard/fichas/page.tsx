@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCurrentUser } from "@/components/UserContext";
 import { apiJson } from "@/lib/api-client";
-import { anoLetivoCorrente, anosDoSeletorArquivo, PRIMEIRO_ANO_LETIVO } from "@/lib/ano-letivo";
+import { anoLetivoCorrente, anosDoSeletorArquivo, PRIMEIRO_ANO_LETIVO, ultimoAnoLiberado } from "@/lib/ano-letivo";
 import { FINALIDADES, ROTULO_ETAPA, ROTULO_FINALIDADE, type Etapa, type Finalidade, type ItemChecklist, type TermoImagemContrato, type TipoDocumento } from "@/lib/ficha-matricula";
 
 interface AlunoResumo {
@@ -58,7 +58,9 @@ function FichasConteudo() {
   const pathname = usePathname();
   const params = useSearchParams();
   const alunoId = params.get("aluno");
-  const [ano, setAno] = useState<number>(() => Math.max(Number(params.get("ano")) || anoAtual(), PRIMEIRO_ANO_LETIVO));
+  const [ano, setAno] = useState<number>(() =>
+    Math.min(Math.max(Number(params.get("ano")) || anoAtual(), PRIMEIRO_ANO_LETIVO), ultimoAnoLiberado()),
+  );
 
   const abrir = useCallback(
     (id: string | null) => {

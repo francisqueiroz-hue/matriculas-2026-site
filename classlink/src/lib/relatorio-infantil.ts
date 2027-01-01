@@ -116,6 +116,22 @@ export function turmaDoFundamentalI(turma: string | null | undefined): boolean {
 export const MENSAGEM_SO_INFANTIL = "O relatório individual é só para alunos da Educação Infantil. No Fundamental I, use a aba Notas.";
 export const MENSAGEM_NOTAS_SO_FUNDAMENTAL = "Notas e boletim são só do Fundamental I. Na Educação Infantil, use o Relatório individual.";
 
+/**
+ * Último ano letivo liberado para preparo/seletores (Francis, 01/01/2027): 2028 ainda não
+ * entra em nenhum local — ficam só 2027 e 2026 arquivado. Para preparar o ano seguinte no
+ * fim de 2027 (rematrícula 2028), subir este teto com aprovação da direção. O ano corrente
+ * sempre entra quando ele chega, mesmo se o teto não tiver sido subido. Fica aqui (e é
+ * reexportado por ano-letivo.ts) para relatório e demais seletores usarem o mesmo teto
+ * sem import circular.
+ */
+export const ULTIMO_ANO_LETIVO = 2027;
+
+/** Teto efetivo hoje: o seguinte só aparece se já estiver liberado (ou se já for o corrente). */
+export function ultimoAnoLiberado(agora: Date = new Date()): number {
+  const atual = anoAtualNaEscola(agora);
+  return Math.max(atual, Math.min(atual + 1, ULTIMO_ANO_LETIVO));
+}
+
 /** Ano no fuso da escola. */
 export function anoAtualNaEscola(agora: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric" }).format(agora));
@@ -129,13 +145,14 @@ export function semestreAtualNaEscola(agora: Date = new Date()): Semestre {
 
 /**
  * Escrita da escola (lançar, editar, liberar, recolher, excluir) é permitida até o ano
- * seguinte (Francis, 08/12/2026). Ano anterior com relatório lançado continua editável pela
+ * seguinte já liberado (Francis, 08/12/2026; 2028 fora até nova liberação, 01/01/2027).
+ * Ano anterior com relatório lançado continua editável pela
  * escola, para completar informação que faltou, visualizar e baixar; a rota só não cria
  * relatório em ano anterior vazio. A família, porém, perde o acesso ao ano anterior, mesmo
  * com o aluno matriculado (quem não baixou, não baixa mais).
  */
 export function anoPermitido(ano: number, agora: Date = new Date()): boolean {
-  return Number.isInteger(ano) && ano <= anoAtualNaEscola(agora) + 1;
+  return Number.isInteger(ano) && ano <= ultimoAnoLiberado(agora);
 }
 
 /** Ano anterior ao corrente (a escola pode consultar, completar, editar e baixar). */
@@ -144,15 +161,15 @@ export function anoAnterior(ano: number, agora: Date = new Date()): boolean {
 }
 
 /**
- * Anos do seletor da equipe: o corrente e o seguinte sempre; ano anterior só aparece se houver
- * relatório lançado nele (para a escola consultar, completar, editar e baixar). Hoje, dez/2026:
- * 2026 e 2027, sem 2025 (não há relatório de 2025). Em jan/2027, havendo relatório de 2026:
- * 2026, 2027 e 2028.
+ * Anos do seletor da equipe: o corrente e o seguinte já liberado; ano anterior só aparece se
+ * houver relatório lançado nele (para a escola consultar, completar, editar e baixar).
+ * Dez/2026: 2026 e 2027, sem 2025 (não há relatório de 2025). Jan/2027, havendo relatório
+ * de 2026: 2026 arquivado e 2027 — 2028 não entra (Francis, 01/01/2027).
  */
 export function anosDoSeletorRelatorio(anosComRelatorio: number[], agora: Date = new Date()): number[] {
   const atual = anoAtualNaEscola(agora);
   const anteriores = anosComRelatorio.filter((a) => Number.isInteger(a) && a >= 2026 && a < atual);
-  return [...new Set([...anteriores, atual, atual + 1])].sort((a, b) => a - b);
+  return [...new Set([...anteriores, atual, ultimoAnoLiberado(agora)])].sort((a, b) => a - b);
 }
 
 /**

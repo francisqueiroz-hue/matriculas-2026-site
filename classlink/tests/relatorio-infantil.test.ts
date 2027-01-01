@@ -386,15 +386,18 @@ describe("anos do seletor e ano anterior editável pela escola (Francis, 08/12/2
     expect(anoAnterior(2026, janeiro2027)).toBe(true);
     expect(anoAnterior(2027, janeiro2027)).toBe(false);
     expect(anoAnterior(2028, janeiro2027)).toBe(false);
+    // 2028 ainda não liberado (Francis, 01/01/2027): nem escrita da escola.
+    expect(anoPermitido(2028, janeiro2027)).toBe(false);
   });
 
-  it("seletor: atual e seguinte sempre; anterior só se houver relatório lançado nele", () => {
+  it("seletor: atual e seguinte liberado; anterior só se houver relatório lançado nele", () => {
     // Hoje, dez/2026, sem relatório de 2025: só 2026 e 2027.
     expect(anosDoSeletorRelatorio([], dezembro2026)).toEqual([2026, 2027]);
     expect(anosDoSeletorRelatorio([2026], dezembro2026)).toEqual([2026, 2027]);
-    // Em jan/2027, havendo relatório de 2026, ele aparece para consulta da escola.
-    expect(anosDoSeletorRelatorio([2026], janeiro2027)).toEqual([2026, 2027, 2028]);
-    expect(anosDoSeletorRelatorio([], janeiro2027)).toEqual([2027, 2028]);
+    // Em jan/2027, havendo relatório de 2026, ele aparece arquivado para consulta da
+    // escola; 2028 não entra em nenhum local (Francis, 01/01/2027).
+    expect(anosDoSeletorRelatorio([2026], janeiro2027)).toEqual([2026, 2027]);
+    expect(anosDoSeletorRelatorio([], janeiro2027)).toEqual([2027]);
   });
 
   it("ano da família: o ano corrente do calendário, sem depender da turma do aluno", () => {
@@ -436,12 +439,20 @@ describe("anos do seletor e ano anterior editável pela escola (Francis, 08/12/2
     });
   });
 
-  it("liberar relatório do ano seguinte não avisa a família (ela só abre quando o calendário virar)", async () => {
-    prismaMock.relatorioInfantil.findUnique.mockResolvedValue({ conteudo: completo(), liberadoEm: null, familiaAvisadaEm: null });
-    const liberar = await PATCH(req("PATCH", { ano: ANO + 1, semestre: 1, acao: "LIBERAR" }), ctx);
-    expect(liberar.status).toBe(200);
-    expect((await liberar.json()).familiaAvisada).toBe(false);
-    expect(pushMock.notifyUsers).not.toHaveBeenCalled();
+  it("liberar relatório do ano seguinte liberado não avisa a família (ela só abre na virada)", async () => {
+    // Cenário de preparo: dez/2026 liberando 2027. Em jan/2027, 2028 não está liberado
+    // (Francis, 01/01/2027), então o ano seguinte aqui é fixo, não ANO + 1 da data real.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T12:00:00-03:00"));
+    try {
+      prismaMock.relatorioInfantil.findUnique.mockResolvedValue({ conteudo: completo(), liberadoEm: null, familiaAvisadaEm: null });
+      const liberar = await PATCH(req("PATCH", { ano: 2027, semestre: 1, acao: "LIBERAR" }), ctx);
+      expect(liberar.status).toBe(200);
+      expect((await liberar.json()).familiaAvisada).toBe(false);
+      expect(pushMock.notifyUsers).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ano anterior vazio não é criado pela API (ele nem aparece no seletor)", async () => {

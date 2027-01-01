@@ -10,7 +10,7 @@
 // Nada é criado para dezembro/2026 ou meses fora do contrato; mês que a escola já lançou com
 // outro valor não é tocado.
 import { prisma } from "@/lib/prisma";
-import { anoLetivoCorrente } from "@/lib/ano-letivo";
+import { anoLetivoCorrente, ultimoAnoLiberado } from "@/lib/ano-letivo";
 import { escolaEhDemonstracao } from "@/lib/escola-demonstracao";
 import { alunoLiberadoNoInter, isBancoInterConfigured } from "@/lib/banco-inter";
 import { camposFaltandoNoEndereco, emitirBoletoNoInter } from "@/lib/boleto-emissao";
@@ -107,7 +107,13 @@ export async function estadoBoletosDoAno(guardianId: string, schoolId: string, h
     const contrato = contratos.find((c) => c.studentId === aluno.id);
     const vazio = { studentId: aluno.id, alunoNome: aluno.name, parcela: null, meses: [] as MesDoAno[] };
     if (!contrato) {
-      resultado.push({ ...vazio, anoLetivo: Math.max(aluno.class.year, anoAtual + 1), bloqueio: "O contrato do próximo ano ainda não está assinado." });
+      // Sem contrato do ano liberado: o ano mostrado é esse (2027 em jan/2027), nunca
+      // o seguinte ainda não liberado (2028 — Francis, 01/01/2027).
+      resultado.push({
+        ...vazio,
+        anoLetivo: Math.min(Math.max(aluno.class.year, anoAtual + 1), ultimoAnoLiberado(hoje)),
+        bloqueio: "O contrato do próximo ano ainda não está assinado.",
+      });
       continue;
     }
     const destino = destinos.get(aluno.id);

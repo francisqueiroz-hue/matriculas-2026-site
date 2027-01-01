@@ -9,7 +9,7 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@prisma/client", () => ({ Prisma: {} }));
 
-import { anosDoSeletorArquivo, filtrarAnosReais, resolverAnoConteudo } from "@/lib/ano-letivo";
+import { anosDoSeletorArquivo, anosDoSeletorConteudo, filtrarAnosReais, resolverAnoConteudo } from "@/lib/ano-letivo";
 import { visibilidadePorPublico } from "@/lib/escopo-acesso";
 import { publicoDoItem } from "@/lib/publico-ano";
 
@@ -31,16 +31,24 @@ describe("ano letivo do conteúdo novo", () => {
     expect(() => resolverAnoConteudo(undefined, 2025, dez2026)).toThrow(/já está arquivado/);
     expect(() => resolverAnoConteudo(2028, null, dez2026)).toThrow(/ano corrente ou do ano seguinte/);
   });
+
+  it("jan/2027: 2028 ainda não liberado em nenhum local (Francis, 01/01/2027)", () => {
+    expect(resolverAnoConteudo(2027, null, jan2027)).toBe(2027);
+    expect(() => resolverAnoConteudo(2028, null, jan2027)).toThrow(/ainda não foi liberado/);
+    expect(() => resolverAnoConteudo(undefined, 2028, jan2027)).toThrow(/ainda não foi liberado/);
+    expect(anosDoSeletorConteudo([2026, 2027, 2028], jan2027)).toEqual([2027]);
+    expect(anosDoSeletorConteudo([2026, 2027], dez2026)).toEqual([2026, 2027]);
+  });
 });
 
 describe("seletor de ano: sem arquivado inventado", () => {
-  it("dez/2026 mostra só 2027 e 2026; jan/2027, 2028, 2027 e 2026 arquivado", () => {
+  it("dez/2026 e jan/2027 mostram só 2027 e 2026 arquivado, sem 2028", () => {
     expect(anosDoSeletorArquivo(dez2026)).toEqual([2027, 2026]);
-    expect(anosDoSeletorArquivo(jan2027)).toEqual([2028, 2027, 2026]);
+    expect(anosDoSeletorArquivo(jan2027)).toEqual([2027, 2026]);
   });
 
   it("anos vindos de dados: 2025/2024 fora, duplicados fora, ordem decrescente", () => {
-    expect(filtrarAnosReais([2025, 2026, 2024, 2027, 2026])).toEqual([2027, 2026]);
+    expect(filtrarAnosReais([2025, 2026, 2024, 2027, 2026, 2028], jan2027)).toEqual([2027, 2026]);
   });
 });
 
@@ -65,7 +73,7 @@ describe("arquivo na virada: família", () => {
     ]);
     const { condicoes } = await visibilidadePorPublico(familia);
     expect(condicoes).toEqual([
-      { audience: "SCHOOL", anoLetivo: { in: [2027, 2028] } },
+      { audience: "SCHOOL", anoLetivo: { in: [2027] } },
       { audience: "CLASS", classId: { in: ["t2027"] }, anoLetivo: { gte: 2027 } },
       { audience: "STUDENT", alunoId: "velho", anoLetivo: { gte: 2027 } },
       { audience: "STUDENT", alunoId: "novo", anoLetivo: { gte: 2027 } },
