@@ -1,5 +1,7 @@
 import { ErroDeUsuario } from "@/lib/erros";
-import { anoAtualNaEscola } from "@/lib/relatorio-infantil";
+import { anoAtualNaEscola, ultimoAnoLiberado, ULTIMO_ANO_LETIVO } from "@/lib/relatorio-infantil";
+
+export { ultimoAnoLiberado, ULTIMO_ANO_LETIVO };
 
 /**
  * Arquivo por ano letivo (Francis, 18/12/2026): comunicados, mural, mensagens e demais
@@ -18,28 +20,47 @@ export function anoLetivoCorrente(agora = new Date()): number {
 export const PRIMEIRO_ANO_LETIVO = 2026;
 
 /**
- * Anos do seletor de arquivo da escola: do seguinte (preparo) até 2026, sem inventar
- * 2025/2024 arquivados vazios (Francis, 18/12/2026). Em dez/2026: [2027, 2026].
+ * Anos do seletor de arquivo da escola: do último liberado até 2026, sem inventar
+ * 2025/2024 arquivados vazios (Francis, 18/12/2026) e sem 2028 (Francis, 01/01/2027).
+ * Em dez/2026 e em jan/2027: [2027, 2026].
  */
 export function anosDoSeletorArquivo(agora = new Date()): number[] {
-  const atual = Math.max(anoLetivoCorrente(agora), PRIMEIRO_ANO_LETIVO);
-  return Array.from({ length: atual + 1 - PRIMEIRO_ANO_LETIVO + 1 }, (_, i) => atual + 1 - i);
+  const topo = Math.max(ultimoAnoLiberado(agora), PRIMEIRO_ANO_LETIVO);
+  return Array.from({ length: topo - PRIMEIRO_ANO_LETIVO + 1 }, (_, i) => topo - i);
 }
 
-/** Anos vindos de dados (turmas/alunos) para seletor: só reais, de 2026 em diante. */
-export function filtrarAnosReais(anos: Iterable<number>): number[] {
-  return [...new Set([...anos].filter((a) => Number.isInteger(a) && a >= PRIMEIRO_ANO_LETIVO))].sort((a, b) => b - a);
+/** Anos vindos de dados (turmas/alunos) para seletor: só reais, de 2026 até o último liberado. */
+export function filtrarAnosReais(anos: Iterable<number>, agora = new Date()): number[] {
+  const teto = ultimoAnoLiberado(agora);
+  return [...new Set([...anos].filter((a) => Number.isInteger(a) && a >= PRIMEIRO_ANO_LETIVO && a <= teto))].sort(
+    (a, b) => b - a,
+  );
 }
 
-/** Anos que a família pode ver: o corrente e o seguinte já preparado (rematrícula/volta às aulas). */
+/**
+ * Anos do seletor de conteúdo novo (mural/comunicado/enquete): o corrente e o seguinte já
+ * liberado para preparo, mais anos de turma dentro desse intervalo, em ordem crescente.
+ * Em jan/2027: só [2027] — 2028 não entra (Francis, 01/01/2027).
+ */
+export function anosDoSeletorConteudo(anosDeTurma: Iterable<number> = [], agora = new Date()): number[] {
+  const atual = anoLetivoCorrente(agora);
+  const teto = ultimoAnoLiberado(agora);
+  return [...new Set([atual, teto, ...anosDeTurma])]
+    .filter((a) => Number.isInteger(a) && a >= atual && a <= teto)
+    .sort((a, b) => a - b);
+}
+
+/** Anos que a família pode ver: o corrente e o seguinte já liberado/preparado (rematrícula). */
 export function anosVisiveisFamilia(agora = new Date()): number[] {
   const ano = anoLetivoCorrente(agora);
-  return [ano, ano + 1];
+  const teto = ultimoAnoLiberado(agora);
+  return ano >= teto ? [ano] : [ano, teto];
 }
 
 /**
  * Ano letivo de um conteúdo novo. Turma/aluno mandam (ano da turma); escola toda usa o ano
  * pedido ou o corrente. Ano passado não se publica: ele já está arquivado para a família.
+ * Ano ainda não liberado (2028, Francis 01/01/2027) também não se publica/prepara.
  */
 export function resolverAnoConteudo(pedido: number | undefined, anoDaTurma: number | null | undefined, agora = new Date()): number {
   const ano = anoDaTurma ?? pedido ?? anoLetivoCorrente(agora);
@@ -48,6 +69,9 @@ export function resolverAnoConteudo(pedido: number | undefined, anoDaTurma: numb
   }
   if (ano > anoLetivoCorrente(agora) + 1) {
     throw new ErroDeUsuario("Só dá para preparar conteúdo do ano corrente ou do ano seguinte.", 400);
+  }
+  if (ano > ultimoAnoLiberado(agora)) {
+    throw new ErroDeUsuario(`O ano letivo de ${ano} ainda não foi liberado no ClassLink.`, 400);
   }
   return ano;
 }

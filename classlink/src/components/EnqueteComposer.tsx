@@ -5,6 +5,7 @@ import { useCurrentUser } from "@/components/UserContext";
 import { ehGestao, perfilAcessoDe, podeCriarEnqueteInterna } from "@/lib/equipe";
 import { apiJson } from "@/lib/api-client";
 import { ESCOLHAS_MAX, TIPOS_PERGUNTA } from "@/lib/enquetes";
+import { anosDoSeletorConteudo } from "@/lib/ano-letivo";
 
 interface ClassOption {
   id: string;
@@ -207,7 +208,7 @@ export function EnqueteComposer({ onCreated }: { onCreated: () => void }) {
         )}
         {(
           <select aria-label="Ano letivo" value={year} onChange={(e) => { setYear(Number(e.target.value)); setClassId(""); setAlunoId(""); }} className={pequeno}>
-            {Array.from(new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...classes.map((c) => c.year)])).filter((y) => y >= new Date().getFullYear()).sort((a, b) => a - b).map((y) => (
+            {anosDoSeletorConteudo(classes.map((c) => c.year)).map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>

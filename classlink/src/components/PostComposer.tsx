@@ -8,6 +8,7 @@ import { uploadMediaFile } from "@/lib/upload-client";
 import { converterPdfEmImagens, mensagemErroPdf } from "@/lib/pdf-para-imagens";
 import { MAX_BYTES_VIDEO, MAX_PAGINAS_PDF, tipoDoAnexo, type TipoAnexoAviso } from "@/lib/midia-aviso";
 import type { PostItem } from "@/components/PostCard";
+import { anosDoSeletorConteudo } from "@/lib/ano-letivo";
 
 interface ClassOption {
   id: string;
@@ -195,14 +196,11 @@ export function PostComposer({ onCreated }: { onCreated: (post: PostItem) => voi
             }}
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
           >
-            {Array.from(new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...classes.map((c) => c.year)]))
-              .filter((y) => y >= new Date().getFullYear())
-              .sort((a, b) => a - b)
-              .map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
+            {anosDoSeletorConteudo(classes.map((c) => c.year)).map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
           </select>
         )}
 
