@@ -34,8 +34,18 @@ export async function GET(request: NextRequest) {
     await exigirArea(session, "MURAL");
     const cursor = request.nextUrl.searchParams.get("cursor") ?? undefined;
     const classIdFilter = request.nextUrl.searchParams.get("classId") ?? undefined;
-    const anoParam = Number(request.nextUrl.searchParams.get("ano"));
-    const anoFiltro = session.role !== "GUARDIAN" && Number.isInteger(anoParam) && anoParam > 2000 ? anoParam : undefined;
+    // Equipe: o mural abre no ano corrente (Francis, 01/01/2027 — os cardápios de 2026
+    // não podem aparecer no mural de 2027). Arquivo de ano anterior só escolhendo o ano
+    // no filtro; "todos" é a escolha explícita de ver todos os anos. Família: como antes,
+    // o parâmetro é ignorado e vale o fechamento do ano anterior.
+    const anoRaw = request.nextUrl.searchParams.get("ano");
+    const anoParam = Number(anoRaw);
+    const anoFiltro =
+      session.role === "GUARDIAN" || anoRaw === "todos"
+        ? undefined
+        : Number.isInteger(anoParam) && anoParam > 2000
+          ? anoParam
+          : anoLetivoCorrente();
 
     // Família: turmas atuais dos filhos + escola toda só do ano da turma mais antiga em diante
     // (fechamento do ano anterior); equipe como antes.

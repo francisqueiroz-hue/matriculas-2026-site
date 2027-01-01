@@ -105,7 +105,7 @@ function ComunicadoCard({ c, situacao }: { c: ComunicadoItem; situacao?: Situaca
 export default function ComunicadosPage() {
   const user = useCurrentUser();
   const [comunicados, setComunicados] = useState<ComunicadoItem[] | null>(null);
-  const [anoArquivo, setAnoArquivo] = useState("");
+  const [anoArquivo, setAnoArquivo] = useState("todos");
   const equipe = user.role !== "GUARDIAN";
 
   function load() {
