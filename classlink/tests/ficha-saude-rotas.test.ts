@@ -57,6 +57,10 @@ const req = (metodo = "GET", corpo?: unknown) =>
   new NextRequest("http://t/api/alunos/a1/saude", { method: metodo, ...(corpo !== undefined && { body: JSON.stringify(corpo) }) });
 
 beforeEach(() => {
+  // Cenários escritos no contexto de dez/2026 (2026 corrente, 2027 seguinte):
+  // fixa o relógio para a virada de ano não quebrar as expectativas.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-15T12:00:00-03:00"));
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   sessaoMock.atual = DIRECAO;

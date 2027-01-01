@@ -41,6 +41,10 @@ import { GET as listarContratos } from "@/app/api/contratos/route";
 import { carregarContratoComAcesso } from "@/lib/contratos-server";
 
 beforeEach(() => {
+  // Cenários escritos no contexto de dez/2026 (2026 corrente, 2027 seguinte):
+  // fixa o relógio para a virada de ano não quebrar as expectativas.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-15T12:00:00-03:00"));
   vi.clearAllMocks();
   sessao.atual = { sub: "g1", role: "GUARDIAN", schoolId: "s1" };
   // Irmãos em anos distintos: Ana já na turma de 2027, Beto ainda na de 2026.
