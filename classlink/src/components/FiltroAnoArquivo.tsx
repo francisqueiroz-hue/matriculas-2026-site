@@ -15,7 +15,7 @@ export function FiltroAnoArquivo({ ano, onChange }: { ano: string; onChange: (an
         onChange={(e) => onChange(e.target.value)}
         className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
       >
-        <option value="">Todos</option>
+        <option value="todos">Todos</option>
         {anos.map((y) => (
           <option key={y} value={y}>
             {y}

@@ -9,6 +9,7 @@ import { PostCard, type PostItem } from "@/components/PostCard";
 import { PostComposer } from "@/components/PostComposer";
 import { IndiqueFamiliaCard } from "@/components/IndiqueFamiliaCard";
 import { FiltroAnoArquivo } from "@/components/FiltroAnoArquivo";
+import { anoLetivoCorrente } from "@/lib/ano-letivo";
 
 type PaginaPosts = { posts: PostItem[]; nextCursor: string | null };
 
@@ -18,7 +19,9 @@ export default function MuralPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [anoArquivo, setAnoArquivo] = useState("");
+  // Mural abre no ano corrente: aviso/cardápio de ano anterior é arquivo, só aparece
+  // se a equipe escolher o ano arquivado (ou "Todos") no filtro.
+  const [anoArquivo, setAnoArquivo] = useState(String(anoLetivoCorrente()));
   const equipe = user.role !== "GUARDIAN";
 
   useEffect(() => {

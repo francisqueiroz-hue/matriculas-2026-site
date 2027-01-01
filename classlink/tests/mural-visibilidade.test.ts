@@ -87,6 +87,32 @@ describe("Mural: família só vê avisos (e cardápios) da turma dos filhos", ()
     expect(prismaMock.post.findMany.mock.calls[0][0].where.OR).toBeUndefined();
   });
 
+  it("equipe sem filtro de ano: mural abre no ano corrente (cardápio de ano anterior não aparece)", async () => {
+    // Relógio fixo em dez/2026: ano corrente é 2026.
+    sessaoMock.atual = { sub: "d1", role: "ADMIN", schoolId: "s1" };
+    await GET(req());
+    expect(prismaMock.post.findMany.mock.calls[0][0].where.anoLetivo).toBe(2026);
+  });
+
+  it("equipe escolhendo o ano arquivado ou 'todos' no filtro: respeita a escolha", async () => {
+    sessaoMock.atual = { sub: "d1", role: "ADMIN", schoolId: "s1" };
+    await GET(new NextRequest("http://t/api/posts?ano=2025"));
+    expect(prismaMock.post.findMany.mock.calls[0][0].where.anoLetivo).toBe(2025);
+    prismaMock.post.findMany.mockClear();
+    await GET(new NextRequest("http://t/api/posts?ano=todos"));
+    expect(prismaMock.post.findMany.mock.calls[0][0].where.anoLetivo).toBeUndefined();
+  });
+
+  it("família com ?ano= na URL: parâmetro ignorado, vale o fechamento do ano anterior", async () => {
+    prismaMock.guardianStudent.findMany.mockResolvedValue([
+      { studentId: "a1", student: { classId: "5ano", class: { year: 2027 } } },
+    ]);
+    await GET(new NextRequest("http://t/api/posts?ano=2026"));
+    const where = prismaMock.post.findMany.mock.calls[0][0].where;
+    expect(where.anoLetivo).toBeUndefined();
+    expect(where.OR[0]).toEqual({ audience: "SCHOOL", anoLetivo: { in: [2027] } });
+  });
+
   it("confirmar leitura de aviso de outra turma: 404 (a busca leva o filtro de visibilidade)", async () => {
     prismaMock.guardianStudent.findMany.mockResolvedValue([{ studentId: "a1", student: { classId: "5ano", class: { year: 2027 } } }]);
     prismaMock.post.findFirst.mockResolvedValue(null);

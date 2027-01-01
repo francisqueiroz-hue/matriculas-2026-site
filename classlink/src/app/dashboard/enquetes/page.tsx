@@ -67,7 +67,7 @@ export default function EnquetesPage() {
   const user = useCurrentUser();
   const [enquetes, setEnquetes] = useState<EnqueteItem[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [anoArquivo, setAnoArquivo] = useState("");
+  const [anoArquivo, setAnoArquivo] = useState("todos");
   const equipe = user.role !== "GUARDIAN";
 
   function load() {
