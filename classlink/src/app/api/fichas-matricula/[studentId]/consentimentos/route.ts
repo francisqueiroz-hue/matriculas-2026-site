@@ -4,6 +4,7 @@ import { handleApiError } from "@/lib/http";
 import { alunoDaEscola, exigirEquipe, exigirGestaoFicha, termoImagemContratoDoAluno } from "@/lib/ficha-matricula-acesso";
 import { registrarConsentimentoSchema, resolverVersaoConsentimento } from "@/lib/ficha-matricula";
 import { exigirArea } from "@/lib/visibilidade-server";
+import { ENTIDADE_CONSENTIMENTO } from "@/lib/protecao-exclusao";
 
 /**
  * Registra um consentimento (finalidade, versão do texto e quem consentiu). Se já houver
@@ -43,6 +44,19 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/fichas-
       await tx.consentimentoLgpd.updateMany({
         where: { studentId, finalidade: entrada.finalidade, revogadoEm: null },
         data: { revogadoEm: agora },
+      });
+      // Quem da escola registrou (o consentimento guarda só quem consentiu): prova de LGPD.
+      await tx.alteracaoCadastro.create({
+        data: {
+          schoolId: session.schoolId,
+          entidade: ENTIDADE_CONSENTIMENTO,
+          entidadeId: studentId,
+          campo: entrada.finalidade,
+          valorAnterior: null,
+          valorNovo: `registrado (versão ${versaoTexto}; consentiu: ${consentidoPorNome || "não informado"})`,
+          porUserId: session.sub,
+          porNome: session.name ?? "",
+        },
       });
       return tx.consentimentoLgpd.create({
         data: {
